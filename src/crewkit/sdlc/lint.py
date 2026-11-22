@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crewkit.sdlc import GATES, STAGES, Finding, Set
+from crewkit.sdlc import GATES, STAGES, Finding, Set, applies_values
 from crewkit.sdlc.doc import REQ_ID, Doc, as_int, digest
 
 REQUIRED_AT = {"interview": ["interview.md"], "requirements": ["requirements.md"],
@@ -44,8 +44,8 @@ class _Lint:
         return {k: v for k, v in named.items() if v}
 
     def run(self) -> list[Finding]:
-        for check in (self.unreadable, self.deliverables, self.shape, self.gates, self.ids, self.coverage, self.staleness, self.progress,
-                      self.shared):
+        for check in (self.unreadable, self.deliverables, self.shape, self.gates, self.ids, self.coverage, self.applies,
+                      self.staleness, self.progress, self.shared):
             check()
         return self.out
 
@@ -160,7 +160,7 @@ class _Lint:
         for i, f in s.reqs().items():
             if not (f.get("success") and f.get("acceptance")):
                 self.add("warning", "req-incomplete", s.requirements or "", f"{i} has no Success or Acceptance")
-        must = [i for i, f in s.reqs().items() if f.get("priority", "").startswith("must")]
+        must = s.musts()
         reached = STAGES.index(s.stage())
         if s.index and reached >= STAGES.index("design"):
             cited = {r for d in self.design_docs() for r in REQ_ID.findall(d.body)}
@@ -172,6 +172,19 @@ class _Lint:
             for i in must:
                 if i not in served:
                     self.add("warning", "uncovered-task", s.development, f"must {i} is served by no task")
+
+    def applies(self) -> None:
+        """With an `applies` setting, each Applies value other than `all` that the setting does not name."""
+        s = self.s
+        if (covers := s.covers()) is None or not s.requirements:
+            return
+        unnamed: dict[str, list[str]] = {}
+        for i, f in s.reqs().items():
+            for v in sorted(applies_values(f.get("applies")) - covers - {"all"}):
+                unnamed.setdefault(v, []).append(i)
+        for v, ids in sorted(unnamed.items()):
+            self.add("warning", "unknown-applies", s.requirements,
+                     f"Applies {v} ({', '.join(ids)}) is named by no `applies` setting in development.md")
 
     def staleness(self) -> None:
         s = self.s

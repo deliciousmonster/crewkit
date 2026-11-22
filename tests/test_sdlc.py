@@ -15,7 +15,7 @@ from unittest import mock
 from crewkit import sdlc
 from crewkit.install import main as crewkit_main
 from crewkit.sdlc.__main__ import main as cli
-from crewkit.sdlc.doc import Doc, digest
+from crewkit.sdlc.doc import Doc, digest, set_meta
 from crewkit.sdlc.lint import lint
 from installcase import scratch
 
@@ -350,6 +350,99 @@ class LintCodes(unittest.TestCase):
         (full / "design/exporter.md").unlink()
         self.assertEqual(lint(light), [])
         self.assertEqual(codes(full)["missing-component"], "warning")
+
+
+OTHER = """
+### REQ-003 Archive upload
+- Statement: the export is also uploaded to the archive
+- Source: brief, Informal requirements
+- Priority: must
+- Success: an uploaded file each day for a week
+- Acceptance: `make check-upload` passes
+- Applies: Beta
+"""
+
+
+def cover(project: Path, value: str) -> None:
+    """Set development.md's `applies` setting."""
+    dev = project / "development.md"
+    dev.write_text(set_meta(dev.read_text(), "applies", value))
+
+
+class Applies(unittest.TestCase):
+    """A must that binds another build is left out once development.md names the values this one covers."""
+
+    def setUp(self):
+        self.tmp = scratch(self)
+
+    def shared(self, stage: str) -> Path:
+        with mock.patch.dict(globals(), REQS=REQS + OTHER):
+            return build(self.tmp / stage, stage)
+
+    def test_unset_every_requirement_applies(self):
+        p = self.shared("acceptance")
+        self.assertEqual(sdlc.status(p).stage, "development")
+        self.assertIn("1 must requirement(s) lack a passing Acceptance row.", sdlc.next_gate(p))
+        found = codes(p)
+        self.assertEqual((found["uncovered-design"], found["uncovered-task"]), ("warning", "warning"))
+        self.assertNotIn("unknown-applies", found)
+
+    def test_another_builds_must_does_not_hold_development(self):
+        p = self.shared("acceptance")
+        cover(p, "alpha")
+        self.assertEqual(sdlc.status(p).stage, "acceptance")
+        found = codes(p)
+        self.assertNotIn("uncovered-design", found)
+        self.assertNotIn("uncovered-task", found)
+        sdlc.approve(p, "acceptance", "owner", "accepted")
+        self.assertEqual(sdlc.status(p).stage, "done")
+
+    def test_next_names_the_setting_and_the_count(self):
+        p = self.shared("acceptance")
+        cover(p, "alpha")
+        edit(p / "development.md", "| pass |", "| fail |")
+        self.assertEqual(sdlc.next_gate(p), "Development: the crew finishes 0 of 1 task(s); 1 must requirement(s) lack a "
+                         "passing Acceptance row; 1 must requirement(s) left out by `applies: alpha` in development.md.")
+
+    def test_a_listed_value_or_all_applies_in_any_case(self):
+        p = self.shared("acceptance")
+        for setting, applies, want in [("alpha", "Beta", False), ("alpha", "beta, ALPHA", True), ("alpha", "all", True),
+                                       ("alpha", "", True), ("[Beta, gamma]", "beta", True), ("beta, gamma", "Gamma", True),
+                                       ("alpha", "alphabet", False)]:
+            with self.subTest(setting=setting, applies=applies):
+                cover(p, setting)
+                self.assertIs(sdlc.Set(p).applies({"applies": applies} if applies else {}), want)
+
+    def test_approve_skips_the_musts_that_do_not_apply(self):
+        p = build(self.tmp, "requirements")
+        edit(p / "requirements.md", "## Out of scope", REQS + OTHER.replace("- Acceptance: `make check-upload` passes\n", "")
+             + "\n## Out of scope")
+        with self.assertRaisesRegex(sdlc.Refused, "REQ-003"):
+            sdlc.approve(p, "requirements", "owner", "ok")
+        cover(p, "alpha")
+        sdlc.approve(p, "requirements", "owner", "ok")
+        self.assertEqual(sdlc.status(p).stage, "design")
+
+    def test_lint_warns_on_a_value_the_setting_does_not_name(self):
+        p = self.shared("acceptance")
+        cover(p, "alpha")
+        warned = [f for f in lint(p) if f.code == "unknown-applies"]
+        self.assertEqual([(f.level, f.path) for f in warned], [("warning", "requirements.md")])
+        self.assertIn("beta (REQ-003)", warned[0].message)
+        cover(p, "alpha, beta")
+        self.assertNotIn("unknown-applies", codes(p))
+
+    def test_status_reports_what_was_left_out(self):
+        p = self.shared("acceptance")
+        cover(p, "alpha")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli(["--ws", str(p), "status"]), 0)
+        self.assertIn("  applies: alpha (development.md); 1 must requirement(s) left out\n", out.getvalue())
+
+    def test_the_guide_and_template_name_the_setting(self):
+        self.assertIn("`applies: alpha`", sdlc.guide())
+        self.assertIn("\napplies:", sdlc.template_text("development.md"))
 
 
 class Retire(unittest.TestCase):

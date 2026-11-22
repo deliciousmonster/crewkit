@@ -47,8 +47,11 @@ def _status(found: list[Path], ws: Path) -> int:
         errors = sum(f.level == "error" for f in st.findings)
         print(f"{p.relative_to(ws) if p != ws else '.'}: stage {st.stage}; {gates}; "
               f"{errors} error(s), {len(st.findings) - errors} warning(s)")
-        brief = sdlc.Set(p).brief
-        print(f"  brief_hash: {digest(brief.body) if brief else '-'}")
+        s = sdlc.Set(p)
+        print(f"  brief_hash: {digest(s.brief.body) if s.brief else '-'}")
+        if (covers := s.covers()) is not None:
+            print(f"  applies: {', '.join(sorted(covers))} (development.md); "
+                  f"{len(s.musts(applying=False))} must requirement(s) left out")
         print(f"  next: {st.next}")
     return 0
 

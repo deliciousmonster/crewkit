@@ -4,6 +4,7 @@ tracker: none      # none | linear | jira
 tracker_project:
 tracker_source: file   # file | board: which copy is authoritative
 synced:
+applies:           # the Applies values this workspace builds, comma separated; unset: every requirement
 ---
 # Development
 

@@ -68,6 +68,12 @@ def projects(ws: Path) -> list[Path]:
     return found
 
 
+def applies_values(raw: object) -> set[str]:
+    """An Applies field or setting as lower-cased values: a comma-separated string or a YAML list."""
+    items = raw if isinstance(raw, list) else str(raw or "").split(",")
+    return {v for x in items if (v := str(x).strip().strip("`").strip().lower())}
+
+
 class Set:
     """One project's deliverables, each read once."""
 
@@ -102,6 +108,21 @@ class Set:
         now = self.req_digests()
         return {k for k in signed.keys() | now.keys() if signed.get(k) != now.get(k)} if signed else None
 
+    def covers(self) -> set[str] | None:
+        """The Applies values development.md's `applies` setting names, or None when unset (everything applies)."""
+        raw = self.development.meta.get("applies") if self.development else None
+        return applies_values(raw) or None
+
+    def applies(self, fields: dict[str, str]) -> bool:
+        """Whether a requirement binds this workspace: its Applies (default all) holds all or a value it covers."""
+        covers = self.covers()
+        return covers is None or bool((applies_values(fields.get("applies")) or {"all"}) & (covers | {"all"}))
+
+    def musts(self, *, applying: bool = True) -> list[str]:
+        """The must requirements that apply here, or with applying=False those the `applies` setting leaves out."""
+        reqs = self.reqs().items()
+        return [i for i, f in reqs if f.get("priority", "").startswith("must") and self.applies(f) is applying]
+
     def proposed(self) -> dict[str, set[str]]:
         doc = self.requirements
         return {e.id: set(REQ_ID.findall(e.fields.get("affects", ""))) for e in doc.entries("Changes")
@@ -133,10 +154,10 @@ class Set:
         return [e.id for e in self.interview.entries() if e.fields.get("state", "open").split()[0:1] == ["open"]] if self.interview else []
 
     def unaccepted(self) -> list[str]:
-        """The must requirements with no Acceptance row whose Result starts with pass."""
+        """The must requirements that apply here with no Acceptance row whose Result starts with pass."""
         rows = self.development.table("Acceptance") if self.development else []
         passed = {r.get("req", "") for r in rows if r.get("result", "").lower().startswith("pass")}
-        return [i for i, f in self.reqs().items() if f.get("priority", "").startswith("must") and i not in passed]
+        return [i for i in self.musts() if i not in passed]
 
     def delivered(self) -> bool:
         tasks = self.tasks()
@@ -174,8 +195,15 @@ def next_gate(project: Path) -> str:
         tasks = s.tasks()
         left = [t.get("id", "?") for t in tasks if t.get("status") not in ("done", "dropped")]
         return (f"Development: the crew finishes {len(left)} of {len(tasks)} task(s); "
-                f"{len(s.unaccepted())} must requirement(s) lack a passing Acceptance row.")
+                f"{len(s.unaccepted())} must requirement(s) lack a passing Acceptance row{left_out(s)}.")
     return "Done: the owner accepted the delivery."
+
+
+def left_out(s: Set) -> str:
+    """A clause naming how many musts the `applies` setting leaves out, or nothing when it leaves none."""
+    if not (out := s.musts(applying=False)):
+        return ""
+    return f"; {len(out)} must requirement(s) left out by `applies: {', '.join(sorted(s.covers() or ()))}` in development.md"
 
 
 def status(project: Path) -> Status:
@@ -250,7 +278,7 @@ def _check_requirements(s: Set) -> None:
     reqs = s.reqs()
     if not reqs:
         raise Refused("requirements: no REQ entries to approve")
-    gaps = [i for i, f in reqs.items() if f.get("priority", "").startswith("must") and not (f.get("success") and f.get("acceptance"))]
+    gaps = [i for i in s.musts() if not (reqs[i].get("success") and reqs[i].get("acceptance"))]
     if gaps:
         raise Refused(f"requirements: must entries without Success or Acceptance: {', '.join(gaps)}")
     listed = (s.requirements.section("Assumptions") or "") if s.requirements else ""

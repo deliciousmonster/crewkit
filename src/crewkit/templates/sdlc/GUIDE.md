@@ -22,6 +22,16 @@ places, and reads nothing else in the workspace.
 Profile `light`, set in the brief's front matter, lets `design/` be `index.md` and `feedback.md`
 alone.
 
+## One requirements file, several builds
+
+A `requirements.md` shared by several builds says which each requirement binds with
+`- Applies: <values>`, comma separated and in any case; a missing Applies means `all`. Each build
+names the values it covers in its own `development.md` front matter, as in `applies: alpha` or
+`applies: alpha, shared`. A requirement applies when its Applies holds `all` or one of those values;
+one that does not is left out of the development stage's must count, the `must` warnings of `lint`
+and the `must` checks of `approve`, and `sdlc status` and `next` say how many musts were left out.
+With `applies` unset, every requirement applies.
+
 ## Stages and gates
 
 The stage is computed from the files; nothing stores it.
@@ -31,8 +41,8 @@ The stage is computed from the files; nothing stores it.
    declares it; the owner confirms it by approving the requirements built from it.
 3. **requirements**: until gate G1, the owner's approval of `requirements.md`.
 4. **design**: until gate G2, the owner's approval of `design/`.
-5. **development**: until every task is `done` or `dropped` and every `must` requirement has an
-   Acceptance row whose Result starts with `pass`.
+5. **development**: until every task is `done` or `dropped` and every `must` requirement that
+   applies has an Acceptance row whose Result starts with `pass`.
 6. **acceptance**: until gate G3, the owner's acceptance of the delivery.
 7. **done**.
 
@@ -70,7 +80,8 @@ REQ that does not exist; an interview marked complete with a question open.
 Warnings: a requirement with no Success or Acceptance; a `must` requirement no design doc or no task
 cites; a stale design doc; a brief changed since the interview's `brief_hash`; a `done` task whose
 evidence path does not exist; open feedback while the design is approved; a tracker set and a task
-with no ticket; a `shared_with` copy that differs.
+with no ticket; a `shared_with` copy that differs; with `applies` set, a requirement's Applies value
+that the setting does not name.
 
 ## Adopting an existing workspace
 

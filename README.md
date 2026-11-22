@@ -147,7 +147,10 @@ records a gate as a row in the document's `## Sign-off` table with a hash of wha
 `lint` reports an edit made after it. A change after sign-off goes through `crewkit sdlc change`
 and `crewkit sdlc approve CR-<n>`, which bumps the requirements' `rev`. `crewkit sdlc retire <path>`
 moves a superseded plan to `archive/pre-sdlc/` and rewrites references to it outside `journal/`,
-`evidence/` and `archive/`. `crewkit sdlc guide` prints the whole process in one page.
+`evidence/` and `archive/`. A `requirements.md` shared by several builds marks each entry
+`- Applies: <values>`, and each build's `development.md` names the values it covers with `applies:`;
+a requirement that does not apply is left out of the must checks. `crewkit sdlc guide` prints the
+whole process in one page.
 
 Every command reads only the deliverables, at the workspace root or under `projects/<slug>/`; a test
 runs `status` and `lint` beside 30,000 files in `evidence/` and checks that none is opened. Exit
