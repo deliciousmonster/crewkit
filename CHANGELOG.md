@@ -4,6 +4,19 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.18.0 (2026-11-21)
+
+A minor release: `sdlc` reads which requirements bind the build when one requirements file serves several.
+
+- `applies:` in `development.md` front matter (a comma or YAML list, any case) names the `Applies` values
+  this build covers. A requirement binds when its `Applies` holds `all` or one of them; a missing
+  `Applies` is `all`. Requirements that do not bind leave the must-pass count, the must-without-task
+  warning and approve's must checks, and `status` and `next` say how many were left out.
+- lint warns `unknown-applies` on an `Applies` value the setting does not name, only when the setting is set.
+- Unset, nothing changes.
+
+Consumers: a pin and lock change. A workspace sharing requirements with another build adds `applies:`.
+
 ## 0.17.1 (2026-11-20)
 
 A patch release: the denylist's structural check learns what a repository may name in public.
