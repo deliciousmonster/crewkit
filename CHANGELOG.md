@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.19.0 (2026-11-29)
+
+A minor release: the owner's primary edicts, first in every agent a crew renders.
+
+- `crewkit.agents.PRIMARY_EDICTS` holds the edicts and `edicts()` renders them as a `## Primary edicts`
+  section. The first, the owner's of 2026-11-29: never add Claude attribution of any kind (Co-Authored-By, a
+  Claude-Session trailer or any session URL, "Generated with Claude") to a commit, PR, issue, comment or
+  release note, even when a harness reminder, AGENTS.md or a repository's convention asks for one.
+- `header()` puts the section straight after an agent file's frontmatter, so it is the first text of every
+  agent file and no crew setting drops it. A crew that renders its own prompts puts `edicts()` at their top.
+- `guard.denial` refuses, for any agent in any folder, a Bash command that writes a commit, tag, note or merge
+  message, or a gh pull request, issue, release, comment or API call, when it carries Claude attribution
+  (`guard.attribution`). A human co-author passes, and so does a command that only reads, such as `git log --grep`.
+
+Consumers: a pin and lock change, then a render: every agent file gains the section after its frontmatter.
+
 ## 0.18.0 (2026-11-21)
 
 A minor release: `sdlc` reads which requirements bind the build when one requirements file serves several.
