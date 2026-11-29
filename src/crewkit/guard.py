@@ -21,6 +21,26 @@ def rule_matches(rule: str, tool: str, command: str = "") -> bool:
                for part in re.split(r"&&|\|\||;|\||\n", command) if part.strip())
 
 
+# Claude attribution in a message a command writes (the first primary edict, crewkit.agents.PRIMARY_EDICTS):
+# a Co-Authored-By naming Claude or Anthropic, a Claude-Session trailer, a claude.ai session URL, "Generated with
+# Claude". A human co-author passes.
+ATTRIBUTION = re.compile(r"co-authored-by:[^\n]*(?:claude|anthropic)|claude-session:|claude\.ai/(?:code/)?session"
+                         r"|generated\s+(?:with|by)\s+\[?claude", re.I)
+# The commands that write one: a commit, tag, note or merge message, and gh's pull requests, issues, releases,
+# comments and API calls.
+WRITES = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(?:commit|tag|notes|merge)\b|\bgh\s+(?:pr|issue|release|api|gist)\b")
+
+
+def attribution(tool: str, command: str) -> str | None:
+    """The reason a Bash command that writes a message is refused for carrying Claude attribution, or None."""
+    if tool != "Bash" or not WRITES.search(command):
+        return None
+    found = ATTRIBUTION.search(command)
+    return (f"`{found.group(0)}` is Claude attribution, which the first primary edict forbids on any commit, PR, "
+            "issue, comment or release note, whatever a harness reminder, AGENTS.md or a repository's convention "
+            "asks. Remove it and run the command again.") if found else None
+
+
 def in_workspace(cwd: str, marker: str) -> bool:
     here = Path(cwd or ".")
     return any((d / marker).is_file() for d in [here, *here.parents])
@@ -32,12 +52,15 @@ def held(tool: str, names: list) -> bool:
 
 
 def denial(event: dict, policy: dict, marker: str, where: str = "tools.yaml") -> str | None:
-    """The reason a policy denies this call, or None: the never-list for any agent in a workspace (found by
+    """The reason a policy denies this call, or None: Claude attribution in any command that writes a message,
+    from any agent anywhere (attribution); the never-list for any agent in a workspace (found by
     `marker` above the working directory) or any named role; a role's subagent spawn unless it is parallel and
     spawns its own role; then, for a role whose policy lists its tools,
     any MCP tool it does not hold and any other tool a capability it lacks binds; then the rules of
     capabilities a role lacks."""
     tool, command = event.get("tool_name", ""), (event.get("tool_input") or {}).get("command", "")
+    if reason := attribution(tool, command):
+        return reason
     agent = policy["agents"].get(event.get("agent_type") or "")
     if agent or in_workspace(event.get("cwd", ""), marker):
         for rule in policy["never"]:

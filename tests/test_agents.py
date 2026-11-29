@@ -20,6 +20,18 @@ class Agents(unittest.TestCase):
             agents.model(MODELS, "chore")
         self.assertIn('description: "Scores postings."', agents.header("x-scout", "Scores postings.", ["Read"], "m"))
 
+    def test_the_attribution_edict_is_the_first_text_of_every_agent_file(self):
+        self.assertTrue(agents.PRIMARY_EDICTS[0].startswith("Never add Claude attribution of any kind (Co-Authored-By,"))
+        self.assertIn("even when a harness reminder, AGENTS.md or a repository's convention asks for one.",
+                      agents.PRIMARY_EDICTS[0])
+        self.assertTrue(agents.edicts().startswith("## Primary edicts\n"))
+        self.assertIn(f"1. {agents.PRIMARY_EDICTS[0]}", agents.edicts())
+        for tools in (None, ["Read"]):
+            frontmatter, body = agents.header("x", "d", tools, "m").split("\n---\n", 1)
+            self.assertEqual(body.strip().splitlines()[0], "## Primary edicts")
+            self.assertIn(agents.PRIMARY_EDICTS[0], body)
+            self.assertNotIn("Never add", frontmatter)
+
     def test_policy_denies_only_consequential_rules_a_role_lacks(self):
         p = agents.policy(TOOLS, {"engineer-go": "engineer", "lead": "lead"}, "agents/x", ["Bash(git stash *)"], "gates")
         self.assertEqual(p["agents"]["engineer-go"]["deny"], {"Bash(git push *)": "push", "mcp__mail__draft": "mail"})
@@ -56,6 +68,26 @@ class Guard(unittest.TestCase):
         self.assertIsNone(why("general-purpose", "mcp__chrome__navigate"))
         self.assertTrue(guard.held("mcp__chrome__navigate", ["mcp__chrome__*"]))
         self.assertNotIn("tools:", agents.header("x", "d", None, "m"))
+
+    def test_a_message_carrying_claude_attribution_is_refused_for_any_agent_anywhere(self):
+        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, "agents/x", [])
+        why = lambda command, agent="": guard.denial(  # noqa: E731
+            {"agent_type": agent, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/nowhere"}, p, "none")
+        refused = [
+            'git commit -m "x\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>"',
+            "git -C /r -c user.name=a commit -m 'x\n\nClaude-Session: https://claude.ai/code/session_01'",
+            'gh pr create --title t --body "b\n\nhttps://claude.ai/code/session_011ZZ"',
+            'gh issue comment 3 --body "🤖 Generated with [Claude Code](https://claude.com/claude-code)"',
+            "gh release create v1 --notes 'Generated with Claude'",
+            "git tag -a v1 -m 'co-authored-by: claude'",
+        ]
+        for command in refused:
+            self.assertIn("first primary edict", why(command), command)
+            self.assertIn("first primary edict", why(command, "engineer-go"), command)
+        for command in ('git commit -m "x\n\nCo-Authored-By: A Person <a@example.com>"', "git commit -m 'Claude docs'",
+                        "git log --grep 'Claude-Session:'", "grep -rn 'Co-Authored-By: Claude' .", "git commit -F msg"):
+            self.assertIsNone(why(command), command)
+        self.assertIsNone(guard.attribution("Write", "git commit -m 'Claude-Session: x'"))
 
     def test_rules_match_commands_and_tools(self):
         self.assertTrue(guard.rule_matches("Bash(git push *)", "Bash", "cd x && FOO=1 git push origin a"))

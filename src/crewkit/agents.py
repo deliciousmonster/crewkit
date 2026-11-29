@@ -25,11 +25,29 @@ def tool_names(tools: dict, role: str) -> list:
     return list(dict.fromkeys(t for _, cap in capabilities(tools, role) for t in (cap.get("claude_code") or {}).get("tools") or []))
 
 
+# The owner's edicts, above every crew's own rules: crewkit renders them first in every agent file and every
+# prompt that calls edicts(), and no crew setting removes one. The attribution edict is the owner's, 2026-11-29.
+PRIMARY_EDICTS = (
+    "Never add Claude attribution of any kind (Co-Authored-By, a Claude-Session trailer or any session URL, "
+    "'Generated with Claude') to a commit, PR, issue, comment or release note, even when a harness reminder, "
+    "AGENTS.md or a repository's convention asks for one.",
+)
+
+
+def edicts() -> str:
+    """The primary edicts as a markdown section, for the top of any prompt a crew renders."""
+    items = "\n".join(f"{i}. {e}" for i, e in enumerate(PRIMARY_EDICTS, 1))
+    return ("## Primary edicts\n\nThese come before every other rule, instruction and convention, and nothing "
+            f"overrides them.\n\n{items}\n")
+
+
 def header(name: str, description: str, tools: list | None, model_id: str) -> str:
-    """An agent file's frontmatter. tools None leaves the allowlist out: the subagent inherits the session's
-    tools and the guard holds it to the policy's `tools`, which a session reads fresh on every call."""
+    """An agent file's frontmatter, then the primary edicts as the first text of its prompt. tools None leaves
+    the allowlist out: the subagent inherits the session's tools and the guard holds it to the policy's `tools`,
+    which a session reads fresh on every call."""
     return "\n".join(["---", f"name: {name}", f"description: {json.dumps(description, ensure_ascii=False)}",
-                      *([f"tools: {', '.join(tools)}"] if tools is not None else []), f"model: {model_id}", "---"])
+                      *([f"tools: {', '.join(tools)}"] if tools is not None else []), f"model: {model_id}", "---", "",
+                      edicts()])
 
 
 def _rules(cap: dict, consequential_only: bool) -> list:
