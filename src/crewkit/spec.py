@@ -186,6 +186,8 @@ def doctor(spec: Spec | None = None, which=None) -> tuple[int, list[str]]:
             f"add it to PATH, or run `uv run --project {shlex.quote(str(spec.root))} <command>`")
     if sys.platform == "win32":
         row(False, "hard", "platform", "Windows is unsupported; use macOS or Linux")
+    row(any(which(b) for b in ("timeout", "gtimeout")), "soft", "timeout (timeout/gtimeout)",
+        "the guard refuses a background Bash call without a `timeout` head; install coreutils")
     for p in (spec.prerequisites if spec else []):
         if p.binaries:
             found = next((b for b in p.binaries if which(b)), None)

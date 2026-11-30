@@ -25,6 +25,14 @@ class Doctor(Base):
         self.assertTrue(any(l.startswith("[warn] poppler") and "brew install" in l for l in lines))
         self.assertTrue(any(l.startswith("[note] Claude in Chrome") for l in lines))
 
+    def test_a_missing_timeout_warns_and_either_name_satisfies_it(self):
+        code, lines = ik.doctor(self.spec, which=lambda b: None if "timeout" in b else "/bin/" + b)
+        self.assertEqual(code, 0)
+        self.assertIn("[warn] timeout (timeout/gtimeout) - the guard refuses a background Bash call without a "
+                      "`timeout` head; install coreutils", lines)
+        _, lines = ik.doctor(self.spec, which=lambda b: "/bin/gtimeout" if b == "gtimeout" else None)
+        self.assertIn("[ok  ] timeout (timeout/gtimeout)", lines)
+
     def test_cli_exit_codes(self):
         with mock.patch.object(ik.shutil, "which", lambda b: "/bin/" + b):
             self.assertEqual(ik.main(["doctor"], root=self.root), 0)
