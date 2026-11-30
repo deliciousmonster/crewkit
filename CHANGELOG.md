@@ -4,6 +4,26 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.20.1 (2026-11-30)
+
+A patch release: two gaps in `guard.background` that the 2026-11-30 reviews reproduced in 0.20.0.
+
+- Detached work is refused: `docker run -d` (and `--detach`, `-itd`, `--detach=true`, `docker container
+  run`, `docker exec -d`), `docker compose up -d` or `--wait`, `docker-compose up -d`, `podman run -d`,
+  `screen -dm`, `tmux new -d`, `tmux new-session -d`, `tmux new-window` and `tmux split-window`, in a
+  command or any script the guard reads. The container refusal names the soak procedure: a container runs
+  in the foreground with `--rm`, or is stopped by name before its deadline. The new `crewkit.detached`
+  module holds the flag rules.
+- A background call bounds every command in its top-level list, not only the first: each side of `;`,
+  `&&`, `||`, `&` and `|`, each subshell and each `$(...)` starts with `timeout <duration>`, or the whole
+  call runs as one `timeout <duration> sh -c '...'`. `timeout 45m sleep 9; sleep 99999` is refused.
+- A background `timeout` past `guard.CEILING`, 24h, is refused; `timeout 9999d sleep 9` no longer passes.
+- `agents.BACKGROUND` names the list rule, the 24h ceiling and the detached commands.
+
+Consumers: a pin and lock change, then a render. Background calls of the form `timeout <d> a; b` or
+`timeout <d> a | b` are refused from this release on; give each command its own head or wrap the call in
+one `timeout <d> sh -c '...'`.
+
 ## 0.20.0 (2026-11-30)
 
 A minor release: background work ends with its work, and a Lead with work in flight keeps a wake armed. On
