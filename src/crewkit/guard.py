@@ -5,6 +5,8 @@ import re
 from itertools import dropwhile
 from pathlib import Path
 
+from crewkit.detached import detached
+
 SPAWN = ("Agent", "Task")  # Claude Code's subagent tool, under its current and its earlier name
 PREFIX = re.compile(r"^(?:\w+=\S*\s+|sudo\s+|env\s+|time\s+|command\s+|exec\s+|\(\s*)+")
 
@@ -65,6 +67,7 @@ SHELL_ARG = {"-o", "+o", "-O", "+O"}
 ASSIGN = re.compile(r"\w+=.*", re.S)
 DURATION = re.compile(r"(\d+(?:\.\d+)?)([smhd]?)")
 UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+CEILING = 24 * 3600  # the longest deadline a background call may set (crewkit.agents.BACKGROUND)
 
 
 def seconds(text: str) -> float | None:
@@ -278,7 +281,7 @@ def _unbounded(words: list[str], into: str) -> str | None:
         return "`yes` never ends"
     if name in DETACH:
         return f"`{name}` detaches work from the call that started it"
-    return None
+    return detached(words)
 
 
 def _shell(words: list[str]) -> tuple[str | None, bool]:
@@ -334,6 +337,24 @@ def _shape(text: str, depth: int) -> str | None:
     return None
 
 
+def _bounds(text: str, depth: int = 0) -> str | None:
+    """Why a background call's list holds a command no `timeout` head bounds, or a deadline past CEILING; a
+    `$(...)` runs before the head it sits in, so it is read as a list of its own."""
+    cmds, subs = _parse(text)
+    for words, _, _ in cmds:
+        limit = timeout_head(words)
+        if words and limit is None and _peel(words)[:1] != ["wait"]:
+            return ("a background call must start with `timeout <duration>`, so it ends by a deadline, and so must "
+                    f"every command in its list, each side of a pipe and each `$(...)` included (`{words[0]}` does "
+                    "not); or run the whole call as one `timeout <duration> sh -c '...'`")
+        if limit and limit > CEILING:
+            return f"a `timeout` of {limit / 3600:g}h is past the {CEILING // 3600}h ceiling a background call may set"
+    for script in subs if depth < 8 else []:
+        if why := _bounds(script, depth + 1):
+            return why
+    return None
+
+
 def background(event: dict) -> str | None:
     """The reason a Bash call is refused for work that can outlive it (crewkit.agents.BACKGROUND), or None.
     It reads the command as the agent wrote it; Monitor is exempt, since its timeout_ms bounds it."""
@@ -346,8 +367,8 @@ def background(event: dict) -> str | None:
     except ValueError as err:
         return (f"Refused: the command does not parse as shell words ({err}), so the guard cannot tell whether "
                 "it leaves work running. Close the quote or substitution and run it again.")
-    if not why and tool_input.get("run_in_background") and deadline(command) is None:
-        why = "a background call must start with `timeout <duration>`, so it ends by a deadline"
+    if not why and tool_input.get("run_in_background"):
+        why = _bounds(command)
     return f"Refused: {why}. {BACKGROUND_SHAPE}" if why else None
 
 

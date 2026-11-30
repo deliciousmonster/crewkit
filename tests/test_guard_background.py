@@ -1,7 +1,7 @@
 """guard.background: a Bash call whose work can outlive it is refused, with the bounded shape named."""
 import unittest
 
-from crewkit import guard
+from crewkit import agents, guard
 
 # The line a soak subagent ran on 2026-11-30: a detached sampler and a nohup docker run, neither bounded.
 INCIDENT = ("( while true; do echo $(date) >> mem-run2.txt; sleep 20; done ) & echo $! > memloop2.pid; "
@@ -73,6 +73,32 @@ class Refused(unittest.TestCase):
         self.assert_refused("at now <<< make", says="`at`")
 
 
+    def test_a_detached_container_or_session_is_refused_and_pointed_at_the_soak_procedure(self):
+        for command in ("docker run -d img", "docker run --detach img", "podman run -d img", "docker run -itd img",
+                        "docker run -e A=1 -v x:y --name n -d img", "docker -H h container run -d img",
+                        "docker run --detach=true img", "docker exec -d c sh", "docker compose up -d",
+                        "docker compose -f a.yml up web --detach", "docker-compose up -d", "docker compose up --wait",
+                        "sh -c 'docker run -d img'"):
+            self.assert_refused(command, says="Docker work belongs to the soak procedure")
+            self.assertIn("in the foreground with `--rm`", why(command))
+        for command in ("screen -dm sleep 9999", "screen -d -m x", "screen -dmS name x", "tmux new -d",
+                        "tmux new-session -d", "tmux -L s new -s x -d", "tmux new-window", "tmux splitw -h"):
+            self.assert_refused(command, says="outlives the call")
+
+    def test_every_command_in_a_background_list_is_bounded(self):
+        for command in ("timeout 45m sleep 9; sleep 99999", "timeout 1h make && make", "timeout 1h a | tail -5",
+                        "timeout 1h a\nb", "timeout 1h a $(sleep 99)", "timeout 1h a `sleep 99`",
+                        "timeout 1h diff <(sleep 99) f", "(timeout 1h a); b"):
+            self.assert_refused(command, True, "so must every command in its list")
+
+    def test_a_background_deadline_past_the_ceiling_is_refused(self):
+        self.assert_refused("timeout 9999d sleep 9", True, "past the 24h ceiling")
+        self.assert_refused("timeout 25h make", True, "a `timeout` of 25h is past the 24h ceiling")
+        self.assert_refused("timeout 1h a; timeout 2d b", True, "past the 24h ceiling")
+        self.assertIsNone(why("timeout 24h make", True))
+        self.assertIn(f"`timeout <duration>`, at most {guard.CEILING // 3600}h", agents.BACKGROUND)
+
+
 class Allowed(unittest.TestCase):
     def test_bounded_and_foreground_shapes_pass(self):
         for command, background in (
@@ -82,7 +108,13 @@ class Allowed(unittest.TestCase):
                 ("srv & W=$!; curl localhost; kill $W; wait $W", False),
                 ("while read l; do echo $l; done < f", False),
                 ("git commit -F - <<'EOF'\nDon't stop & nohup it\nEOF", False),
-                ("curl http://x/#frag && echo ok", False), ("ls # nohup x &", False), ("tail -n 20 log", False)):
+                ("curl http://x/#frag && echo ok", False), ("ls # nohup x &", False), ("tail -n 20 log", False),
+                ("timeout 1h make; timeout 1m echo done", True), ("timeout 1h a & timeout 1h b & wait", True),
+                ("timeout 1h a | timeout 1h tail -5", True), ("timeout 1h make \"$(timeout 5s git rev-parse HEAD)\"", True),
+                ("timeout 2h sh -c 'make; sleep 99999 | tail'", True),
+                ("docker run --rm img ls -d /", False), ("timeout 1h docker run --rm --name n img", True),
+                ("docker run --detach=false img", False), ("docker compose up", False), ("docker ps -a", False),
+                ("screen -ls", False), ("tmux new -s d", False), ("tmux ls", False)):
             self.assertIsNone(why(command, background), command)
 
     def test_a_comment_or_a_quoted_ampersand_is_not_an_operator(self):

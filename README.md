@@ -93,6 +93,7 @@ The rest of this page documents each module.
 | `crewkit.databricks_gateway` | `preflight(gw)`: the Databricks token and relayed-service checks for `CREW_LLM_ROUTE=databricks-gateway` |
 | `crewkit.agents` | Claude Code's side of a crew: the model a tier names, the tools a role's capabilities bind, an agent file's frontmatter (with no `tools:` allowlist when given None, so a role's tools come from the policy the guard reads each call) followed by the primary edicts, `PRIMARY_EDICTS` and `edicts()` (the owner's rules above every crew's own, first in every prompt), `policy()`, the role policy a guard hook reads, for delegation `label(flow, target)`, `target_of(report)`, `LEAD_DELEGATION` and `SUBAGENT_TARGET` (see "Agent labels"), and `BACKGROUND` and `LEAD_WAKE` (see "Background work and wake-ups") |
 | `crewkit.guard` | Standard library only, for guard hooks: `rule_matches` (a settings.json permission rule against a tool call), `in_workspace`, `held`, `denial` (work that can outlive a Bash call, read from `raw=` when a crew rewrote the command (`background`); Claude attribution in any command that writes a commit, tag, PR, issue, release or comment, from any agent anywhere (`attribution`); the never-list in a workspace, a role's subagent spawn unless it is parallel and spawns its own role, then any tool outside a role's own, then the consequential rules a role's capabilities lack) and `deny` (the hook's JSON) |
+| `crewkit.detached` | Standard library only: `detached(words)`, why a command starts work that outlives the call by a flag of its own (`docker run -d`, `docker compose up -d`, `podman run -d`, `screen -dm`, `tmux new -d`), for `guard.background` |
 | `crewkit.wake` | Standard library only: `stop <crew>`, the Stop hook that blocks a turn's end while background work is in flight and no wake cron is armed, and `check --session ID`, the rows a wake acts on (see "Background work and wake-ups") |
 | `crewkit.config` | `CrewConfig`: a crew's `agents.yaml`, `tasks.yaml`, `crew.yaml`, `models.yaml` and `tools.yaml`, and each role's knowledge |
 | `crewkit.builder` | `build_crew(cfg, task_names, inputs)`: one agent per role and tier, the manager from `crew.yaml` holding only delegation with the run's inputs filled in, a task whose context is not in the run reading the earlier outputs, tools from `tools.yaml`, each class once per agent |
@@ -426,8 +427,16 @@ the Lead. Three rules close that class, and crewkit enforces the first two.
 1. A background command ends with its work. `guard.background`, the first check in `guard.denial`, refuses
    for every agent in every folder a Bash call that detaches (`nohup`, `setsid`, `disown`, `coproc`, `at`,
    or a `&` with no later `wait`), that holds an unbounded wait (`while true`, `while :`, `until false`,
-   `sleep infinity`, `tail -f`, or `yes` unless piped into `head`), or that runs with `run_in_background`
-   without a `timeout <duration>` head. It reads `sh -c`, `eval`, `$(...)` and backtick bodies, and the
+   `sleep infinity`, `tail -f`, or `yes` unless piped into `head`), or that starts a container or session
+   detached (`docker run -d`, `docker exec -d`, `docker compose up -d` or `--wait`, `podman run -d`,
+   `screen -dm`, `tmux new -d`, `tmux new-window`, `tmux split-window`). Docker work belongs to the soak
+   procedure, which runs a container in the foreground with `--rm` or stops it by name before its deadline,
+   and the refusal says so. A call with `run_in_background` must start with `timeout <duration>`, at most
+   24h, and so must every command in its top-level list: each side of `;`, `&&`, `||`, `&` and `|`, each
+   subshell, and each `$(...)` or backtick body, since a substitution runs before the head it sits in. A
+   `timeout` head bounds only its own command, so `timeout 45m sleep 9; sleep 99999` is refused. A bare
+   `wait` needs no head, since it waits only on bounded children. The one shape that always passes is the
+   whole call wrapped as `timeout <duration> sh -c '...'`. It reads `sh -c`, `eval`, `$(...)` and backtick bodies, and the
    script a shell reads from a here-document, a here-string or an `echo`, `printf` or `cat` piped into it,
    past `env`, `nice`, `sudo`, `caffeinate`, `xargs`, `time` and like wrappers with their options. A quoted
    `&`, one in `$((...))` and one in a comment are not operators. Monitor is exempt, since its `timeout_ms`
@@ -482,6 +491,13 @@ Not covered, each a choice of where the line sits:
 
 - `tail -f` is refused even when a pipe would bound it; a stream belongs in Monitor. `x & fg` is refused,
   since a shell without job control has no `fg`.
+- The list rule is per simple command, so a bounded pipe needs a head on each side
+  (`timeout 1h make | timeout 1h tail -5`) or one `sh -c` around both, even where the reader would end at
+  EOF. A `$(...)` in an unquoted here-document body runs outside the head and is not read.
+- Detached work is matched by flag on `docker`, `podman`, `docker-compose`, `podman-compose`, `screen` and
+  `tmux`. An option of `docker run` the guard does not know is read as taking a value, which can shift the
+  image and read a container's own `-d` as the run's. `docker start`, `tmux -c` and `tmux run-shell -b`
+  are not read.
 - The `wait` test is positional: `x & false && wait`, and a `wait` inside a function never called, pass.
   A script a shell reads from a file (`sh run.sh`, `cat f | sh`, `curl ... | sh`) is not read.
 - A `task_status` attachment that says `completed` is not final. On 2026-11-03 an agent went from a waiting

@@ -122,8 +122,12 @@ SUBAGENT_TARGET = """\
 # its docker run and nothing was armed to wake it. crewkit.guard.background enforces BACKGROUND; crewkit.wake, LEAD_WAKE.
 BACKGROUND = f"""\
 - A background command ends with its work. Every Bash call made with run_in_background starts with
-  `timeout <duration>`. No Bash call detaches: no `nohup`, `setsid`, `disown`, `coproc` or `at`, and no `&`
-  without a later `wait` in the same command, scripts run by `sh -c`, `eval` or a here-document included. No
+  `timeout <duration>`, at most 24h, and so does every command in its list, each side of a pipe and each
+  `$(...)` included; or the whole call runs as one `timeout <duration> sh -c '...'`. No Bash call detaches:
+  no `nohup`, `setsid`, `disown`, `coproc` or `at`, no `&` without a later `wait` in the same command, scripts
+  run by `sh -c`, `eval` or a here-document included, and no `docker run -d`, `docker compose up -d`,
+  `podman run -d`, `screen -dm` or `tmux new -d`. Docker work belongs to the soak procedure, which runs a
+  container in the foreground with `--rm` or stops it by name before its deadline. No
   Bash call holds an unbounded wait (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`,
   `yes`): a sampler loops on the work's pid (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
   other shape, for every agent in every folder, and names the rewrite: `{BOUNDED}`."""
