@@ -89,6 +89,24 @@ class Guard(unittest.TestCase):
             self.assertIsNone(why(command), command)
         self.assertIsNone(guard.attribution("Write", "git commit -m 'Claude-Session: x'"))
 
+    def test_work_that_outlives_a_call_is_refused_first_and_read_from_the_raw_event(self):
+        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, "agents/x", ["Bash(nohup *)"])
+        incident = ("( while true; do date >> mem.txt; sleep 20; done ) & echo $! > p; "
+                    "nohup docker run img > run.log 2>&1 & git commit -m 'Claude-Session: x'")
+        raw = {"agent_type": "engineer-go", "tool_name": "Bash", "cwd": "/nowhere",
+               "tool_input": {"command": incident, "run_in_background": True}}
+        reason = guard.denial(raw, p, "none")
+        self.assertIn("`while true` never ends", reason)
+        self.assertTrue(reason.endswith(guard.BACKGROUND_SHAPE))
+        # A crew that peels `timeout`, loop keywords and `&` before denial() passes the event it was given as raw.
+        flat = dict(raw, tool_input={"command": "date >> mem.txt\nsleep 20\ndocker run img"})
+        self.assertIsNone(guard.denial(flat, p, "none"))
+        self.assertIn("`while true` never ends", guard.denial(flat, p, "none", raw=raw))
+        bounded = dict(raw, tool_input={"command": "timeout 2h cargo test", "run_in_background": True})
+        peeled = dict(raw, tool_input={"command": "cargo test", "run_in_background": True})
+        self.assertIn("must start with `timeout", guard.denial(peeled, p, "none"))
+        self.assertIsNone(guard.denial(peeled, p, "none", raw=bounded))
+
     def test_rules_match_commands_and_tools(self):
         self.assertTrue(guard.rule_matches("Bash(git push *)", "Bash", "cd x && FOO=1 git push origin a"))
         self.assertTrue(guard.rule_matches("Bash(git push *)", "Bash", "git push"))
