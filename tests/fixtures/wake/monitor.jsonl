@@ -1,0 +1,2 @@
+{"type": "assistant", "timestamp": "2026-10-15T19:53:57.181Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01JHMtE5sX3ZmATFFdwk91ih", "name": "Monitor", "input": {"description": "chain progress", "timeout_ms": 1800000, "command": "<redacted>"}}]}}
+{"type": "user", "timestamp": "2026-10-15T19:53:57.579Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01JHMtE5sX3ZmATFFdwk91ih", "content": "<redacted>"}]}, "toolUseResult": {"taskId": "b6up6shwk", "timeoutMs": 1800000, "persistent": false}}

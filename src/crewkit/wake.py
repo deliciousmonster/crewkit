@@ -27,12 +27,12 @@ from crewkit.agents import QUIET_MINUTES, WAKE_CRON
 COMMAND = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop {crew} || true"
 ALARM = 3.0
 GRACE = 60  # seconds past a shell's deadline before it is overdue
+LABEL, SHOWN = 60, 5  # the block reason cuts each label to LABEL characters and names SHOWN tasks
 FINAL = {"completed", "failed", "killed", "stopped"}
 NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 # Claude Code's words for an agent that stopped while its own background work runs: it notifies again later.
 INTERIM = re.compile(r"background work of its own still running|may be interim|waiting on its own background work")
 OUTPUT = re.compile(r"Output is being written to: (\S+?\.output)")
-SCHEDULED = re.compile(r"Scheduled recurring job (\w+)")
 EXPIRES = re.compile(r"Auto-expires after (\d+) days")
 
 
@@ -91,50 +91,69 @@ def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | Non
     return None
 
 
-def _scan(transcript: Path) -> tuple[dict, dict]:
-    """(open tasks by id, live wake crons by id to their expiry or None), from one forward pass."""
-    tasks: dict = {}
-    crons: dict = {}
-    uses: dict = {}
-    sub = transcript.with_suffix("") / "subagents"
-    fd = stopline._open(transcript)
-    if fd is None:
-        return {}, {}
-    try:
-        for at, buf in stopline._windows(fd, 0, os.fstat(fd).st_size):
-            for _, r in stopline._rows(buf, at):
-                _row(r, tasks, crons, uses, sub)
-    finally:
-        os.close(fd)
-    return tasks, crons
+class _Scan:
+    """One forward pass over a transcript: the tasks still open and the wake crons still live."""
 
+    def __init__(self, transcript: Path):
+        self.tasks: dict = {}
+        self.crons: dict = {}  # id to {"end": expiry or None, "recurring", "durable"}
+        self.uses: dict = {}
+        self.sub = transcript.with_suffix("") / "subagents"
+        self.prompt = f" wake check --session {transcript.stem}"
+        fd = stopline._open(transcript)
+        if fd is None:
+            return
+        try:
+            for at, buf in stopline._windows(fd, 0, os.fstat(fd).st_size):
+                for _, r in stopline._rows(buf, at):
+                    self.row(r)
+        finally:
+            os.close(fd)
 
-def _row(r: dict, tasks: dict, crons: dict, uses: dict, sub: Path) -> None:
-    if r.get("type") == "assistant":
-        for b in _blocks(r, "tool_use"):
-            uses[b.get("id")] = {"name": b.get("name"), "input": b.get("input") or {}}
-            if b.get("name") == "CronDelete":
-                crons.pop(str((b.get("input") or {}).get("id")), None)
-        return
-    at = _when(r) or 0.0
-    res = r.get("toolUseResult")
-    for b in _blocks(r, "tool_result") if r.get("type") == "user" else []:
-        use, text = uses.get(b.get("tool_use_id")) or {}, _result_text(b)
-        if isinstance(res, dict) and (task := _launch(res, use, text, at, sub)):
-            tasks[task["id"]] = task
-        elif isinstance(res, dict) and res.get("success") and res.get("resumedAgentId"):
+    def row(self, r: dict) -> None:
+        kind = r.get("type")
+        if kind == "cost-state":  # Claude Code writes it as it exits, ending session crons and tasks
+            self.tasks.clear()
+            self.crons = {i: c for i, c in self.crons.items() if c["durable"]}
+        elif kind == "assistant":
+            for b in _blocks(r, "tool_use"):
+                self.uses[b.get("id")] = {"name": b.get("name"), "input": b.get("input") or {}}
+                if b.get("name") == "CronDelete":
+                    self.crons.pop(str((b.get("input") or {}).get("id")), None)
+        elif kind == "system" and r.get("subtype") == "scheduled_task_fire":
+            if not self.crons.get(str(r.get("taskId")), {"recurring": True})["recurring"]:
+                del self.crons[str(r.get("taskId"))]
+        elif kind == "user":
+            for b in _blocks(r, "tool_result"):
+                self.result(r, b)
+        self.notes(r)
+
+    def result(self, r: dict, b: dict) -> None:
+        at, res = _when(r) or 0.0, r.get("toolUseResult")
+        use, text = self.uses.get(b.get("tool_use_id")) or {}, _result_text(b)
+        if not isinstance(res, dict):
+            return
+        if task := _launch(res, use, text, at, self.sub):
+            self.tasks[task["id"]] = task
+        elif res.get("success") and res.get("resumedAgentId"):
             aid = str(res["resumedAgentId"])
-            tasks[aid] = dict(tasks.get(aid) or {"id": aid, "kind": "agent", "label": aid, "deadline": None,
-                                                  "path": str(sub / f"agent-{aid}.jsonl")}, started=at)
-        elif use.get("name") == "CronCreate" and " wake check" in str((use.get("input") or {}).get("prompt")):
-            if m := SCHEDULED.search(text):
-                days = EXPIRES.search(text)
-                crons[m.group(1)] = at + int(days.group(1)) * 86400 if days else None
-    for text in _texts(r):
-        for body in NOTE.findall(text):
-            tid, status = _tag(body, "task-id"), _tag(body, "status")
-            if tid in tasks and status in FINAL and not INTERIM.search(body):
-                del tasks[tid]
+            self.tasks[aid] = dict(self.tasks.get(aid) or {"id": aid, "kind": "agent", "label": aid, "deadline": None,
+                                                            "path": str(self.sub / f"agent-{aid}.jsonl")}, started=at)
+        elif use.get("name") == "TaskStop" and res.get("task_id"):
+            self.tasks.pop(str(res["task_id"]), None)
+        elif use.get("name") == "CronCreate" and res.get("id") and self.prompt in str(use["input"].get("prompt")):
+            days, ms = EXPIRES.search(text), res.get("maxAgeMs")
+            life = ms / 1000 if isinstance(ms, (int, float)) and ms else int(days.group(1)) * 86400 if days else None
+            self.crons[str(res["id"])] = {"end": at + life if life else None, "recurring": res.get("recurring", True),
+                                          "durable": bool(res.get("durable"))}
+
+    def notes(self, r: dict) -> None:
+        for text in _texts(r):
+            for body in NOTE.findall(text):
+                tid, status = _tag(body, "task-id"), _tag(body, "status")
+                said = f"{_tag(body, 'summary') or ''} {_tag(body, 'note') or ''}"
+                if tid in self.tasks and status in FINAL and not INTERIM.search(said):
+                    del self.tasks[tid]
 
 
 def _mtime(path: str | None) -> float | None:
@@ -151,19 +170,18 @@ def _mtime(path: str | None) -> float | None:
 
 
 def _live(crons: dict, now: float) -> list[str]:
-    return [i for i, end in crons.items() if end is None or end > now]
+    return [i for i, c in crons.items() if c["end"] is None or c["end"] > now]
 
 
 def rows(transcript: Path) -> list[dict]:
     """Each background task in flight: id, kind, label, started, deadline (or None) and last_write."""
-    tasks, _ = _scan(transcript)
     return [{k: t[k] for k in ("id", "kind", "label", "started", "deadline")}
-            | {"last_write": _mtime(t.get("path")) or t["started"]} for t in tasks.values()]
+            | {"last_write": _mtime(t.get("path")) or t["started"]} for t in _Scan(transcript).tasks.values()]
 
 
 def armed(transcript: Path, now: float | None = None) -> str | None:
     """The id of the last wake cron scheduled and not since deleted or expired, or None."""
-    live = _live(_scan(transcript)[1], time.time() if now is None else now)
+    live = _live(_Scan(transcript).crons, time.time() if now is None else now)
     return live[-1] if live else None
 
 
@@ -172,7 +190,13 @@ def age(sec: float) -> str:
     if sec < 60:
         return f"{sec}s"
     h, m = divmod(sec // 60, 60)
+    if h >= 24:
+        return f"{h // 24}d{h % 24:02d}h"
     return f"{h}h{m:02d}m" if h else f"{m}m"
+
+
+def _short(label: str) -> str:
+    return label if len(label) <= LABEL else label[:LABEL - 3] + "..."
 
 
 def flag(row: dict, now: float, quiet: float) -> str:
@@ -191,10 +215,11 @@ def stop(raw: str, crew: str, now: float | None = None) -> str | None:
     if not isinstance(sid, str) or not usage.SESSION_ID.fullmatch(sid) or not isinstance(t, str) \
             or not t.endswith(".jsonl") or not re.fullmatch(r"[\w-]+", crew or ""):
         return None
-    tasks, crons = _scan(Path(t))
-    live = _live(crons, now)
+    scan = _Scan(Path(t))
+    tasks, live = scan.tasks, _live(scan.crons, now)
     if tasks and not live:
-        what = "; ".join(f"{x['label']}, {x['kind']}, {age(now - x['started'])}" for x in tasks.values())
+        shown = [f"{_short(x['label'])}, {x['kind']}, {age(now - x['started'])}" for x in tasks.values()]
+        what = "; ".join(shown[:SHOWN] + ([f"and {len(shown) - SHOWN} more"] if len(shown) > SHOWN else []))
         return json.dumps({"decision": "block", "reason": (
             f"{len(tasks)} in flight ({what}) and nothing will wake you: CronCreate cron '{WAKE_CRON}', "
             f"prompt '{crew} wake check --session {sid}', then end the turn.")})

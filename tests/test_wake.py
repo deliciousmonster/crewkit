@@ -41,7 +41,8 @@ class Case(unittest.TestCase):
         text = ""
         for part in parts:
             name, n = part if isinstance(part, tuple) else (part, None)
-            text += "".join(lines(name)[:n])
+            rows = lines(name)
+            text += "".join([rows[i] for i in n] if isinstance(n, list) else rows[:n])
         path.write_text(text, encoding="utf-8")
         return path
 
@@ -104,6 +105,47 @@ class Stop(Case):
         self.assertEqual(wake.armed(path, at("2026-11-19T20:00:00")), "7a8b2238")
         self.assertIsNone(wake.armed(path, at("2026-11-19T21:00:00")))  # created 11-12 20:54, 7 days
 
+    def test_claude_code_exiting_ends_its_session_crons_and_its_tasks(self):
+        path = self.transcript("incident-lead.jsonl", "wake-cron.jsonl", "exit.jsonl")
+        now = at("2026-11-30T16:00:00")
+        self.assertEqual(self.ids(path), {})
+        self.assertIsNone(wake.armed(path, now))
+        self.assertIsNone(self.stop(path, now))
+        resumed = self.transcript("wake-cron.jsonl", "exit.jsonl", "incident-lead.jsonl")
+        self.assertEqual(self.stop(resumed, now)["decision"], "block")
+
+    def test_a_durable_cron_outlives_the_process(self):
+        path = self.transcript("wake-cron.jsonl", "exit.jsonl")
+        path.write_text(path.read_text(encoding="utf-8").replace('"durable": false', '"durable": true'), encoding="utf-8")
+        self.assertEqual(wake.armed(path, at("2026-11-30T16:00:00")), "3a983099")
+
+    def test_a_one_shot_wake_cron_is_spent_once_it_fires(self):
+        path = self.transcript(("wake-cron-deleted.jsonl", 2), "cron-fire.jsonl",
+                               session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
+        text = path.read_text(encoding="utf-8")
+        now = at("2026-11-13T00:00:00")
+        self.assertEqual(wake.armed(path, now), "7a8b2238")
+        path.write_text(text.replace('"recurring": true, "durable"', '"recurring": false, "durable"').replace("89f02c5f", "7a8b2238"),
+                        encoding="utf-8")
+        self.assertIsNone(wake.armed(path, now))
+
+    def test_a_wake_cron_for_another_session_does_not_arm_this_one(self):
+        path = self.transcript("wake-cron.jsonl", session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
+        self.assertIsNone(wake.armed(path, at("2026-11-30T16:00:00")))
+
+    def test_the_reason_cuts_long_labels_and_lists_at_most_five_tasks(self):
+        launch = json.loads(lines("killed.jsonl")[1])
+        rows = []
+        for n in range(91):
+            launch["toolUseResult"] = dict(launch["toolUseResult"], agentId=f"a{n:016x}", description="x" * 300)
+            rows.append(json.dumps(launch) + "\n")
+        path = self.transcript()
+        path.write_text("".join(rows), encoding="utf-8")
+        reason = self.stop(path, at("2026-12-27T21:15:58"))["reason"]
+        self.assertTrue(reason.startswith(f"91 in flight ({'x' * 57}..., agent, 27d22h; "), reason)
+        self.assertIn("; and 86 more) and nothing will wake you", reason)
+        self.assertLess(len(reason), 600)
+
     def test_a_bad_session_id_or_transcript_name_is_silent(self):
         path = self.transcript("incident-lead.jsonl")
         self.assertIsNone(self.stop(path, RESUMED, session="../../etc"))
@@ -120,8 +162,41 @@ class Rows(Case):
         self.assertEqual(wake.rows(self.transcript("shell.jsonl")), [])
 
     def test_a_killed_agent_queued_mid_turn_is_closed(self):
-        self.assertEqual(list(self.ids(self.transcript(("killed.jsonl", 4)))), ["a22df4e756b1d0b60"])
-        self.assertEqual(self.ids(self.transcript("killed.jsonl")), {})
+        self.assertEqual(list(self.ids(self.transcript(("killed.jsonl", 2)))), ["a22df4e756b1d0b60"])
+        self.assertEqual(self.ids(self.transcript(("killed.jsonl", [0, 1, 4]))), {})
+
+    def test_a_task_stop_closes_the_task_with_no_notification_after_it(self):
+        self.assertEqual(list(self.ids(self.transcript(("stopped.jsonl", 2)))), ["wc4ufw0cy"])
+        self.assertEqual(self.ids(self.transcript("stopped.jsonl")), {})
+        self.assertEqual(self.ids(self.transcript(("killed.jsonl", 4))), {})
+
+    def test_a_failed_task_stop_closes_nothing(self):
+        path = self.transcript("stopped.jsonl")
+        rows = path.read_text(encoding="utf-8").splitlines()
+        failed = json.loads(rows[2])
+        failed["message"]["content"][0]["is_error"] = True
+        failed["toolUseResult"] = "Error: No task found with ID: wc4ufw0cy"
+        path.write_text("\n".join(rows[:2] + [json.dumps(failed)]) + "\n", encoding="utf-8")
+        self.assertEqual(list(self.ids(path)), ["wc4ufw0cy"])
+
+    def test_the_agents_own_report_never_makes_a_final_notification_interim(self):
+        path = self.transcript("incident-lead.jsonl", "resume.jsonl")
+        text = path.read_text(encoding="utf-8").replace(
+            "<result><redacted></result>\\n<usage><subagent_tokens>89977",
+            "<result>Its notifications say the agent is waiting on its own background work, which may be "
+            "interim.</result>\\n<usage><subagent_tokens>89977")
+        self.assertIn("which may be interim.</result>", text)
+        path.write_text(text, encoding="utf-8")
+        self.assertEqual(self.ids(path), {})
+
+    def test_a_task_status_snapshot_is_not_final_since_an_agent_resumes_on_its_own(self):
+        self.assertEqual(list(self.ids(self.transcript(("task-status.jsonl", 3)))), ["a207c83bd57b5fbe7"])
+        self.assertEqual(self.ids(self.transcript("task-status.jsonl")), {})
+
+    def test_a_monitor_is_neither_in_flight_nor_a_wake(self):
+        path = self.transcript("monitor.jsonl")
+        self.assertEqual(self.ids(path), {})
+        self.assertIsNone(wake.armed(path, at("2026-10-15T20:00:00")))
 
     def test_a_workflow_is_in_flight_until_it_completes(self):
         row = self.ids(self.transcript(("workflow.jsonl", 1)))["w4m3695e0"]

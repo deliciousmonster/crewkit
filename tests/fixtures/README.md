@@ -19,4 +19,8 @@ launch had a `timeout` head) and the subagent's command in `incident-lead/subage
 2026-11-30 incident line with its paths cut. `incident-lead.jsonl` is the incident Lead: an agent whose last
 notification says it is waiting on its own background work. `probe.jsonl` and `probe-stops.jsonl` record a
 `claude -p` run (2.1.332) whose Stop hook blocked once: the session went on to a second reply, and the
-second Stop event carried `stop_hook_active: true`.
+second Stop event carried `stop_hook_active: true`. `stopped.jsonl` is a workflow ended by TaskStop with
+no notification after it; `task-status.jsonl` an agent whose `completed` snapshot came between a waiting
+notification and its final one; `exit.jsonl` the `cost-state` row Claude Code wrote as it exited before a
+resume; `cron-fire.jsonl` a wake cron's `scheduled_task_fire` row; `monitor.jsonl` a Monitor launch, from
+a 2026-10-15 session in another project.

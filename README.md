@@ -424,11 +424,15 @@ and the docker run with `nohup ... &`, stopped with that work still running, and
 the Lead. Three rules close that class, and crewkit enforces the first two.
 
 1. A background command ends with its work. `guard.background`, the first check in `guard.denial`, refuses
-   for every agent in every folder a Bash call that detaches (`nohup`, `setsid`, `disown`, or a `&` with no
-   later `wait`, inside `sh -c` bodies too), that holds an unbounded wait (`while true`, `while :`,
-   `until false`, `sleep infinity`, `tail -f`, `yes`), or that runs with `run_in_background` without a
-   `timeout <duration>` head. Monitor is exempt, since its `timeout_ms` bounds it. Every refusal ends with
-   `BACKGROUND_SHAPE`:
+   for every agent in every folder a Bash call that detaches (`nohup`, `setsid`, `disown`, `coproc`, `at`,
+   or a `&` with no later `wait`), that holds an unbounded wait (`while true`, `while :`, `until false`,
+   `sleep infinity`, `tail -f`, or `yes` unless piped into `head`), or that runs with `run_in_background`
+   without a `timeout <duration>` head. It reads `sh -c`, `eval`, `$(...)` and backtick bodies, and the
+   script a shell reads from a here-document, a here-string or an `echo`, `printf` or `cat` piped into it,
+   past `env`, `nice`, `sudo`, `caffeinate`, `xargs`, `time` and like wrappers with their options. A quoted
+   `&`, one in `$((...))` and one in a comment are not operators. Monitor is exempt, since its `timeout_ms`
+   bounds it. Every refusal ends with `BACKGROUND_SHAPE`; a command that does not parse (an unclosed quote
+   or substitution) is told to fix that instead:
 
    > Run it as one bounded call instead: `timeout <2x expected> sh -c '<work> > run.log 2>&1 & W=$!; while kill -0 $W 2>/dev/null; do <sample>; sleep 20; done; wait $W'`, so the sampler ends with the work and the deadline ends both.
 
@@ -437,8 +441,9 @@ the Lead. Three rules close that class, and crewkit enforces the first two.
    `raw=`, so the background check reads the original while the never-list reads the rewrite.
 2. The Lead never ends a turn with background work in flight and no wake armed. In flight means an Agent,
    Task, Bash or Workflow launched in the background, or an agent resumed by SendMessage, with no final
-   task-notification. A notification saying the agent is waiting on its own background work is not final;
-   in the incident every notification after the launch said exactly that. The wake is one recurring
+   task-notification or TaskStop. A notification whose summary or note says the agent is waiting on its own
+   background work is not final; in the incident every notification after the launch said exactly that.
+   The agent's own report in `<result>` is not read for it. The wake is one recurring
    CronCreate, cron `4,19,34,49 * * * *`, whose prompt is `<crew> wake check --session <id>`.
 3. At each wake the Lead acts on every row `wake check` flags: a SendMessage asking for status to an agent
    whose transcript has had no write for 30 minutes, and a TaskStop to a shell past its `timeout` deadline
@@ -457,11 +462,14 @@ command = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop <crew> || true"
 ```
 
 `<crew>` is the console command that runs the crew, since the hook writes it into the cron prompt. The hook
-reads the session's transcript forward once. With work in flight and no live wake cron (one created and not
-deleted, inside the expiry Claude Code printed for it), it prints `{"decision": "block", "reason": ...}`,
-naming each task and the exact CronCreate. With nothing in flight and a wake cron alive, it prints a
-`systemMessage` naming the CronDelete. It prints nothing under `stop_hook_active`, on any error, and past
-its 3 s alarm. Claude Code continues a session a Stop hook blocks and sets `stop_hook_active` on the next
+reads the session's transcript forward once. With work in flight and no live wake cron, it prints
+`{"decision": "block", "reason": ...}`, naming up to five tasks (each label cut to 60 characters) and the
+exact CronCreate. A live wake cron is one whose prompt names this session's `wake check`, created and not
+deleted, inside the expiry Claude Code gave it, and not a one-shot that has fired. Claude Code writes a
+`cost-state` row as it exits (seen on 2026-11-17 before a resume), and at that row every task and every
+session-only cron ends, since both died with the process. With nothing in flight and a wake cron alive, it
+prints a `systemMessage` naming the CronDelete. It prints nothing under `stop_hook_active`, on any error, and
+past its 3 s alarm. Claude Code continues a session a Stop hook blocks and sets `stop_hook_active` on the next
 stop, so the hook blocks once per turn: measured with `claude -p` 2.1.332 on 2026-11-30
 (`tests/fixtures/wake/probe.jsonl`). Claude Code may fire a recurring job late, by up to half its period.
 
@@ -470,5 +478,19 @@ age, last write, deadline, flag) and exits 1 while any row is `silent` or `overd
 `crewkit.wake` in its `crewkit.commands.dispatch` table. `crewkit doctor` warns when neither `timeout` nor
 `gtimeout` is on PATH.
 
-Not covered: a quoted lone `&` (`grep '&' f`) reads as a background `&` and is refused, and an agent's
-silence is judged by its transcript's mtime, so an agent blocked inside one long tool call reads as silent.
+Not covered, each a choice of where the line sits:
+
+- `tail -f` is refused even when a pipe would bound it; a stream belongs in Monitor. `x & fg` is refused,
+  since a shell without job control has no `fg`.
+- The `wait` test is positional: `x & false && wait`, and a `wait` inside a function never called, pass.
+  A script a shell reads from a file (`sh run.sh`, `cat f | sh`, `curl ... | sh`) is not read.
+- A `task_status` attachment that says `completed` is not final. On 2026-11-03 an agent went from a waiting
+  notification through a `completed` snapshot to a final notification nine minutes later, with no resume
+  between, so an agent whose children end with no later notification stays in flight until a status
+  SendMessage resumes it.
+- A Monitor is neither a task in flight nor a wake. Its result (`taskId`, `timeoutMs`, `persistent`) carries
+  no launch status, so the hook asks for the cron even while a Monitor would wake the Lead.
+- A Claude Code process that dies without its `cost-state` row (a crash or a kill) leaves its session
+  crons counted live until their expiry.
+- An agent's silence is judged by its transcript's mtime, so an agent blocked inside one long tool call
+  reads as silent.

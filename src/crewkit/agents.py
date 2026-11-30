@@ -122,10 +122,10 @@ SUBAGENT_TARGET = """\
 # its docker run and nothing was armed to wake it. crewkit.guard.background enforces BACKGROUND; crewkit.wake, LEAD_WAKE.
 BACKGROUND = f"""\
 - A background command ends with its work. Every Bash call made with run_in_background starts with
-  `timeout <duration>`. No Bash call detaches: no `nohup`, `setsid` or `disown`, and no `&` without a later
-  `wait` in the same command, `sh -c` bodies included. No Bash call holds an unbounded wait (`while true`,
-  `while :`, `until false`, `sleep infinity`, `tail -f`, `yes`): a sampler loops on the work's pid
-  (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
+  `timeout <duration>`. No Bash call detaches: no `nohup`, `setsid`, `disown`, `coproc` or `at`, and no `&`
+  without a later `wait` in the same command, scripts run by `sh -c`, `eval` or a here-document included. No
+  Bash call holds an unbounded wait (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`,
+  `yes`): a sampler loops on the work's pid (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
   other shape, for every agent in every folder, and names the rewrite: `{BOUNDED}`."""
 
 WAKE_CRON = "4,19,34,49 * * * *"
@@ -134,8 +134,8 @@ QUIET_MINUTES = 30
 LEAD_WAKE = f"""\
 - Never end a turn with background work in flight and no wake armed. In flight means an Agent, Task, Bash or
   Workflow launched with run_in_background, or an agent resumed by SendMessage, with no final task-notification
-  yet; a notification saying the agent is waiting on its own background work is not final. The wake is one
-  recurring CronCreate, cron `{WAKE_CRON}` (every 15 minutes), whose prompt is
+  or TaskStop yet; a notification saying the agent is waiting on its own background work is not final. The
+  wake is one recurring CronCreate, cron `{WAKE_CRON}` (every 15 minutes), whose prompt is
   `<crew> wake check --session <this session>`; CronDelete it once nothing is in flight. The crewkit.wake Stop
   hook blocks the end of a turn once when the wake is missing, and names the exact CronCreate to arm.
 - At each wake, act on every row `<crew> wake check` flags and report each to the owner. An agent silent for

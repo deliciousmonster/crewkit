@@ -47,8 +47,30 @@ class Refused(unittest.TestCase):
         self.assert_refused("timeout 0 cargo test", True, "must start with `timeout <duration>`")
         self.assert_refused("timeout 1h tail -f log", True, "`tail -f`")
 
-    def test_a_command_that_does_not_parse_is_refused(self):
-        self.assert_refused("echo 'unbalanced", says="does not parse")
+    def test_a_command_that_does_not_parse_is_refused_and_told_to_fix_the_quoting(self):
+        for command, err in (("echo 'unbalanced", "unclosed '"), ("echo $(date", "unclosed $("),
+                             ('echo "a```"', "unclosed `")):
+            reason = why(command)
+            self.assertIn(f"does not parse as shell words ({err})", reason)
+            self.assertNotIn(guard.BOUNDED, reason)
+
+    def test_a_script_fed_to_a_shell_is_read(self):
+        for command in ("bash <<EOF\nsleep 99 &\nEOF", "cat <<'EOF' | sh\nsleep 9 &\nEOF", "echo 'sleep 99 &' | sh",
+                        "sh <<< 'x &'", "printf 'make\\nsrv &\\n' | bash -s", "zsh -l <<-EOF\n\tsrv &\n\tEOF\nls"):
+            self.assert_refused(command, says="no later `wait`")
+        self.assert_refused("bash <<EOF\nnohup y\nEOF", says="`nohup`")
+
+    def test_a_wrapper_and_its_options_are_peeled(self):
+        for command in ("env -i sh -c 'sleep 99 &'", "env -u A sh -c 'x &'", "nice -n 5 sh -c 'x &'",
+                        "caffeinate -i sh -c 'x &'", "sudo sh -c 'x &'", "sudo -u root bash -c 'x &'",
+                        "bash -c -l 'x &'", "xargs sh -c '{} &'", "xargs -I {} sh -c '{} &'", "time -p sh -c 'x &'",
+                        "command -p sh -c 'x &'", "exec -a n sh -c 'x &'", "stdbuf -oL sh -c 'x &'",
+                        "eval 'sleep 99 &'", "x=$(srv &)", "echo \"$(srv &)\"", "echo `srv &`",
+                        "x=$(bash <<EOF\nsrv &\nEOF\n)"):
+            self.assert_refused(command, says="no later `wait`")
+        self.assert_refused("env -i nohup x", says="`nohup`")
+        self.assert_refused("coproc srv", says="`coproc`")
+        self.assert_refused("at now <<< make", says="`at`")
 
 
 class Allowed(unittest.TestCase):
@@ -62,6 +84,16 @@ class Allowed(unittest.TestCase):
                 ("git commit -F - <<'EOF'\nDon't stop & nohup it\nEOF", False),
                 ("curl http://x/#frag && echo ok", False), ("ls # nohup x &", False), ("tail -n 20 log", False)):
             self.assertIsNone(why(command, background), command)
+
+    def test_a_comment_or_a_quoted_ampersand_is_not_an_operator(self):
+        for command in ("ls\n# it's a comment\nls", "make  # don't stop & nohup\nls", 'echo "&" | cat',
+                        "echo $((1&2))", "grep '&' f", "echo a\\&b", "echo ${x:-&}", 'echo "a & b $(date)"',
+                        "echo 'x &' | grep x", "bash <<EOF\nmake\nEOF", "sh script.sh < in", "yes | head -n 3",
+                        "git commit -m \"$(cat <<'EOF'\nDon't stop & go (now\nEOF\n)\"", "echo $(tr a b <<<x)",
+                        "echo $(( 1 << 2 ))"):
+            self.assertIsNone(why(command), command)
+        self.assertIn("`nohup`", why("ls # it's\nnohup x"))
+        self.assertIn("`yes`", why("yes | cat > f"))
 
     def test_monitor_and_other_tools_are_exempt(self):
         self.assertIsNone(why("while true; do date; sleep 5; done", tool="Monitor"))
