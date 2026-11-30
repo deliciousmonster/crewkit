@@ -91,8 +91,9 @@ The rest of this page documents each module.
 | `crewkit.plan_llm` | `ClaudePlanLLM`, a CrewAI LLM that answers through `claude -p`, so a run bills the signed-in plan |
 | `crewkit.agent_sdk` | `connect(options, ...)`: a Claude Agent SDK client, yielded only once the CLI's account report matches the backend (see "The Agent SDK path") |
 | `crewkit.databricks_gateway` | `preflight(gw)`: the Databricks token and relayed-service checks for `CREW_LLM_ROUTE=databricks-gateway` |
-| `crewkit.agents` | Claude Code's side of a crew: the model a tier names, the tools a role's capabilities bind, an agent file's frontmatter (with no `tools:` allowlist when given None, so a role's tools come from the policy the guard reads each call) followed by the primary edicts, `PRIMARY_EDICTS` and `edicts()` (the owner's rules above every crew's own, first in every prompt), `policy()`, the role policy a guard hook reads, and for delegation `label(flow, target)`, `target_of(report)`, `LEAD_DELEGATION` and `SUBAGENT_TARGET` (see "Agent labels") |
-| `crewkit.guard` | Standard library only, for guard hooks: `rule_matches` (a settings.json permission rule against a tool call), `in_workspace`, `held`, `denial` (Claude attribution in any command that writes a commit, tag, PR, issue, release or comment, from any agent anywhere (`attribution`); the never-list in a workspace, a role's subagent spawn unless it is parallel and spawns its own role, then any tool outside a role's own, then the consequential rules a role's capabilities lack) and `deny` (the hook's JSON) |
+| `crewkit.agents` | Claude Code's side of a crew: the model a tier names, the tools a role's capabilities bind, an agent file's frontmatter (with no `tools:` allowlist when given None, so a role's tools come from the policy the guard reads each call) followed by the primary edicts, `PRIMARY_EDICTS` and `edicts()` (the owner's rules above every crew's own, first in every prompt), `policy()`, the role policy a guard hook reads, for delegation `label(flow, target)`, `target_of(report)`, `LEAD_DELEGATION` and `SUBAGENT_TARGET` (see "Agent labels"), and `BACKGROUND` and `LEAD_WAKE` (see "Background work and wake-ups") |
+| `crewkit.guard` | Standard library only, for guard hooks: `rule_matches` (a settings.json permission rule against a tool call), `in_workspace`, `held`, `denial` (work that can outlive a Bash call, read from `raw=` when a crew rewrote the command (`background`); Claude attribution in any command that writes a commit, tag, PR, issue, release or comment, from any agent anywhere (`attribution`); the never-list in a workspace, a role's subagent spawn unless it is parallel and spawns its own role, then any tool outside a role's own, then the consequential rules a role's capabilities lack) and `deny` (the hook's JSON) |
+| `crewkit.wake` | Standard library only: `stop <crew>`, the Stop hook that blocks a turn's end while background work is in flight and no wake cron is armed, and `check --session ID`, the rows a wake acts on (see "Background work and wake-ups") |
 | `crewkit.config` | `CrewConfig`: a crew's `agents.yaml`, `tasks.yaml`, `crew.yaml`, `models.yaml` and `tools.yaml`, and each role's knowledge |
 | `crewkit.builder` | `build_crew(cfg, task_names, inputs)`: one agent per role and tier, the manager from `crew.yaml` holding only delegation with the run's inputs filled in, a task whose context is not in the run reading the earlier outputs, tools from `tools.yaml`, each class once per agent |
 | `crewkit.cli` | `main(cfg)`: `[--dry-run] <inputs in crew.yaml order> <task> ...` |
@@ -415,3 +416,59 @@ hook. The command names the crew's own interpreter with `-I`, so the folder Clau
 can't shadow `crewkit`, and `|| true` keeps a crew without a `.venv` silent. A crew pinned below 0.15.0
 has no hook; `crewkit doctor` warns when the crew's `.venv` can't import it. Through the crew's own
 launcher `uv run` syncs `.venv` first, so the row reads `[warn]` mainly from `crewkit doctor --root <clone>`.
+
+## Background work and wake-ups
+
+On 2026-11-30 a Lead sat silent for 5h13m: a soak agent started a memory sampler with `( while true; ... ) &`
+and the docker run with `nohup ... &`, stopped with that work still running, and nothing was armed to wake
+the Lead. Three rules close that class, and crewkit enforces the first two.
+
+1. A background command ends with its work. `guard.background`, the first check in `guard.denial`, refuses
+   for every agent in every folder a Bash call that detaches (`nohup`, `setsid`, `disown`, or a `&` with no
+   later `wait`, inside `sh -c` bodies too), that holds an unbounded wait (`while true`, `while :`,
+   `until false`, `sleep infinity`, `tail -f`, `yes`), or that runs with `run_in_background` without a
+   `timeout <duration>` head. Monitor is exempt, since its `timeout_ms` bounds it. Every refusal ends with
+   `BACKGROUND_SHAPE`:
+
+   > Run it as one bounded call instead: `timeout <2x expected> sh -c '<work> > run.log 2>&1 & W=$!; while kill -0 $W 2>/dev/null; do <sample>; sleep 20; done; wait $W'`, so the sampler ends with the work and the deadline ends both.
+
+   The guard reads the command as the agent wrote it. A crew that rewrites the command before `denial()`
+   (peeling `timeout`, dropping loop keywords, splitting on `&`) passes the event it was given as
+   `raw=`, so the background check reads the original while the never-list reads the rewrite.
+2. The Lead never ends a turn with background work in flight and no wake armed. In flight means an Agent,
+   Task, Bash or Workflow launched in the background, or an agent resumed by SendMessage, with no final
+   task-notification. A notification saying the agent is waiting on its own background work is not final;
+   in the incident every notification after the launch said exactly that. The wake is one recurring
+   CronCreate, cron `4,19,34,49 * * * *`, whose prompt is `<crew> wake check --session <id>`.
+3. At each wake the Lead acts on every row `wake check` flags: a SendMessage asking for status to an agent
+   whose transcript has had no write for 30 minutes, and a TaskStop to a shell past its `timeout` deadline
+   (plus 60 s), each reported to the owner.
+
+`agents.BACKGROUND` (rule 1, for every role's rules) and `agents.LEAD_WAKE` (rules 2 and 3, for the Lead)
+give every crew one wording to render.
+
+`python -I -m crewkit.wake stop <crew>` is rule 2 as a Claude Code `Stop` hook, declared beside the stopline
+hook:
+
+```toml
+[[tool.crewkit.hooks]]
+event = "Stop"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop <crew> || true"
+```
+
+`<crew>` is the console command that runs the crew, since the hook writes it into the cron prompt. The hook
+reads the session's transcript forward once. With work in flight and no live wake cron (one created and not
+deleted, inside the expiry Claude Code printed for it), it prints `{"decision": "block", "reason": ...}`,
+naming each task and the exact CronCreate. With nothing in flight and a wake cron alive, it prints a
+`systemMessage` naming the CronDelete. It prints nothing under `stop_hook_active`, on any error, and past
+its 3 s alarm. Claude Code continues a session a Stop hook blocks and sets `stop_hook_active` on the next
+stop, so the hook blocks once per turn: measured with `claude -p` 2.1.332 on 2026-11-30
+(`tests/fixtures/wake/probe.jsonl`). Claude Code may fire a recurring job late, by up to half its period.
+
+`wake check --session <id> [--quiet-after 30m] [--json]` prints one row per task in flight (id, label, kind,
+age, last write, deadline, flag) and exits 1 while any row is `silent` or `overdue`. A crew maps `wake` to
+`crewkit.wake` in its `crewkit.commands.dispatch` table. `crewkit doctor` warns when neither `timeout` nor
+`gtimeout` is on PATH.
+
+Not covered: a quoted lone `&` (`grep '&' f`) reads as a background `&` and is refused, and an agent's
+silence is judged by its transcript's mtime, so an agent blocked inside one long tool call reads as silent.

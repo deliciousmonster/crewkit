@@ -73,5 +73,16 @@ class SdlcBlock(unittest.TestCase):
         self.assertIn("stage brief", out.getvalue())
 
 
+class BackgroundSection(unittest.TestCase):
+    def test_the_section_quotes_the_shape_the_guard_names_and_the_hook_command(self):
+        from crewkit import guard, wake
+
+        text = README.read_text(encoding="utf-8")
+        section = text[text.index("## Background work and wake-ups"):]
+        self.assertIn(f"> {guard.BACKGROUND_SHAPE}\n", section)
+        self.assertIn(wake.COMMAND.replace("{crew}", "<crew>"), section)
+        self.assertIn("cron `4,19,34,49 * * * *`", section)
+
+
 if __name__ == "__main__":
     unittest.main()

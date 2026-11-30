@@ -4,6 +4,32 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.20.0 (2026-11-30)
+
+A minor release: background work ends with its work, and a Lead with work in flight keeps a wake armed. On
+2026-11-30 a Lead sat silent for 5h13m while a soak agent's detached sampler outlived its docker run.
+
+- `guard.background(event)` refuses a Bash call that detaches (`nohup`, `setsid`, `disown`, a `&` with no
+  later `wait`, `sh -c` bodies included), holds an unbounded wait (`while true`, `while :`, `until false`,
+  `sleep infinity`, `tail -f`, `yes`), or runs with `run_in_background` without a `timeout <duration>`
+  head, for every agent in every folder; Monitor is exempt. Each reason ends with `BACKGROUND_SHAPE`, the
+  bounded rewrite. `guard.deadline(command)` reads a command's `timeout` head in seconds.
+- `guard.denial(..., raw=None)` runs `background` first, on `raw` when given: a crew that rewrites the
+  command before `denial()` passes the event it was given.
+- `agents.BACKGROUND` (for every role's rules) and `agents.LEAD_WAKE` (for the Lead), with `WAKE_CRON`
+  `4,19,34,49 * * * *` and `QUIET_MINUTES` 30.
+- `crewkit.wake`: `stop <crew>`, a Stop hook that blocks the end of a turn once while background work is in
+  flight and no wake cron is armed, naming the CronCreate, and names the CronDelete when nothing is left;
+  `check --session ID [--quiet-after 30m] [--json]`, one row per task in flight, exit 1 while any is silent
+  or overdue. A notification saying an agent waits on its own background work does not end it.
+- `crewkit doctor` warns when neither `timeout` nor `gtimeout` is on PATH.
+
+Consumers: a pin and lock change, then a render. Declare the `crewkit.wake stop <crew>` Stop hook, where
+`<crew>` is the crew's console command; map `wake` to `crewkit.wake` in the crew's dispatch table; a crew
+that rewrites the command before `denial()` passes `raw=`; bind CronCreate, CronDelete and TaskStop to the
+Lead. Background Bash calls without a `timeout` head, and detached or unbounded commands, are refused from
+this release on.
+
 ## 0.19.0 (2026-11-29)
 
 A minor release: the owner's primary edicts, first in every agent a crew renders.
