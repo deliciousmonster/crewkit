@@ -1,0 +1,256 @@
+"""What a Lead has in flight in the background, and whether anything is armed to wake it (crewkit.agents.LEAD_WAKE).
+
+`stop <crew>` is a Claude Code Stop hook. It reads the session's transcript once, forward, and when background
+work is in flight with no wake cron armed it blocks the end of the turn once, naming the CronCreate to arm:
+
+    {"decision": "block", "reason": "1 in flight (Docker: run 2, agent, 5h13m) and nothing will wake you: ..."}
+
+When nothing is in flight and a wake cron lives, it prints a systemMessage naming the CronDelete. It prints
+nothing and exits 0 on every error, under stop_hook_active, and past its alarm. `check --session ID` prints
+one row per task in flight and exits 1 while any is silent or overdue. Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from crewkit import guard, stopline, usage
+from crewkit.agents import QUIET_MINUTES, WAKE_CRON
+
+COMMAND = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop {crew} || true"
+ALARM = 3.0
+GRACE = 60  # seconds past a shell's deadline before it is overdue
+FINAL = {"completed", "failed", "killed", "stopped"}
+NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
+# Claude Code's words for an agent that stopped while its own background work runs: it notifies again later.
+INTERIM = re.compile(r"background work of its own still running|may be interim|waiting on its own background work")
+OUTPUT = re.compile(r"Output is being written to: (\S+?\.output)")
+SCHEDULED = re.compile(r"Scheduled recurring job (\w+)")
+EXPIRES = re.compile(r"Auto-expires after (\d+) days")
+
+
+def _tag(body: str, name: str) -> str | None:
+    m = re.search(rf"<{name}>(.*?)</{name}>", body, re.S)
+    return m.group(1).strip() if m else None
+
+
+def _when(r: dict) -> float | None:
+    try:
+        return datetime.fromisoformat(str(r.get("timestamp"))).timestamp()
+    except ValueError:
+        return None
+
+
+def _texts(r: dict) -> list[str]:
+    """The text a user row, or a notification queued mid-turn, carries."""
+    if r.get("type") == "attachment":
+        att = r.get("attachment") or {}
+        return [att["prompt"]] if att.get("type") == "queued_command" and isinstance(att.get("prompt"), str) else []
+    if r.get("type") != "user":
+        return []
+    c = (r.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return [c]
+    return [b.get("text") or "" for b in c or [] if isinstance(b, dict) and b.get("type") == "text"]
+
+
+def _blocks(r: dict, kind: str) -> list[dict]:
+    c = (r.get("message") or {}).get("content")
+    return [b for b in c if isinstance(b, dict) and b.get("type") == kind] if isinstance(c, list) else []
+
+
+def _result_text(b: dict) -> str:
+    c = b.get("content")
+    return c if isinstance(c, str) else " ".join(x.get("text") or "" for x in c or [] if isinstance(x, dict))
+
+
+def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | None:
+    """The task a tool result starts in the background, or None."""
+    if res.get("backgroundTaskId"):
+        inp = use.get("input") or {}
+        command = str(inp.get("command") or "")
+        limit = guard.deadline(command)
+        out = OUTPUT.search(text)
+        return {"id": str(res["backgroundTaskId"]), "kind": "shell", "label": inp.get("description") or command[:60],
+                "started": at, "deadline": at + limit if limit else None, "path": out.group(1) if out else None}
+    if res.get("status") == "async_launched" and (res.get("agentId") or res.get("taskId")):
+        if res.get("agentId"):
+            aid = str(res["agentId"])
+            return {"id": aid, "kind": "agent", "label": res.get("description") or aid, "started": at,
+                    "deadline": None, "path": str(sub / f"agent-{aid}.jsonl")}
+        tid = str(res["taskId"])
+        return {"id": tid, "kind": "workflow", "label": res.get("summary") or res.get("workflowName") or tid,
+                "started": at, "deadline": None, "path": res.get("transcriptDir")}
+    return None
+
+
+def _scan(transcript: Path) -> tuple[dict, dict]:
+    """(open tasks by id, live wake crons by id to their expiry or None), from one forward pass."""
+    tasks: dict = {}
+    crons: dict = {}
+    uses: dict = {}
+    sub = transcript.with_suffix("") / "subagents"
+    fd = stopline._open(transcript)
+    if fd is None:
+        return {}, {}
+    try:
+        for at, buf in stopline._windows(fd, 0, os.fstat(fd).st_size):
+            for _, r in stopline._rows(buf, at):
+                _row(r, tasks, crons, uses, sub)
+    finally:
+        os.close(fd)
+    return tasks, crons
+
+
+def _row(r: dict, tasks: dict, crons: dict, uses: dict, sub: Path) -> None:
+    if r.get("type") == "assistant":
+        for b in _blocks(r, "tool_use"):
+            uses[b.get("id")] = {"name": b.get("name"), "input": b.get("input") or {}}
+            if b.get("name") == "CronDelete":
+                crons.pop(str((b.get("input") or {}).get("id")), None)
+        return
+    at = _when(r) or 0.0
+    res = r.get("toolUseResult")
+    for b in _blocks(r, "tool_result") if r.get("type") == "user" else []:
+        use, text = uses.get(b.get("tool_use_id")) or {}, _result_text(b)
+        if isinstance(res, dict) and (task := _launch(res, use, text, at, sub)):
+            tasks[task["id"]] = task
+        elif isinstance(res, dict) and res.get("success") and res.get("resumedAgentId"):
+            aid = str(res["resumedAgentId"])
+            tasks[aid] = dict(tasks.get(aid) or {"id": aid, "kind": "agent", "label": aid, "deadline": None,
+                                                  "path": str(sub / f"agent-{aid}.jsonl")}, started=at)
+        elif use.get("name") == "CronCreate" and " wake check" in str((use.get("input") or {}).get("prompt")):
+            if m := SCHEDULED.search(text):
+                days = EXPIRES.search(text)
+                crons[m.group(1)] = at + int(days.group(1)) * 86400 if days else None
+    for text in _texts(r):
+        for body in NOTE.findall(text):
+            tid, status = _tag(body, "task-id"), _tag(body, "status")
+            if tid in tasks and status in FINAL and not INTERIM.search(body):
+                del tasks[tid]
+
+
+def _mtime(path: str | None) -> float | None:
+    """A file's mtime, or for a folder the newest mtime of anything under it."""
+    if not path:
+        return None
+    try:
+        p = Path(path)
+        if not p.is_dir():
+            return p.stat().st_mtime
+        return max([p.stat().st_mtime] + [f.stat().st_mtime for f in p.rglob("*") if f.is_file()])
+    except OSError:
+        return None
+
+
+def _live(crons: dict, now: float) -> list[str]:
+    return [i for i, end in crons.items() if end is None or end > now]
+
+
+def rows(transcript: Path) -> list[dict]:
+    """Each background task in flight: id, kind, label, started, deadline (or None) and last_write."""
+    tasks, _ = _scan(transcript)
+    return [{k: t[k] for k in ("id", "kind", "label", "started", "deadline")}
+            | {"last_write": _mtime(t.get("path")) or t["started"]} for t in tasks.values()]
+
+
+def armed(transcript: Path, now: float | None = None) -> str | None:
+    """The id of the last wake cron scheduled and not since deleted or expired, or None."""
+    live = _live(_scan(transcript)[1], time.time() if now is None else now)
+    return live[-1] if live else None
+
+
+def age(sec: float) -> str:
+    sec = max(0, int(sec))
+    if sec < 60:
+        return f"{sec}s"
+    h, m = divmod(sec // 60, 60)
+    return f"{h}h{m:02d}m" if h else f"{m}m"
+
+
+def flag(row: dict, now: float, quiet: float) -> str:
+    if row["deadline"] is not None and now > row["deadline"] + GRACE:
+        return "overdue"
+    return "silent" if now - row["last_write"] > quiet else ""
+
+
+def stop(raw: str, crew: str, now: float | None = None) -> str | None:
+    """The Stop hook's output for one event, or None."""
+    now = time.time() if now is None else now
+    ev = json.loads(raw)
+    if not isinstance(ev, dict) or ev.get("hook_event_name") != "Stop" or ev.get("stop_hook_active"):
+        return None
+    sid, t = ev.get("session_id"), ev.get("transcript_path")
+    if not isinstance(sid, str) or not usage.SESSION_ID.fullmatch(sid) or not isinstance(t, str) \
+            or not t.endswith(".jsonl") or not re.fullmatch(r"[\w-]+", crew or ""):
+        return None
+    tasks, crons = _scan(Path(t))
+    live = _live(crons, now)
+    if tasks and not live:
+        what = "; ".join(f"{x['label']}, {x['kind']}, {age(now - x['started'])}" for x in tasks.values())
+        return json.dumps({"decision": "block", "reason": (
+            f"{len(tasks)} in flight ({what}) and nothing will wake you: CronCreate cron '{WAKE_CRON}', "
+            f"prompt '{crew} wake check --session {sid}', then end the turn.")})
+    if not tasks and live:
+        return json.dumps({"systemMessage": f"nothing in flight: CronDelete {live[-1]}"})
+    return None
+
+
+def check(argv: list[str]) -> int:
+    """`wake check --session ID [--quiet-after 30m] [--json]`: the tasks in flight, exit 1 while any is flagged."""
+    ap = argparse.ArgumentParser(prog="wake check")
+    ap.add_argument("--session", required=True)
+    ap.add_argument("--quiet-after", default=f"{QUIET_MINUTES}m")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    quiet = guard.seconds(a.quiet_after)
+    if quiet is None:
+        ap.error(f"--quiet-after takes a duration such as 30m, not {a.quiet_after!r}")
+    path = usage.session_path(a.session)
+    if path is None:
+        print(f"wake check: no single transcript for session {a.session!r}", file=sys.stderr)
+        return 2
+    now = time.time()
+    found = [dict(r, flag=flag(r, now, quiet)) for r in rows(path)]
+    if a.json:
+        print(json.dumps(found))
+    elif not found:
+        print("nothing in flight")
+    for r in [] if a.json else found:
+        due = f"deadline in {age(r['deadline'] - now)}" if r["deadline"] and r["deadline"] > now else \
+            (f"deadline passed {age(now - r['deadline'])} ago" if r["deadline"] else "no deadline")
+        print(f"{r['id']}  {r['label']}  ({r['kind']})  age {age(now - r['started'])}  "
+              f"last write {age(now - r['last_write'])} ago  {due}  {r['flag'] or 'ok'}")
+    return 1 if any(r["flag"] for r in found) else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["check"]:
+        return check(argv[1:])
+    if argv[:1] != ["stop"] or len(argv) != 2:
+        print("usage: wake stop <crew> | wake check --session ID [--quiet-after 30m] [--json]", file=sys.stderr)
+        return 2
+    try:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+        signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
+        signal.setitimer(signal.ITIMER_REAL, ALARM)
+        text = stop(sys.stdin.read(), argv[1])
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        if text:
+            sys.stdout.write(text + "\n")
+            sys.stdout.flush()
+    except BaseException:  # noqa: BLE001, S110  # a hook that fails says nothing and lets the turn end
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

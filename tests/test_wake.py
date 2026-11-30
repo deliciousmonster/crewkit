@@ -1,0 +1,169 @@
+"""crewkit.wake on rows cut from real transcripts (tests/fixtures/wake/README.md says what was replaced)."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+from crewkit import wake
+
+FIX = Path(__file__).resolve().parent / "fixtures" / "wake"
+SESSION = "2368d77c-9699-497c-939a-d9d343cfbfb8"
+AGENT = "ad422ef9654ab01c4"
+
+
+def at(text):
+    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc).timestamp()
+
+
+RESUMED = at("2026-11-30T15:41:00")  # the minute the Lead finally resumed the incident agent
+
+
+def lines(name):
+    return (FIX / name).read_text(encoding="utf-8").splitlines(keepends=True)
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+    def transcript(self, *parts, session=SESSION):
+        """A session's transcript from fixture files or (file, how many rows) pairs, with the incident's subagent."""
+        path = self.d / ".claude" / "projects" / "project" / f"{session}.jsonl"
+        shutil.copytree(FIX / "incident-lead", path.with_suffix(""), dirs_exist_ok=True)
+        text = ""
+        for part in parts:
+            name, n = part if isinstance(part, tuple) else (part, None)
+            text += "".join(lines(name)[:n])
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def stop(self, path, now, active=False, session=SESSION):
+        ev = {"hook_event_name": "Stop", "session_id": session, "transcript_path": str(path), "stop_hook_active": active}
+        out = wake.stop(json.dumps(ev), "developer", now=now)
+        return json.loads(out) if out else None
+
+    def ids(self, path):
+        return {r["id"]: r for r in wake.rows(path)}
+
+
+class Stop(Case):
+    def test_the_incident_lead_is_blocked_and_told_the_exact_cron(self):
+        out = self.stop(self.transcript("incident-lead.jsonl"), RESUMED)
+        self.assertEqual(out["decision"], "block")
+        self.assertEqual(out["reason"], (
+            "1 in flight (Docker: soak runs, agent, 5h50m) and nothing will wake you: CronCreate cron "
+            f"'4,19,34,49 * * * *', prompt 'developer wake check --session {SESSION}', then end the turn."))
+
+    def test_an_interim_notification_keeps_the_agent_in_flight_and_a_final_one_ends_it(self):
+        self.assertEqual(list(self.ids(self.transcript("incident-lead.jsonl"))), [AGENT])
+        self.assertEqual(self.ids(self.transcript("incident-lead.jsonl", "resume.jsonl")), {})
+        self.assertIsNone(self.stop(self.transcript("incident-lead.jsonl", "resume.jsonl"), RESUMED + 60))
+
+    def test_a_cron_that_is_not_a_wake_does_not_count(self):
+        self.assertEqual(self.stop(self.transcript("status-cron.jsonl", "incident-lead.jsonl"), RESUMED)["decision"],
+                         "block")
+
+    def test_a_live_cron_that_is_not_a_wake_is_never_named_for_deletion(self):
+        path = self.transcript("status-cron.jsonl")
+        self.assertIsNone(wake.armed(path, at("2026-11-01T00:00:00")))
+        self.assertIsNone(self.stop(path, at("2026-11-01T00:00:00")))
+
+    def test_a_live_wake_cron_silences_the_hook(self):
+        path = self.transcript("incident-lead.jsonl", "wake-cron.jsonl")
+        self.assertIsNone(self.stop(path, at("2026-11-30T16:00:00")))
+        self.assertEqual(wake.armed(path, at("2026-11-30T16:00:00")), "3a983099")
+
+    def test_stop_hook_active_is_silent_as_the_probe_recorded_it(self):
+        probe = [json.loads(x) for x in lines("probe-stops.jsonl")]
+        self.assertEqual([e["stop_hook_active"] for e in probe], [False, True])
+        path = self.transcript("incident-lead.jsonl")
+        self.assertIsNotNone(self.stop(path, RESUMED, active=probe[0]["stop_hook_active"]))
+        self.assertIsNone(self.stop(path, RESUMED, active=probe[1]["stop_hook_active"]))
+        self.assertIsNone(self.stop(self.transcript("probe.jsonl"), RESUMED))
+
+    def test_nothing_in_flight_with_a_wake_cron_names_the_cron_delete(self):
+        self.assertEqual(self.stop(self.transcript("wake-cron.jsonl"), at("2026-11-30T16:00:00")),
+                         {"systemMessage": "nothing in flight: CronDelete 3a983099"})
+
+    def test_a_deleted_wake_cron_is_gone(self):
+        path = self.transcript("wake-cron-deleted.jsonl", session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
+        now = at("2026-11-12T23:40:00")
+        self.assertIsNone(wake.armed(path, now))
+        self.assertIsNone(self.stop(path, now, session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7"))
+
+    def test_a_wake_cron_lapses_when_claude_code_expires_it(self):
+        path = self.transcript(("wake-cron-deleted.jsonl", 2), session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
+        self.assertEqual(wake.armed(path, at("2026-11-19T20:00:00")), "7a8b2238")
+        self.assertIsNone(wake.armed(path, at("2026-11-19T21:00:00")))  # created 11-12 20:54, 7 days
+
+    def test_a_bad_session_id_or_transcript_name_is_silent(self):
+        path = self.transcript("incident-lead.jsonl")
+        self.assertIsNone(self.stop(path, RESUMED, session="../../etc"))
+        self.assertIsNone(self.stop(path.with_suffix(".txt"), RESUMED))
+
+
+class Rows(Case):
+    def test_a_background_shell_takes_its_deadline_from_its_timeout_head(self):
+        [row] = wake.rows(self.transcript(("shell.jsonl", 2)))
+        started = at("2026-11-30T01:43:07.958")
+        self.assertEqual((row["id"], row["kind"], row["started"], row["deadline"]),
+                         ("bimm4xtq4", "shell", started, started + 7200))
+        self.assertEqual(wake.flag(row, started + 7200 + 61, 1800), "overdue")
+        self.assertEqual(wake.rows(self.transcript("shell.jsonl")), [])
+
+    def test_a_killed_agent_queued_mid_turn_is_closed(self):
+        self.assertEqual(list(self.ids(self.transcript(("killed.jsonl", 4)))), ["a22df4e756b1d0b60"])
+        self.assertEqual(self.ids(self.transcript("killed.jsonl")), {})
+
+    def test_a_workflow_is_in_flight_until_it_completes(self):
+        row = self.ids(self.transcript(("workflow.jsonl", 1)))["w4m3695e0"]
+        self.assertEqual((row["kind"], row["label"]), ("workflow", "Design: background policy"))
+        self.assertEqual(self.ids(self.transcript("workflow.jsonl")), {})
+
+    def test_a_send_message_resume_reopens_the_agent(self):
+        row = self.ids(self.transcript(("resume.jsonl", 2)))[AGENT]
+        self.assertEqual((row["kind"], row["started"]), ("agent", at("2026-11-30T15:41:32.007")))
+
+
+class Check(Case):
+    def run_check(self, *argv):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.d)}), contextlib.redirect_stdout(out):
+            code = wake.main(["check", "--session", SESSION, *argv])
+        return code, out.getvalue()
+
+    def incident(self, quiet_minutes):
+        path = self.transcript("incident-lead.jsonl")
+        sub = path.with_suffix("") / "subagents" / f"agent-{AGENT}.jsonl"
+        then = time.time() - quiet_minutes * 60
+        os.utime(sub, (then, then))
+        return path
+
+    def test_an_agent_silent_31_minutes_is_flagged_and_exits_1(self):
+        self.incident(31)
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertRegex(out, rf"^{AGENT}  Docker: soak runs  \(agent\)  age \S+  last write 31m ago  no deadline  silent$")
+        self.assertEqual(self.run_check("--quiet-after", "45m")[0], 0)
+
+    def test_an_agent_that_wrote_29_minutes_ago_is_not_flagged(self):
+        self.incident(29)
+        code, out = self.run_check("--json")
+        self.assertEqual(code, 0)
+        self.assertEqual([(r["id"], r["flag"]) for r in json.loads(out)], [(AGENT, "")])
+
+    def test_nothing_in_flight_prints_so_and_exits_0(self):
+        self.transcript("probe.jsonl")
+        self.assertEqual(self.run_check(), (0, "nothing in flight\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

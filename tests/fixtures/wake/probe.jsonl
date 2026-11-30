@@ -1,0 +1,5 @@
+{"type": "user", "timestamp": "2026-11-30T16:09:48.333Z", "message": {"role": "user", "content": "Reply with the word ok."}}
+{"type": "assistant", "timestamp": "2026-11-30T16:09:49.111Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}}
+{"type": "user", "timestamp": "2026-11-30T16:09:49.301Z", "message": {"role": "user", "content": "Stop hook feedback:\nprobe"}}
+{"type": "attachment", "timestamp": "2026-11-30T16:09:49.301Z", "attachment": {"type": "hook_blocking_error", "hookName": "Stop", "hookEvent": "Stop", "blockingError": {"blockingError": "probe", "command": "python3 hook.py stops.log"}}}
+{"type": "assistant", "timestamp": "2026-11-30T16:09:50.581Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}}

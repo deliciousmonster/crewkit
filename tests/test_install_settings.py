@@ -139,6 +139,19 @@ class Prune(Base):
         ik.uninstall("beta")  # and the last crew to record it takes it out
         self.assertEqual(self.settings(), {})
 
+    def test_a_crew_with_the_stopline_and_wake_stop_hooks_installs_and_removes_both(self):
+        from crewkit import stopline, wake
+        line = stopline.COMMAND.replace("{skill}", "alpha")
+        woke = wake.COMMAND.replace("{crew}", "alpha")
+        alpha = self.crew("alpha", [("Stop", "", line), ("Stop", "", woke)])
+        self.install_crew(self.crew("beta", [("Stop", "", "beta-stop")]))
+        self.install_crew(alpha)
+        root = str(alpha.root)
+        self.assertEqual([g["hooks"][0]["command"] for g in self.settings()["hooks"]["Stop"]],
+                         ["beta-stop", line.replace("{crew_path}", root), woke.replace("{crew_path}", root)])
+        ik.uninstall("alpha")
+        self.assertEqual([g["hooks"][0]["command"] for g in self.settings()["hooks"]["Stop"]], ["beta-stop"])
+
     def test_an_entry_the_other_crew_installed_first_is_recorded_by_the_second_crew_too(self):
         shared = [("PreToolUse", "Bash", "shared-guard")]
         self.install_crew(self.crew("alpha", shared, ["Bash(shared *)"]))  # as 0.10.2 left it: beta records nothing

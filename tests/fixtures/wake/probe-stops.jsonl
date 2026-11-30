@@ -1,0 +1,2 @@
+{"hook_event_name": "Stop", "stop_hook_active": false, "session_id": "9a0ed64d-be93-41b9-a9ec-85a2baa87448", "transcript_path": "probe.jsonl"}
+{"hook_event_name": "Stop", "stop_hook_active": true, "session_id": "9a0ed64d-be93-41b9-a9ec-85a2baa87448", "transcript_path": "probe.jsonl"}

@@ -9,3 +9,14 @@ which fails when the live shapes differ and prints the command that re-records t
 the REST API answered them, every string value but the model names replaced by its key path. The
 endpoint and `config.anthropic.relayed` are undocumented; `test_live_databricks` in
 `tests/test_agent_sdk_live.py` checks the live body still has these key paths.
+
+`wake/` holds rows cut from real Claude Code 2.1.x transcripts on 2026-11-30, for `crewkit.wake`. Each row
+keeps only its type, timestamp and the fields `wake` reads; prompts, replies, results and labels are
+replaced, paths are rewritten under `/tmp/claude/project/`, and the task ids, tool-use ids and session ids
+are the recorded ones. Three values are written in, not recorded: the wake-cron prompts (the recorded
+crons predate `wake check`), the background Bash command in `shell.jsonl` (`timeout 2h ...`; no recorded
+launch had a `timeout` head) and the subagent's command in `incident-lead/subagents/`, which is the
+2026-11-30 incident line with its paths cut. `incident-lead.jsonl` is the incident Lead: an agent whose last
+notification says it is waiting on its own background work. `probe.jsonl` and `probe-stops.jsonl` record a
+`claude -p` run (2.1.332) whose Stop hook blocked once: the session went on to a second reply, and the
+second Stop event carried `stop_hook_active: true`.
