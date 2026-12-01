@@ -23,4 +23,6 @@ second Stop event carried `stop_hook_active: true`. `stopped.jsonl` is a workflo
 no notification after it; `task-status.jsonl` an agent whose `completed` snapshot came between a waiting
 notification and its final one; `exit.jsonl` the `cost-state` row Claude Code wrote as it exited before a
 resume; `cron-fire.jsonl` a wake cron's `scheduled_task_fire` row; `monitor.jsonl` a Monitor launch, from
-a 2026-10-15 session in another project.
+a 2026-10-15 session in another project. `two-crews.jsonl` is written in, not recorded: a user row carrying
+a `cwd` under `/tmp/claude/project/workspace/`, then `wake-cron.jsonl`'s two rows with the prompt
+`employmentcrew wake check --session 00000000-0000-4000-8000-00000000c0de`, a made-up session id.

@@ -140,7 +140,7 @@ LEAD_WAKE = f"""\
   Workflow launched with run_in_background, or an agent resumed by SendMessage, with no final task-notification
   or TaskStop yet; a notification saying the agent is waiting on its own background work is not final. The
   wake is one recurring CronCreate, cron `{WAKE_CRON}` (every 15 minutes), whose prompt is
-  `<crew> wake check --session <this session>`; CronDelete it once nothing is in flight. The crewkit.wake Stop
+  `<crew> wake check --session <this session>`, and one serves every crew; CronDelete it once nothing is in flight. The crewkit.wake Stop
   hook blocks the end of a turn once when the wake is missing, and names the exact CronCreate to arm.
 - At each wake, act on every row `<crew> wake check` flags and report each to the owner. An agent silent for
   {QUIET_MINUTES} minutes (no write to its transcript) gets a SendMessage asking for status. A background shell past

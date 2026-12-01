@@ -470,11 +470,16 @@ event = "Stop"
 command = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop <crew> || true"
 ```
 
-`<crew>` is the console command that runs the crew, since the hook writes it into the cron prompt. The hook
+`<crew>` is the console command that runs the crew, since the hook writes it into the cron prompt. Every
+crew's hook goes into the one user settings file, so all of them run at each Stop of every session. A crew
+scopes its hook with `--workspace <rel>`, repeatable: the hook then speaks only when the session's cwd, or a
+folder above it, holds `<rel>`. The cwd is the Stop event's `cwd` (present in `claude -p` 2.1.333,
+measured on 2026-11-30), else the last `cwd` a transcript row recorded; a session with neither is not the
+crew's. `<rel>` is a path relative to the workspace root, with no `..`. The hook
 reads the session's transcript forward once. With work in flight and no live wake cron, it prints
 `{"decision": "block", "reason": ...}`, naming up to five tasks (each label cut to 60 characters) and the
-exact CronCreate. A live wake cron is one whose prompt names this session's `wake check`, created and not
-deleted, inside the expiry Claude Code gave it, and not a one-shot that has fired. Claude Code writes a
+exact CronCreate. A live wake cron is one whose prompt names this session's id and `wake check`, whichever
+crew's command runs it, so one cron serves every crew's hook; it is created and not deleted, inside the expiry Claude Code gave it, and not a one-shot that has fired. Claude Code writes a
 `cost-state` row as it exits (seen on 2026-11-17 before a resume), and at that row every task and every
 session-only cron ends, since both died with the process. With nothing in flight and a wake cron alive, it
 prints a `systemMessage` naming the CronDelete. It prints nothing under `stop_hook_active`, on any error, and
@@ -504,6 +509,8 @@ Not covered, each a choice of where the line sits:
   notification through a `completed` snapshot to a final notification nine minutes later, with no resume
   between, so an agent whose children end with no later notification stays in flight until a status
   SendMessage resumes it.
+- Two crews whose markers both sit at or above one cwd each block, each naming its own cron; arming either
+  silences both.
 - A Monitor is neither a task in flight nor a wake. Its result (`taskId`, `timeoutMs`, `persistent`) carries
   no launch status, so the hook asks for the cron even while a Monitor would wake the Lead.
 - A Claude Code process that dies without its `cost-state` row (a crash or a kill) leaves its session

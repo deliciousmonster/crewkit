@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.20.2 (2026-11-30)
+
+A patch release: one wake per session when two crews install the `crewkit.wake` Stop hook. On 2026-11-30 a
+developer-crew session met both crews' hooks at Stop, each blocking with its own CronCreate.
+
+- A crew scopes its hook with `wake stop <crew> --workspace <rel>`, repeatable: the hook speaks only when
+  the session's cwd, or a folder above it, holds `<rel>`. The cwd is the Stop event's `cwd`, else the last
+  one the transcript recorded; with neither, a scoped hook is silent. A hook with no `--workspace` speaks
+  in every session, as before.
+- A wake cron counts when its prompt names the session id and `wake check` in any form, so
+  `python -m crewkit.wake check --session=<id>` arms it as `<crew> wake check --session <id>` does. Any
+  crew's cron already silenced every crew's hook in 0.20.1; the README now says so.
+
+Consumers: a pin and lock change, then add `--workspace <marker>` to the hook's command in
+`[[tool.crewkit.hooks]]` and reinstall, so the user settings carry the scoped command.
+
 ## 0.20.1 (2026-11-30)
 
 A patch release: two gaps in `guard.background` that the 2026-11-30 reviews reproduced in 0.20.0.

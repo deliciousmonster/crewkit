@@ -45,6 +45,20 @@ class Proc(unittest.TestCase):
         self.assertEqual(r.stdout.count("\n"), 1)
         self.assertEqual(json.loads(r.stdout)["decision"], "block")
 
+    def test_a_scoped_hook_blocks_only_in_its_own_workspace(self):
+        path = self.d / f"{SESSION}.jsonl"
+        shutil.copy(FIX / "incident-lead.jsonl", path)
+        (self.d / "ws/agents/state").mkdir(parents=True)
+        (self.d / "ws/agents/state/state.md").write_text("x", encoding="utf-8")
+        cmd = wake.COMMAND.format(crew_path=self.crew, crew="developer --workspace agents/state/state.md")
+        for cwd, blocks in ((self.d / "ws", True), (self.d, False)):
+            ev = json.dumps(json.loads(self.event(path)) | {"cwd": str(cwd)})
+            r = subprocess.run(["sh", "-c", cmd], input=ev, capture_output=True, text=True, env=self.env,
+                               cwd=self.d, timeout=10, check=False)
+            self.assertEqual((r.returncode, r.stderr, bool(r.stdout)), (0, "", blocks), cwd)
+            if blocks:
+                self.assertEqual(json.loads(r.stdout)["decision"], "block")
+
     def test_bad_input_is_silent_with_exit_zero(self):
         fifo = self.d / "f.jsonl"
         os.mkfifo(fifo)

@@ -152,6 +152,79 @@ class Stop(Case):
         self.assertIsNone(self.stop(path.with_suffix(".txt"), RESUMED))
 
 
+class TwoCrews(Case):
+    """Two crews install a wake Stop hook into one settings file, so both run at every Stop of one session."""
+
+    OTHER = "00000000-0000-4000-8000-00000000c0de"  # two-crews.jsonl's session; not a recorded id
+    NOW = at("2026-11-30T16:00:00")
+    HOOKS = (("developer", ("agents/state/state.md",)), ("employmentcrew", ("facts/facts.yaml",)))
+
+    def setUp(self):
+        super().setUp()
+        for marker in (self.d / "workspace/agents/state/state.md", self.d / "jobs/facts/facts.yaml"):
+            marker.parent.mkdir(parents=True)
+            marker.write_text("x", encoding="utf-8")
+
+    def session(self, *parts, prompt=None):
+        path = self.transcript(*parts, session=self.OTHER)
+        text = path.read_text(encoding="utf-8").replace("/tmp/claude/project", str(self.d))
+        if prompt:
+            text = text.replace(f"employmentcrew wake check --session {self.OTHER}", prompt)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def both(self, path, cwd=None, scoped=True):
+        ev = {"hook_event_name": "Stop", "session_id": self.OTHER, "transcript_path": str(path),
+              "stop_hook_active": False} | ({"cwd": str(cwd)} if cwd else {})
+        outs = [wake.stop(json.dumps(ev), crew, now=self.NOW, markers=m if scoped else ()) for crew, m in self.HOOKS]
+        return [json.loads(o) if o else None for o in outs]
+
+    def test_in_one_crews_workspace_exactly_one_hook_blocks_naming_one_cron(self):
+        dev, emp = self.both(self.session("incident-lead.jsonl", ("two-crews.jsonl", 1)))
+        self.assertIsNone(emp)
+        self.assertEqual(dev["decision"], "block")
+        self.assertEqual(dev["reason"].count("CronCreate"), 1)
+        self.assertIn(f"prompt 'developer wake check --session {self.OTHER}'", dev["reason"])
+        self.assertNotIn("employmentcrew", dev["reason"])
+
+    def test_the_events_cwd_decides_over_the_transcripts(self):
+        dev, emp = self.both(self.session("incident-lead.jsonl", ("two-crews.jsonl", 1)), cwd=self.d / "jobs")
+        self.assertIsNone(dev)
+        self.assertIn(f"prompt 'employmentcrew wake check --session {self.OTHER}'", emp["reason"])
+
+    def test_any_crews_wake_cron_for_the_session_silences_every_hook(self):
+        path = self.session("incident-lead.jsonl", "two-crews.jsonl")
+        self.assertEqual(self.both(path), [None, None])
+        self.assertEqual(self.both(path, scoped=False), [None, None])
+        self.assertEqual(wake.armed(path, self.NOW), "3a983099")
+
+    def test_a_cron_naming_the_session_and_wake_check_in_any_form_counts(self):
+        path = self.session("incident-lead.jsonl", "two-crews.jsonl",
+                            prompt=f"uv run python -I -m crewkit.wake check --session={self.OTHER} --json")
+        self.assertEqual(self.both(path, scoped=False), [None, None])
+        other = self.session("incident-lead.jsonl", "two-crews.jsonl", prompt=f"wake check --session {SESSION}")
+        self.assertEqual([o["decision"] for o in self.both(other, scoped=False)], ["block", "block"])
+
+    def test_a_scoped_hook_is_silent_where_the_cwd_is_unknown_or_outside_its_workspace(self):
+        path = self.session("incident-lead.jsonl")
+        self.assertEqual(self.both(path), [None, None])
+        self.assertEqual(self.both(path, cwd=self.d), [None, None])
+        self.assertEqual(self.both(path, cwd="workspace"), [None, None])
+        self.assertEqual([o["decision"] for o in self.both(path, scoped=False)], ["block", "block"])
+
+    def test_a_bad_workspace_flag_is_a_usage_error(self):
+        for flags in (["--workspace", "/abs/state.md"], ["--workspace", "../state.md"], ["--workspace"],
+                      ["--marker", "state.md"], ["--workspace", ""]):
+            with contextlib.redirect_stderr(io.StringIO()), mock.patch("sys.stdin", io.StringIO("{}")), \
+                    mock.patch.object(wake, "stop") as hook:
+                self.assertEqual(wake.main(["stop", "developer", *flags]), 2, flags)
+            hook.assert_not_called()
+        with contextlib.redirect_stderr(io.StringIO()), mock.patch("sys.stdin", io.StringIO("{}")), \
+                mock.patch.object(wake, "stop", return_value=None) as hook:
+            self.assertEqual(wake.main(["stop", "developer", "--workspace", "a/b", "--workspace", "c"]), 0)
+        hook.assert_called_once_with("{}", "developer", markers=("a/b", "c"))
+
+
 class Rows(Case):
     def test_a_background_shell_takes_its_deadline_from_its_timeout_head(self):
         [row] = wake.rows(self.transcript(("shell.jsonl", 2)))

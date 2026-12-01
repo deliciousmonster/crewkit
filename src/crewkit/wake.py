@@ -6,8 +6,9 @@ work is in flight with no wake cron armed it blocks the end of the turn once, na
     {"decision": "block", "reason": "1 in flight (Docker: run 2, agent, 5h13m) and nothing will wake you: ..."}
 
 When nothing is in flight and a wake cron lives, it prints a systemMessage naming the CronDelete. It prints
-nothing and exits 0 on every error, under stop_hook_active, and past its alarm. `check --session ID` prints
-one row per task in flight and exits 1 while any is silent or overdue. Standard library only.
+nothing and exits 0 on every error, under stop_hook_active, and past its alarm. With `--workspace REL` it speaks
+only in a session whose cwd is at or under a folder holding REL. `check --session ID` prints one row per task in
+flight and exits 1 while any is silent or overdue. Standard library only.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 INTERIM = re.compile(r"background work of its own still running|may be interim|waiting on its own background work")
 OUTPUT = re.compile(r"Output is being written to: (\S+?\.output)")
 EXPIRES = re.compile(r"Auto-expires after (\d+) days")
+WAKE = re.compile(r"\bwake check\b")  # any crew's `<cmd> wake check --session <id>`, or the module's own
 
 
 def _tag(body: str, name: str) -> str | None:
@@ -99,7 +101,8 @@ class _Scan:
         self.crons: dict = {}  # id to {"end": expiry or None, "recurring", "durable"}
         self.uses: dict = {}
         self.sub = transcript.with_suffix("") / "subagents"
-        self.prompt = f" wake check --session {transcript.stem}"
+        self.sid = transcript.stem
+        self.cwd: str | None = None  # the last cwd a row recorded
         fd = stopline._open(transcript)
         if fd is None:
             return
@@ -112,6 +115,8 @@ class _Scan:
 
     def row(self, r: dict) -> None:
         kind = r.get("type")
+        if isinstance(r.get("cwd"), str):
+            self.cwd = r["cwd"]
         if kind == "cost-state":  # Claude Code writes it as it exits, ending session crons and tasks
             self.tasks.clear()
             self.crons = {i: c for i, c in self.crons.items() if c["durable"]}
@@ -141,11 +146,15 @@ class _Scan:
                                                             "path": str(self.sub / f"agent-{aid}.jsonl")}, started=at)
         elif use.get("name") == "TaskStop" and res.get("task_id"):
             self.tasks.pop(str(res["task_id"]), None)
-        elif use.get("name") == "CronCreate" and res.get("id") and self.prompt in str(use["input"].get("prompt")):
+        elif use.get("name") == "CronCreate" and res.get("id") and self.wake(str(use["input"].get("prompt"))):
             days, ms = EXPIRES.search(text), res.get("maxAgeMs")
             life = ms / 1000 if isinstance(ms, (int, float)) and ms else int(days.group(1)) * 86400 if days else None
             self.crons[str(res["id"])] = {"end": at + life if life else None, "recurring": res.get("recurring", True),
                                           "durable": bool(res.get("durable"))}
+
+    def wake(self, prompt: str) -> bool:
+        """Whether a cron prompt wakes this session: it names the session and a `wake check`, for any crew."""
+        return self.sid in prompt and WAKE.search(prompt) is not None
 
     def notes(self, r: dict) -> None:
         for text in _texts(r):
@@ -205,8 +214,18 @@ def flag(row: dict, now: float, quiet: float) -> str:
     return "silent" if now - row["last_write"] > quiet else ""
 
 
-def stop(raw: str, crew: str, now: float | None = None) -> str | None:
-    """The Stop hook's output for one event, or None."""
+def ours(cwd: object, markers: tuple[str, ...]) -> bool:
+    """Whether a session at `cwd` is the crew's: no markers, or a marker file at cwd or above. Unknown is not."""
+    if not markers:
+        return True
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        return False
+    p = Path(cwd)
+    return any((d / m).is_file() for d in (p, *p.parents) for m in markers)
+
+
+def stop(raw: str, crew: str, now: float | None = None, *, markers: tuple[str, ...] = ()) -> str | None:
+    """The Stop hook's output for one event, or None; with `markers`, None outside the crew's workspace."""
     now = time.time() if now is None else now
     ev = json.loads(raw)
     if not isinstance(ev, dict) or ev.get("hook_event_name") != "Stop" or ev.get("stop_hook_active"):
@@ -216,6 +235,8 @@ def stop(raw: str, crew: str, now: float | None = None) -> str | None:
             or not t.endswith(".jsonl") or not re.fullmatch(r"[\w-]+", crew or ""):
         return None
     scan = _Scan(Path(t))
+    if not ours(ev.get("cwd") or scan.cwd, markers):
+        return None
     tasks, live = scan.tasks, _live(scan.crons, now)
     if tasks and not live:
         shown = [f"{_short(x['label'])}, {x['kind']}, {age(now - x['started'])}" for x in tasks.values()]
@@ -260,14 +281,18 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["check"]:
         return check(argv[1:])
-    if argv[:1] != ["stop"] or len(argv) != 2:
-        print("usage: wake stop <crew> | wake check --session ID [--quiet-after 30m] [--json]", file=sys.stderr)
+    flags = argv[2:]
+    markers = tuple(flags[1::2])
+    if argv[:1] != ["stop"] or len(argv) < 2 or len(flags) % 2 or set(flags[::2]) - {"--workspace"} \
+            or not all(m and not os.path.isabs(m) and ".." not in Path(m).parts for m in markers):
+        print("usage: wake stop <crew> [--workspace REL]... | wake check --session ID [--quiet-after 30m] [--json]",
+              file=sys.stderr)
         return 2
     try:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
         signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
         signal.setitimer(signal.ITIMER_REAL, ALARM)
-        text = stop(sys.stdin.read(), argv[1])
+        text = stop(sys.stdin.read(), argv[1], markers=markers)
         signal.setitimer(signal.ITIMER_REAL, 0)
         if text:
             sys.stdout.write(text + "\n")
