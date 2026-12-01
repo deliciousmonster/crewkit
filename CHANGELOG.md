@@ -4,6 +4,18 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.20.3 (2026-11-30)
+
+A patch release: `wake check` no longer calls a bounded shell silent. On 2026-11-30 it flagged a healthy
+`timeout 5400 sh -c '<gate> > log 2>&1; ...'` as `silent` after its output file went 33 minutes without a
+write; the gate's own log had been written 3 seconds earlier and its deadline was 56 minutes away.
+
+- A shell with a `timeout` head is judged by its deadline only: `ok` before it, `overdue` 60 s past it.
+- A shell with no parsed deadline keeps the silence check on its output file, and an agent keeps the
+  30-minute transcript rule.
+
+Consumers: a pin and lock change.
+
 ## 0.20.2 (2026-11-30)
 
 A patch release: one wake per session when two crews install the `crewkit.wake` Stop hook. On 2026-11-30 a

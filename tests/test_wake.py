@@ -16,6 +16,7 @@ from crewkit import wake
 FIX = Path(__file__).resolve().parent / "fixtures" / "wake"
 SESSION = "2368d77c-9699-497c-939a-d9d343cfbfb8"
 AGENT = "ad422ef9654ab01c4"
+OUTPUT_PATH = "/tmp/claude/project/2368d77c-9699-497c-939a-d9d343cfbfb8/tasks/bimm4xtq4.output"
 
 
 def at(text):
@@ -307,6 +308,30 @@ class Check(Case):
         code, out = self.run_check("--json")
         self.assertEqual(code, 0)
         self.assertEqual([(r["id"], r["flag"]) for r in json.loads(out)], [(AGENT, "")])
+
+    def shell(self, minutes, command="timeout 2h zsh gate.sh > gate.out 2>&1"):
+        """`wake check` `minutes` after the fixture's shell started, its output file unwritten since the start."""
+        out = self.d / "bimm4xtq4.output"
+        out.touch()
+        started = at("2026-11-30T01:43:07.958")
+        os.utime(out, (started, started))
+        text = "".join(lines("shell.jsonl")[:2]).replace("timeout 2h zsh gate.sh > gate.out 2>&1", command)
+        path = self.transcript()
+        path.write_text(text.replace(OUTPUT_PATH, str(out)), encoding="utf-8")
+        with mock.patch.object(wake.time, "time", return_value=started + minutes * 60):
+            code, out_json = self.run_check("--json")
+        [row] = json.loads(out_json)
+        return code, row["flag"]
+
+    def test_a_shell_with_a_timeout_head_is_ok_before_its_deadline_however_old_its_output(self):
+        self.assertEqual(self.shell(119), (0, ""))  # 2h deadline; the output file went 119 minutes unwritten
+
+    def test_a_shell_with_a_timeout_head_is_overdue_past_its_deadline_and_grace(self):
+        self.assertEqual(self.shell(122), (1, "overdue"))
+
+    def test_a_shell_with_no_timeout_head_is_silent_once_its_output_goes_quiet(self):
+        self.assertEqual(self.shell(31, command="zsh gate.sh > gate.out 2>&1"), (1, "silent"))
+        self.assertEqual(self.shell(29, command="zsh gate.sh > gate.out 2>&1"), (0, ""))
 
     def test_nothing_in_flight_prints_so_and_exits_0(self):
         self.transcript("probe.jsonl")

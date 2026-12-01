@@ -488,7 +488,11 @@ stop, so the hook blocks once per turn: measured with `claude -p` 2.1.332 on 202
 (`tests/fixtures/wake/probe.jsonl`). Claude Code may fire a recurring job late, by up to half its period.
 
 `wake check --session <id> [--quiet-after 30m] [--json]` prints one row per task in flight (id, label, kind,
-age, last write, deadline, flag) and exits 1 while any row is `silent` or `overdue`. A crew maps `wake` to
+age, last write, deadline, flag) and exits 1 while any row is `silent` or `overdue`. A shell whose command
+`guard.deadline` bounds is judged by that deadline alone: `ok` before it and `overdue` 60 s past it, however
+long its output file goes unwritten, since a bounded shell that redirects its work to its own log writes the
+output file only at the end. A shell with no parsed deadline, and every agent, is `silent` once its file has
+had no write for the quiet period. A crew maps `wake` to
 `crewkit.wake` in its `crewkit.commands.dispatch` table. `crewkit doctor` warns when neither `timeout` nor
 `gtimeout` is on PATH.
 

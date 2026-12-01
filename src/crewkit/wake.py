@@ -209,8 +209,8 @@ def _short(label: str) -> str:
 
 
 def flag(row: dict, now: float, quiet: float) -> str:
-    if row["deadline"] is not None and now > row["deadline"] + GRACE:
-        return "overdue"
+    if row["deadline"] is not None:  # a bounded shell's deadline is its liveness, so it is never silent
+        return "overdue" if now > row["deadline"] + GRACE else ""
     return "silent" if now - row["last_write"] > quiet else ""
 
 
