@@ -282,6 +282,56 @@ class Rows(Case):
         self.assertEqual((row["kind"], row["started"]), ("agent", at("2026-11-30T15:41:32.007")))
 
 
+class Interim(Case):
+    """An agent whose last notification was interim, closed once its own background work is done."""
+
+    def settle(self, path, *, shell_done=True, finished=True):
+        """The incident agent's own transcript, its shell closed or not, and a meta file written after it."""
+        sub = path.with_suffix("") / "subagents" / f"agent-{AGENT}.jsonl"
+        if shell_done:
+            note = {"type": "user", "timestamp": "2026-11-30T10:30:00.000Z", "message": {"role": "user", "content": (
+                "<task-notification>\n<task-id>bmr4u4qes</task-id>\n<status>completed</status>\n"
+                "<summary>Background command completed (exit code 0)</summary>\n</task-notification>")}}
+            sub.write_text(sub.read_text(encoding="utf-8") + json.dumps(note) + "\n", encoding="utf-8")
+        meta = sub.with_suffix(".meta.json")
+        meta.write_text(json.dumps({"agentType": "general-purpose", "finished": finished}), encoding="utf-8")
+        then = time.time()
+        os.utime(sub, (then - 1, then - 1))
+        os.utime(meta, (then, then))
+        return sub, meta
+
+    def test_an_interim_agent_whose_own_shell_finished_is_closed(self):
+        path = self.transcript("incident-lead.jsonl")
+        self.settle(path)
+        self.assertEqual(self.ids(path), {})
+        self.assertIsNone(self.stop(path, RESUMED))
+
+    def test_an_interim_agent_whose_own_shell_still_runs_stays_in_flight(self):
+        path = self.transcript("incident-lead.jsonl")
+        self.settle(path, shell_done=False)
+        self.assertEqual(list(self.ids(path)), [AGENT])
+
+    def test_an_interim_agent_resumed_by_send_message_is_tracked_again(self):
+        path = self.transcript("incident-lead.jsonl", ("resume.jsonl", 2))
+        self.settle(path)
+        row = self.ids(path)[AGENT]
+        self.assertEqual((row["kind"], row["started"]), ("agent", at("2026-11-30T15:41:32.007")))
+
+    def test_an_unfinished_or_unknown_meta_keeps_the_interim_agent(self):
+        path = self.transcript("incident-lead.jsonl")
+        sub, meta = self.settle(path, finished=False)
+        self.assertEqual(list(self.ids(path)), [AGENT])
+        meta.unlink()
+        self.assertEqual(list(self.ids(path)), [AGENT])
+
+    def test_a_transcript_written_after_its_meta_keeps_the_interim_agent(self):
+        path = self.transcript("incident-lead.jsonl")
+        sub, meta = self.settle(path)
+        later = meta.stat().st_mtime + 1
+        os.utime(sub, (later, later))
+        self.assertEqual(list(self.ids(path)), [AGENT])
+
+
 class Check(Case):
     def run_check(self, *argv):
         out = io.StringIO()

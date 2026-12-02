@@ -492,7 +492,11 @@ age, last write, deadline, flag) and exits 1 while any row is `silent` or `overd
 `guard.deadline` bounds is judged by that deadline alone: `ok` before it and `overdue` 60 s past it, however
 long its output file goes unwritten, since a bounded shell that redirects its work to its own log writes the
 output file only at the end. A shell with no parsed deadline, and every agent, is `silent` once its file has
-had no write for the quiet period. A crew maps `wake` to
+had no write for the quiet period. An agent whose last notification was interim ("waiting on its own
+background work") is closed once its own work is done: its `agent-<id>.meta.json` says `"finished": true`,
+was written no earlier than its transcript, and one scan of that transcript finds nothing in flight. A
+missing or unreadable meta file or transcript keeps the row, and that scan follows no agent of its own. A
+SendMessage resume tracks the agent again. A crew maps `wake` to
 `crewkit.wake` in its `crewkit.commands.dispatch` table. `crewkit doctor` warns when neither `timeout` nor
 `gtimeout` is on PATH.
 
@@ -511,8 +515,8 @@ Not covered, each a choice of where the line sits:
   A script a shell reads from a file (`sh run.sh`, `cat f | sh`, `curl ... | sh`) is not read.
 - A `task_status` attachment that says `completed` is not final. On 2026-11-03 an agent went from a waiting
   notification through a `completed` snapshot to a final notification nine minutes later, with no resume
-  between, so an agent whose children end with no later notification stays in flight until a status
-  SendMessage resumes it.
+  between, so an agent whose children end with no later notification stays in flight until its meta file
+  and own transcript show it settled, or a status SendMessage resumes it.
 - Two crews whose markers both sit at or above one cwd each block, each naming its own cron; arming either
   silences both.
 - A Monitor is neither a task in flight nor a wake. Its result (`taskId`, `timeoutMs`, `persistent`) carries

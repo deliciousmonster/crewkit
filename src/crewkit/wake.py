@@ -96,7 +96,7 @@ def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | Non
 class _Scan:
     """One forward pass over a transcript: the tasks still open and the wake crons still live."""
 
-    def __init__(self, transcript: Path):
+    def __init__(self, transcript: Path, *, follow: bool = True):
         self.tasks: dict = {}
         self.crons: dict = {}  # id to {"end": expiry or None, "recurring", "durable"}
         self.uses: dict = {}
@@ -104,6 +104,7 @@ class _Scan:
         self.sid = transcript.stem
         self.cwd: str | None = None  # the last cwd a row recorded
         fd = stopline._open(transcript)
+        self.read = fd is not None
         if fd is None:
             return
         try:
@@ -112,6 +113,9 @@ class _Scan:
                     self.row(r)
         finally:
             os.close(fd)
+        if follow:  # one level: a subagent's own scan closes none of its interim agents
+            for tid in [t["id"] for t in self.tasks.values() if t.get("interim") and _settled(t["path"])]:
+                del self.tasks[tid]
 
     def row(self, r: dict) -> None:
         kind = r.get("type")
@@ -144,6 +148,7 @@ class _Scan:
             aid = str(res["resumedAgentId"])
             self.tasks[aid] = dict(self.tasks.get(aid) or {"id": aid, "kind": "agent", "label": aid, "deadline": None,
                                                             "path": str(self.sub / f"agent-{aid}.jsonl")}, started=at)
+            self.tasks[aid].pop("interim", None)
         elif use.get("name") == "TaskStop" and res.get("task_id"):
             self.tasks.pop(str(res["task_id"]), None)
         elif use.get("name") == "CronCreate" and res.get("id") and self.wake(str(use["input"].get("prompt"))):
@@ -161,8 +166,26 @@ class _Scan:
             for body in NOTE.findall(text):
                 tid, status = _tag(body, "task-id"), _tag(body, "status")
                 said = f"{_tag(body, 'summary') or ''} {_tag(body, 'note') or ''}"
-                if tid in self.tasks and status in FINAL and not INTERIM.search(said):
+                if tid not in self.tasks or status not in FINAL:
+                    continue
+                if not INTERIM.search(said):
                     del self.tasks[tid]
+                elif self.tasks[tid]["kind"] == "agent":
+                    self.tasks[tid]["interim"] = True
+
+
+def _settled(path: str) -> bool:
+    """Whether an agent's meta says finished, written no earlier than its transcript, which holds nothing in flight."""
+    p = Path(path)
+    try:
+        meta = json.loads(p.with_suffix(".meta.json").read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("finished") is not True \
+                or p.stat().st_mtime > p.with_suffix(".meta.json").stat().st_mtime:
+            return False
+    except (OSError, ValueError):
+        return False
+    own = _Scan(p, follow=False)
+    return own.read and not own.tasks
 
 
 def _mtime(path: str | None) -> float | None:

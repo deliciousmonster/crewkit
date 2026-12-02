@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.20.4 (2026-12-02)
+
+A patch release: `wake check` closes an agent whose last notification was interim once its own background
+work is done. On 2026-12-02 it had flagged such an agent `silent` for 1d18h: every notification said it was
+waiting on its own background work, its shells had all completed, its meta file said `"finished": true`, and
+no further notification would come.
+
+- An interim agent is closed when its `agent-<id>.meta.json` says `"finished": true`, was written no earlier
+  than its transcript, and a scan of that transcript finds nothing in flight. Any of the three unknown keeps
+  the row.
+- The scan of the agent's own transcript follows none of its agents; an interim agent of a subagent keeps
+  its parent listed.
+- A SendMessage resume clears the interim mark, so the agent is tracked again.
+
+Consumers: a pin and lock change.
+
 ## 0.20.3 (2026-11-30)
 
 A patch release: `wake check` no longer calls a bounded shell silent. On 2026-11-30 it flagged a healthy
