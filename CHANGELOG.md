@@ -4,6 +4,23 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.23.0 (2026-12-04)
+
+The crews folder becomes the owner's crewkit home: their own git repository, crewkit and each crew a submodule
+pinned at the release it runs.
+
+- `install.sh` makes the home folder a repository with crewkit as a submodule (`crewkit home init`). Run from a home
+  that `git clone --recursive` brought to a new machine, it keeps crewkit at the pinned commit.
+- `crewkit install --yes`, `upgrade --yes` and `home sync` adopt each crew as a submodule (an existing clone where
+  it is) and commit its current release. A crew with no remote, such as one `crewkit new` just made, joins once it
+  has one. Nothing is pushed; `home init` asks the agent to offer a private remote.
+- `crewkit setup` checks out submodules a clone without `--recursive` lacks, and offers to install each crew in the
+  folder that isn't installed for the agent.
+- `crewkit upgrade` holds off while a process runs from the crew's environment, which every open session of it
+  shares; `--now` overrides on the owner's word.
+
+Consumers: none needed. An existing crews folder becomes a home repository only on `crewkit home init`.
+
 ## 0.22.2 (2026-12-04)
 
 crewkit says what it is, and how each agent starts it.

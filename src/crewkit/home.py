@@ -198,6 +198,12 @@ def restore() -> list[str]:
     return [f"checked out {m}, as the home repository pins it" for m in missing]
 
 
+def remote() -> str:
+    """The home repository's first remote, empty for none."""
+    base = crews_dir()
+    return _git("remote", cwd=base, check=False).split("\n")[0] if is_repo(base) else ""
+
+
 def init() -> list[str]:
     """Make the crews folder the owner's home repository (git init, a README), then sync. Idempotent."""
     base = crews_dir()

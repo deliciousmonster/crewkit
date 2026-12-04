@@ -277,6 +277,7 @@ def upgrade(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="crewkit upgrade", description="Move a crew to its newest release tag.")
     ap.add_argument("crew")
     ap.add_argument("--yes", action="store_true", help="the owner approved: check out the tag, test and reinstall")
+    ap.add_argument("--now", action="store_true", help="upgrade even while a session of the crew may be running")
     ap.add_argument("--host")
     a = ap.parse_args(argv)
     root = home.crews().get(a.crew)
@@ -302,6 +303,12 @@ def upgrade(argv: list[str]) -> int:
         return 0
     if _git("status", "--porcelain", cwd=root):
         raise InstallError(f"{root} has uncommitted changes; nothing upgraded")
+    if (busy := running(root)) and not a.now:
+        _say([f"{a.crew}: {len(busy)} process{'es' * (len(busy) != 1)} running from its environment, so a session "
+              "may be open:", *[f"  {b[:140]}" for b in busy[:5]]],
+             [f"an upgrade rebuilds {a.crew}'s environment, which every open session of it runs from; ask the owner to "
+              f"finish those sessions first, or on their word run `crewkit upgrade {a.crew} --yes --now`"])
+        return 1
     _git("-c", "advice.detachedHead=false", "checkout", "--quiet", newest, cwd=root)
     spec, checked, ok = check(root)
     passed, tail = tests(root) if ok else (False, "not run")
@@ -316,6 +323,16 @@ def upgrade(argv: list[str]) -> int:
     lines += [f"  {line}" for line in home.sync(f"crewkit home: upgrade {a.crew} to {newest}")]
     _say(lines, [f"tell the owner {a.crew} is at {newest}; restart the agent to load it"])
     return 0
+
+
+def running(root: Path) -> list[str]:
+    """Processes running from the crew's environment (its hooks and tools in an open session), as `pid command`."""
+    venv = str(root.resolve() / ".venv")
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [line.strip() for line in out.splitlines() if venv in line]
 
 
 def remove(argv: list[str]) -> int:
@@ -340,7 +357,8 @@ def home_cmd(argv: list[str]) -> int:
         return 1
     _say(lines or ["home repository: already current"],
          ["ask the owner whether to push the home repository somewhere private, so another machine can clone it "
-          "(`git clone --recursive`); never push it without their yes"] if a.action == "init" else [])
+          "(`git clone --recursive`); never push it without their yes"]
+         if a.action == "init" and not home.remote() else [])
     return 0
 
 

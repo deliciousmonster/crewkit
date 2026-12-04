@@ -52,8 +52,9 @@ curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/insta
 
 `install.sh` is short; read it first if you'd rather (`curl -fsSL <url> -o install.sh`). It checks for git and
 [uv](https://docs.astral.sh/uv/) (offering uv's own installer if it's missing), clones crewkit at its newest release
-into `~/crewkit/crewkit`, builds its environment, and writes one launcher, `~/.local/bin/crewkit`. It edits no shell
-profile and touches no agent. `--home <folder>` puts it elsewhere; crews live beside it.
+into `~/crewkit/crewkit`, builds its environment, writes one launcher, `~/.local/bin/crewkit`, and makes `~/crewkit`
+your crewkit home (below). It edits no shell profile, touches no agent and pushes nothing. `--home <folder>` puts it
+elsewhere.
 
 Then open your coding agent in any folder and paste in the line the installer prints:
 
@@ -74,6 +75,28 @@ in the agent (Claude Code's syntax; see the next section for the others):
 
 Nothing crewkit does changes your agent's configuration, runs a crew's code, creates a repository or sends
 anything without your yes. A crew is pinned to a release tag, and an upgrade is shown before it moves.
+
+## Your crewkit home
+
+`~/crewkit` is your own git repository. crewkit and each crew in it are git submodules, each pinned at the release
+it runs; crewkit commits there when a crew is installed, upgraded or added, and never pushes it.
+
+```
+~/crewkit/                 your repository
+  crewkit/                 submodule, pinned at its release
+  employmentcrew/          submodule, pinned at v0.2.0
+  deskcrew/                a crew you built; it joins once it has a GitHub repository
+```
+
+Push it somewhere private and another machine is `git clone --recursive <it> ~/crewkit`, then
+`~/crewkit/crewkit/install.sh --home ~/crewkit` (which keeps crewkit at the pinned commit), then `crewkit` in the
+agent, which offers to install each crew it finds.
+
+Each crew's `.venv` is its built environment: its Python dependencies, made by `uv sync` and never committed. It
+belongs to the crew, not to a session or a working folder: two `/employ` sessions in two folders run from the same
+`employmentcrew/.venv` at once, each reading and writing only its own folder. Your working folders hold only your
+work. `crewkit upgrade` rebuilds a crew's environment, so it holds off while a process of that crew is running and
+asks you first.
 
 ## Agents and billing
 
@@ -201,7 +224,7 @@ The rest of this page documents each module.
 | `crewkit.routes` | The `Route` protocol and `REGISTRY`: where a request goes; `direct` and `databricks-gateway` built in, `register()` for more |
 | `crewkit.manage` | crewkit's own commands: `setup` (bare `crewkit`), `install <owner/repo>` with the plan shown before `--yes`, `list`, `upgrade`, `remove`; each prints `next:` lines for the agent running it |
 | `crewkit.hosts` | The coding agents a crew installs into: `Host` (`detect`, `plan`, `install`, `uninstall`, `enforcement`, `headless`), with Claude Code, Codex and the Agent Skills folder built in |
-| `crewkit.home` | Where crewkit and its crews live, and the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend) |
+| `crewkit.home` | Where crewkit and its crews live, the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend), and the home repository: `init`, `sync` (each crew a pinned submodule) and `restore` |
 | `crewkit.crewspec` | The crew spec the `/crewkit new` interview writes: `check(spec)`, and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
 
