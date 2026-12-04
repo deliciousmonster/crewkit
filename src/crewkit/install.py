@@ -551,6 +551,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             from crewkit import models
 
             return models.main(args[1:])
+        if args[0] == "console":
+            from crewkit import console
+
+            return console.main_all(args[1:])
         if args[0] == "worktree":
             from crewkit import worktrees
 

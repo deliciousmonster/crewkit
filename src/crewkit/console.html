@@ -22,6 +22,13 @@
   header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 16px; padding: 14px 20px;
            border-bottom: 1px solid var(--rule); }
   header h1 { font-size: 17px; margin: 0; letter-spacing: .01em; }
+  form.fields label { display: block; margin: 0 0 14px; }
+  form.fields .label { display: block; font-weight: 600; margin-bottom: 4px; }
+  form.fields input { width: 100%; max-width: 420px; font: 14px var(--sans); color: var(--ink); background: var(--paper);
+                      border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; }
+  form.fields .hint { display: block; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  header select { font: 600 14px var(--sans); color: var(--ink); background: var(--chip); border: 1px solid var(--rule);
+                  border-radius: 7px; padding: 4px 8px; }
   header .ws { font: 12px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header .live { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
   header .live.on::before { content: "●"; color: var(--accent); margin-right: 6px; }
@@ -83,10 +90,10 @@
   .q textarea { width: 100%; min-height: 110px; font: 14px/1.5 var(--sans); color: var(--ink); background: var(--paper);
                 border: 1px solid var(--rule); border-radius: 8px; padding: 10px; resize: vertical; }
   .q textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .q .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
-  .q button { font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--rule);
+  .q .row, form.fields .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .q button, form.fields button { font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--rule);
               background: none; color: var(--ink); }
-  .q button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .q button.primary, form.fields button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .q .note { font-size: 13px; color: var(--muted); }
   .q .note.err { color: var(--warn); }
   .q.done { background: transparent; }
@@ -97,7 +104,7 @@
 </style>
 </head>
 <body>
-<header><h1 id="title">Console</h1><span class="ws" id="ws"></span><span class="live off" id="live">connecting</span></header>
+<header><h1 id="title">Console</h1><select id="switch" aria-label="Whose search" hidden></select><span class="ws" id="ws"></span><span class="live off" id="live">connecting</span></header>
 <nav id="nav"></nav>
 <main id="main"><p class="empty">Loading…</p></main>
 <footer id="run"><div class="bar"><b id="run-title"></b><span class="st" id="run-state"></span><button id="run-close">close</button></div><pre id="run-out"></pre></footer>
@@ -106,7 +113,7 @@
 const params = new URLSearchParams(location.search);
 const token = params.get("t") || sessionStorage.getItem("crewkit-token") || "";
 sessionStorage.setItem("crewkit-token", token);
-history.replaceState(null, "", location.pathname);  // keep the token out of the address bar and history
+history.replaceState(null, "", location.pathname + location.hash);  // keep the token out of the address bar and history
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -227,7 +234,7 @@ function questionForm(view, q, startText) {
   const send = async (state) => {
     note.className = "note"; note.textContent = "Saving…";
     try {
-      const v = await api(`/api/answer/${encodeURIComponent(view)}/${encodeURIComponent(q.id)}`, {
+      const v = await api(`${base()}/answer/${encodeURIComponent(view)}/${encodeURIComponent(q.id)}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: box.value, state }) });
       localStorage.removeItem(key);
       if (current === view) { $("main").replaceChildren(el("h2", { class: "view", text: ui.views.find((x) => x.id === view).title }), questionsView(view, v)); badge(view, v.questions); }
@@ -252,7 +259,8 @@ function answered(view, q) {
   return card;
 }
 
-let ui = null, current = null, pendingRefresh = false;
+let ui = null, current = null, pendingRefresh = false, slug = null, workspaces = [], es = null;
+const base = () => `/api/w/${encodeURIComponent(slug)}`;
 async function show(key) {
   current = key;
   for (const b of document.querySelectorAll("nav button[data-key]")) b.setAttribute("aria-current", String(b.dataset.key === key));
@@ -262,13 +270,13 @@ async function show(key) {
   const heading = el("h2", { class: "view", text: meta ? meta.title : id });
   try {
     if (kind === "config") {
-      const c = await api(`/api/config/${encodeURIComponent(id)}`);
+      const c = await api(`${base()}/config/${encodeURIComponent(id)}`);
       if (current !== key) return;
       main.replaceChildren(heading, el("div", { class: "path", text: `${c.path} · read-only in this release` }),
         c.text === null ? el("p", { class: "empty", text: "The file isn't there yet." }) : el("pre", { text: c.text }));
       return;
     }
-    const v = await api(`/api/view/${encodeURIComponent(id)}`);
+    const v = await api(`${base()}/view/${encodeURIComponent(id)}`);
     if (current !== key) return;
     let body;
     if (v.kind === "questions") { body = questionsView(id, v); badge(id, v.questions); }
@@ -284,11 +292,34 @@ async function show(key) {
 // ---- actions
 let polling = null;
 async function act(a) {
+  if (a.fields.length) return fieldsForm(a);
   if (a.confirm && !(await confirmInline(a))) return;
+  sendAction(a, {});
+}
+async function sendAction(a, fields) {
   try {
-    const run = await api(`/api/action/${encodeURIComponent(a.id)}`, { method: "POST" });
+    const run = await api(`${base()}/action/${encodeURIComponent(a.id)}`, { method: "POST", body: JSON.stringify({ fields }) });
     follow(a, run);
   } catch (e) { openRun(a.label, "refused", e.message); }
+}
+function fieldsForm(a) {  // the values go to the crew's command on stdin; the page keeps none of them
+  current = `action:${a.id}`;
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", false);
+  const inputs = a.fields.map((f) => el("input", {
+    type: f.kind === "secret" ? "password" : "text", name: f.id, autocomplete: f.kind === "secret" ? "new-password" : "off",
+    spellcheck: "false", "aria-label": f.label }));
+  const form = el("form", { class: "card fields" }, ...a.fields.map((f, i) => el("label", {},
+    el("span", { class: "label", text: f.label }), inputs[i], f.hint ? el("span", { class: "hint", text: f.hint }) : null)));
+  const go = el("button", { class: "primary", type: "submit", text: a.label });
+  form.append(el("div", { class: "row" }, go));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const fields = Object.fromEntries(a.fields.map((f, i) => [f.id, inputs[i].value]));
+    for (const i of inputs) if (i.type === "password") i.value = "";
+    sendAction(a, fields);
+  });
+  $("main").replaceChildren(el("h1", { text: a.label }), form);
+  inputs[0].focus();
 }
 function confirmInline(a) {  // never window.confirm: a modal blocks the page
   return new Promise((resolve) => {
@@ -309,7 +340,7 @@ function follow(a, run) {
   clearInterval(polling);
   const tick = async () => {
     try {
-      const r = await api(`/api/run/${run.id}?since=${next}`);
+      const r = await api(`${base()}/run/${run.id}?since=${next}`);
       if (r.lines.length) { $("run-out").textContent += r.lines.join("\n") + "\n"; $("run-out").scrollTop = 1e9; }
       next = r.next;
       if (!r.running) { clearInterval(polling); $("run-state").textContent = r.code === 0 ? "done" : `exited ${r.code}`; }
@@ -321,7 +352,8 @@ $("run-close").addEventListener("click", () => $("run").classList.remove("open")
 
 // ---- live updates
 function listen() {
-  const es = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
+  if (es) es.close();
+  es = new EventSource(`${base()}/events?t=${encodeURIComponent(token)}`);
   es.onopen = () => { $("live").className = "live on"; $("live").textContent = "live"; };
   es.onerror = () => { $("live").className = "live off"; $("live").textContent = "reconnecting"; };
   es.addEventListener("changed", (ev) => {
@@ -331,12 +363,43 @@ function listen() {
   });
 }
 
-(async function start() {
-  try { ui = await api("/api/ui"); } catch (e) {
+async function waitingIn(w) {  // open questions across a workspace's questions views
+  const wui = await api(`/api/w/${encodeURIComponent(w.slug)}/ui`);
+  let n = 0;
+  for (const v of wui.views.filter((v) => v.kind === "questions")) {
+    const r = await api(`/api/w/${encodeURIComponent(w.slug)}/view/${encodeURIComponent(v.id)}`).catch(() => ({ questions: [] }));
+    n += (r.questions || []).filter((q) => q.state === "open").length;
+  }
+  return n;
+}
+function switcher() {
+  const sel = $("switch");
+  sel.replaceChildren(...workspaces.map((w) => el("option", { value: w.slug, text: w.error ? `${w.name} (can't be shown)` : w.name })));
+  for (const [i, w] of workspaces.entries()) if (w.error) sel.options[i].disabled = true;
+  sel.value = slug;
+  sel.hidden = workspaces.length < 2;
+  sel.onchange = () => { location.hash = sel.value; };
+  for (const [i, w] of workspaces.entries()) {
+    if (w.error) continue;
+    waitingIn(w).then((n) => { if (n) sel.options[i].textContent = `${w.name} · ${n} waiting`; }).catch(() => {});
+  }
+}
+async function openWorkspace(next) {
+  slug = next; current = null; clearInterval(polling);
+  $("run").classList.remove("open");
+  $("nav").replaceChildren();
+  $("main").replaceChildren(el("p", { class: "empty", text: "Loading…" }));
+  const w = workspaces.find((x) => x.slug === slug);
+  if (!w || w.error) {
+    $("main").replaceChildren(el("div", { class: "error", text: w ? `${w.name} can't be shown: ${w.error}` : "No such workspace." }));
+    return;
+  }
+  try { ui = await api(`${base()}/ui`); } catch (e) {
     $("main").replaceChildren(el("div", { class: "error", text: `${e.message}\nOpen the URL the console printed when it started.` }));
     return;
   }
-  document.title = ui.title; $("title").textContent = ui.title; $("ws").textContent = ui.workspace;
+  document.title = workspaces.length > 1 ? `${w.name} · ${ui.title}` : ui.title;
+  $("title").textContent = ui.title; $("ws").textContent = ui.workspace; $("switch").value = slug;
   const nav = $("nav");
   nav.append(el("h2", { text: "Views" }), ...ui.views.map((v) => el("button", { "data-key": v.id, onclick: () => show(v.id) },
     v.title, v.kind === "questions" ? el("span", { class: "badge", hidden: "" }) : null)));
@@ -347,9 +410,24 @@ function listen() {
   }));
   if (ui.config.length) nav.append(el("h2", { text: "Config" }), ...ui.config.map((c) => el("button", { "data-key": `config:${c.id}`, text: c.title, onclick: () => show(`config:${c.id}`) })));
   for (const v of ui.views.filter((v) => v.kind === "questions"))
-    api(`/api/view/${encodeURIComponent(v.id)}`).then((r) => badge(v.id, r.questions)).catch(() => {});
+    api(`${base()}/view/${encodeURIComponent(v.id)}`).then((r) => badge(v.id, r.questions)).catch(() => {});
   if (ui.views.length) show(ui.views[0].id);
   listen();
+}
+window.addEventListener("hashchange", () => {
+  const want = decodeURIComponent(location.hash.slice(1));
+  if (want && want !== slug && workspaces.some((w) => w.slug === want)) openWorkspace(want);
+});
+(async function start() {
+  try { workspaces = await api("/api/workspaces"); } catch (e) {
+    $("main").replaceChildren(el("div", { class: "error", text: `${e.message}\nOpen the URL the console printed when it started.` }));
+    return;
+  }
+  const want = decodeURIComponent(location.hash.slice(1));
+  slug = (workspaces.find((w) => w.slug === want) || workspaces.find((w) => !w.error) || workspaces[0] || {}).slug;
+  if (!slug) { $("main").replaceChildren(el("p", { class: "empty", text: "No workspaces on this console yet." })); return; }
+  switcher();
+  openWorkspace(slug);
 })();
 </script>
 </body>

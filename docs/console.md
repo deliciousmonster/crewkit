@@ -149,7 +149,30 @@ launchd agent on macOS, a systemd user unit on Linux) that serves one workspace 
 token in a file only the owner can read, and a shortcut on the Desktop and in Applications that opens the page. Its
 first page checks what the crew needs (Claude signed in, the Chrome extension connected, the crew installed) and
 says in plain words what's missing. Someone comfortable with a terminal still sets the machine up once: crewkit, the crew, Claude's sign-in and the
-Chrome extension. `<crew> console [--ws PATH] [--port N] [--open]` serves a session by hand, as 0.26.0 does.
+Chrome extension. `<crew> console [--ws PATH] [--port N] [--open]` serves one by hand on port 3000, or the next free port when 3000 is taken.
+
+## Forms and secrets
+
+An action may declare fields, which turn its button into a form. A `secret` field is a password box: what the owner
+types goes from the page to the server to the command's stdin, as JSON, and nowhere else. It is not in the command's
+arguments (which other processes can read), the run record the page polls, or any file, and the page clears the
+box once it sends. An agent working in the workspace never sees it, because it is never written where the agent
+reads. employmentcrew's Connect email is the first: an address and a Gmail app password, which its `mail setup
+--stdin` checks by logging in once and then keeps in the macOS Keychain.
+
+## More than one workspace
+
+One console serves every workspace its owner has added, of any crew, on port 3000, with a switcher in the page's
+header naming each and what's waiting in it. `<crew> console --ws <folder> --name <name>` adds a workspace and
+serves the list; `<crew> console add | remove | list` keeps the list without serving; `crewkit console` serves it
+alone, which is what the login item will run. The list and the page's token live in `~/.config/crewkit/console.yaml`,
+readable by its owner alone, so the address stays the same between starts. A workspace that can't be loaded (its
+crew uninstalled, its folder moved) stays in the switcher, greyed, with the reason.
+
+Each workspace keeps its own crew, `ui.yaml`, lock and runs; only the server and its token are shared. Anyone who
+opens the page sees every search on it, since the console has no sign-in per person: two people who shouldn't see
+each other's searches each use their own macOS login, and each login runs its own console. Only one can hold port
+3000, so the second takes the next free port.
 
 ## employmentcrew on it
 
@@ -209,10 +232,11 @@ its folder), since its surveys are prose in `applications/scout/<date>.md` today
    `headless` and `session`, declared in 0.26.0 and never run, give way to `flow`.
 4. employmentcrew: the scout's JSON surveys, the providers and write commands, and its `ui.yaml` with the views
    above.
-5. crewkit 0.28.0: `console install` (the login item and shortcuts) and the first-run checks.
+5. crewkit 0.28.0 (released): one console over every registered workspace with a switcher, port 3000, and action
+   `fields` with `secret` values on stdin (employmentcrew's Connect email).
+6. Next: `console install` (the login item and shortcuts) and the first-run checks.
 
 ## Open questions
 
-- One console per workspace, or one serving every workspace on the machine. One per workspace is simpler and is what
-  a single owner needs.
+- Settled 2026-12-04: one console serves every workspace on the machine, with a switcher (More than one workspace).
 - Whether a flow that needs Chrome should wait in the console for the extension to connect, or say so and stop.

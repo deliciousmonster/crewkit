@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.28.0 (2026-12-04)
+
+- One console serves every workspace added to it, of any crew, with a switcher in the page's header (each
+  workspace's name and what's waiting in it). `<crew> console [--name NAME]` adds its workspace and serves the
+  list; `<crew> console add | remove | list`; `crewkit console` serves the list alone. The list and the token live
+  in `~/.config/crewkit/console.yaml` (mode 0600), so the page's address survives a restart. A workspace whose crew
+  or folder is gone stays listed with the reason instead of stopping the console.
+- The console's port is 3000, or the next free one up to 3019 when `--port` isn't given.
+- An action can declare `fields:` (`id`, `label`, `kind: text | secret`, `required`, `hint`): the page shows a form,
+  a secret field as a password box, and the values reach the command as one JSON object on stdin and nowhere else
+  (not its arguments, the run record, a log or a file). Only tool actions take fields; `crewkit lint` checks them.
+- API routes are per workspace: `/api/workspaces`, then `/api/w/<slug>/ui`, `/view/<id>`, `/answer/...`, and so on.
+
+Consumers: none needed.
+
 ## 0.27.0 (2026-12-04)
 
 Questions for an owner who isn't in the session, answered in the console (docs/console.md).

@@ -24,6 +24,7 @@ FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
 ACTION_MODES = ("tool", "headless", "session")
+FIELD_KINDS = ("text", "secret")  # a secret field is a password box; its value reaches the command's stdin alone
 UI_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 RULE = re.compile(r"^(?:[\w-]+|mcp__[\w.-]+(?:__[\w*.-]+)?\*?|\w+\(.*\))$", re.S)
 
@@ -152,6 +153,29 @@ def _command(found: list, where: str, value) -> None:
         found.append(f"{where}: expected a list of words, the crew command's arguments")
 
 
+def _fields(found: list, where: str, fields, mode) -> None:
+    if mode != "tool":
+        found.append(f"{where}: only a tool action takes fields")
+    if not isinstance(fields, list) or not fields:
+        found.append(f"{where}: expected a list of {{id, label, kind?, required?, hint?}}")
+        return
+    seen = set()
+    for i, f in enumerate(fields):
+        at = f"{where}[{i}]"
+        if not isinstance(f, dict) or not isinstance(f.get("id"), str) or not UI_ID.fullmatch(f["id"]):
+            found.append(f"{at}.id: expected a lowercase id")
+            continue
+        if f["id"] in seen:
+            found.append(f"{at}.id: `{f['id']}` appears twice")
+        seen.add(f["id"])
+        if not isinstance(f.get("label"), str) or not f["label"].strip():
+            found.append(f"{at}.label: expected the words the owner reads")
+        if f.get("kind", "text") not in FIELD_KINDS:
+            found.append(f"{at}.kind: `{f.get('kind')}` is not one of {', '.join(FIELD_KINDS)}")
+        if "required" in f and not isinstance(f["required"], bool):
+            found.append(f"{at}.required: expected true or false")
+
+
 def check_ui(ui, paths: dict) -> list[str]:
     """Every way ui.yaml breaks the console's contract (docs/console.md), as `ui.yaml: key: why`. `paths` is
     layout.yaml's paths: a view, a watch or a config entry names one of them, never a raw path."""
@@ -222,6 +246,8 @@ def check_ui(ui, paths: dict) -> list[str]:
             found.append(f"ui.yaml: {where}: a {mode} action needs a `prompt`")
         if "confirm" in action and not isinstance(action["confirm"], bool):
             found.append(f"ui.yaml: {where}.confirm: expected true or false")
+        if "fields" in action:
+            _fields(found, f"ui.yaml: {where}.fields", action["fields"], mode)
 
     for where, entry in entries("config", ("path",)):
         layout_name(f"{where}.path", entry["path"])
