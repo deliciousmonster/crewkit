@@ -91,6 +91,16 @@ class InstallFromSource(Sandbox):
         self.assertTrue((self.home / ".claude" / "skills" / "example").is_symlink())
         self.assertTrue((self.home / ".claude" / "agents" / "example-writer.md").is_file())
 
+    def test_uninstall_with_a_name_removes_what_install_added_and_keeps_the_folder(self):
+        with mock.patch.object(manage, "tests", return_value=(True, "OK")):
+            self.crewkit("install", str(self.crew), "--yes")
+        code, out, _ = self.crewkit("uninstall", "examplecrew")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.home / ".claude" / "skills" / "example").exists())
+        self.assertFalse((self.home / ".claude" / "agents" / "example-writer.md").exists())
+        self.assertTrue(self.crew.is_dir())
+        self.assertIn("is uninstalled", out)
+
     def test_failing_tests_install_nothing(self):
         with mock.patch.object(manage, "tests", return_value=(False, "FAILED (failures=1)")):
             code, out, _ = self.crewkit("install", str(self.crew), "--yes")

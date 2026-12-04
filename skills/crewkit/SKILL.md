@@ -1,6 +1,6 @@
 ---
 name: crewkit
-description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], list, upgrade <crew>, remove <crew> or doctor, or asks to install a crew, build a new crew, or set crewkit up."
+description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], list, upgrade <crew>, uninstall <crew> or doctor, or asks to install a crew, build a new crew, or set crewkit up."
 ---
 
 # /crewkit
@@ -71,13 +71,14 @@ The interview rounds. Each round is a few questions; skip what an earlier answer
 6. **Outputs and workspace.** The folders the crew's workspace keeps, and what each holds.
 7. **Schedules.** Anything that should run on its own: what, and when (a cron line).
 
-## /crewkit list, upgrade <crew>, remove <crew>
+## /crewkit list, upgrade <crew>, uninstall <crew>
 
 - `crewkit list`: the crews in the crews folder, the release each is at, and whether it is installed.
 - `crewkit upgrade <crew>`: shows the commits and any change to what install writes (hooks, permissions, agents)
   between the crew's release and its newest. Show the owner, and on their yes run `crewkit upgrade <crew> --yes`;
   it tests the new release and reinstalls, or stays where it was if the tests fail.
-- `crewkit remove <crew>`: uninstalls it from this agent and keeps its folder.
+- `crewkit uninstall <crew>` (or `crewkit remove <crew>`): removes what install added to this agent (its skill, agents,
+  hooks and permissions) and keeps its folder.
 
 Once a day, the first time /crewkit runs, run `crewkit update` for crewkit itself and tell the owner in one line if
 a newer crewkit release exists; updating crewkit is rerunning its install.sh, on their yes.

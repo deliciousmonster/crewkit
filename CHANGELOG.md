@@ -4,6 +4,14 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.23.1 (2026-12-04)
+
+- `crewkit uninstall <crew>` is another name for `crewkit remove <crew>`: it removes what install added to the agent
+  (skill, agents, hooks, permissions, launcher) and keeps the crew's folder. `crewkit uninstall` with no name still
+  acts on the crew clone at or above the current folder.
+
+Consumers: none needed.
+
 ## 0.23.0 (2026-12-04)
 
 The crews folder becomes the owner's crewkit home: their own git repository, crewkit and each crew a submodule

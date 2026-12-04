@@ -6,7 +6,7 @@
     crewkit list
     crewkit home init | sync      the crews folder as the owner's own git repository, each crew a pinned submodule
     crewkit upgrade <crew> [--yes]
-    crewkit remove <crew>
+    crewkit remove <crew>         also `crewkit uninstall <crew>`
 
 Every command prints what it found, then `next:` lines addressed to the agent: what to ask the owner, and the exact
 command to run on their answer. Nothing that changes the agent's configuration happens without `--yes`, and the

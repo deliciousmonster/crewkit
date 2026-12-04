@@ -532,7 +532,8 @@ CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "n
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
-    """`crewkit`: with no word, setup; `setup | list | upgrade | remove` and `install <source>` manage the crews on this
+    """`crewkit`: with no word, setup; `setup | list | upgrade | remove`, `install <source>` and `uninstall <crew>` (remove's
+    other name) manage the crews on this
     machine (crewkit.manage); `install | uninstall | doctor | update | lint` act on the crew clone at or above --root
     (default: the cwd), and `sdlc | denylist | new` need no crew. A crew's own CLI passes its `root`, so its command is
     `<crew-cli> install`."""
@@ -546,6 +547,8 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             return manage.run(manage.COMMANDS[args[0]], args[1:])
         if args[0] == "install" and len(args) > 1 and not args[1].startswith("-"):
             return manage.run(manage.install_source, args[1:])
+        if args[0] == "uninstall" and len(args) > 1 and not args[1].startswith("-"):
+            return manage.run(manage.remove, args[1:])
     if args[:1] and args[0] in CLONELESS:  # these need no crew clone
         return __import__(CLONELESS[args[0]], fromlist=["main"]).main(args[1:])
     argv = args

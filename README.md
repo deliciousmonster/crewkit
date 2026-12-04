@@ -70,7 +70,7 @@ in the agent (Claude Code's syntax; see the next section for the others):
 |---|---|
 | `/crewkit install owner/repo` | The crew is cloned at its newest release, built and linted, and you're shown every skill, agent, hook and permission it would add. Only on your yes do its tests run and it installs. |
 | `/crewkit new` | An interview about the work, the roles, what it connects to, what needs your approval, what it writes and when it runs. The answers become `crew.spec.yaml`, which you approve; crewkit generates the crew from it as a new git repository that passes its own tests. |
-| `/crewkit list` / `upgrade <crew>` / `remove <crew>` | The crews you have; a crew's next release, with its commits and any change to its hooks or permissions, installed on your yes; uninstall, keeping the folder. |
+| `/crewkit list` / `upgrade <crew>` / `uninstall <crew>` | The crews you have; a crew's next release, with its commits and any change to its hooks or permissions, installed on your yes; removing what install added (skill, agents, hooks, permissions), keeping the folder. `remove <crew>` is the same. |
 | `/<crew>` | The crew itself, e.g. `/employ` or `/developer`, in the folder it should work in. |
 
 Nothing crewkit does changes your agent's configuration, runs a crew's code, creates a repository or sends
