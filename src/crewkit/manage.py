@@ -237,7 +237,7 @@ def install_source(argv: list[str]) -> int:
 def list_crews(argv: list[str]) -> int:
     argparse.ArgumentParser(prog="crewkit list", description="The crews in the crews folder.").parse_args(argv)
     found = home.crews()
-    print(f"crews folder: {home.crews_dir()}")
+    print(hosts.short(f"crews folder: {home.crews_dir()}"))
     for name, root in found.items():
         try:
             spec = load_spec(root)
@@ -245,7 +245,8 @@ def list_crews(argv: list[str]) -> int:
         except InstallError as e:
             skills = f"(unreadable: {e})"
         installed = (config_dir(name) / "install.json").is_file()
-        print(f"{name}  {_tag(root) or 'untagged'}  {'installed' if installed else 'not installed'}  {skills}  {root}")
+        print(hosts.short(f"{name}  {_tag(root) or 'untagged'}  {'installed' if installed else 'not installed'}  "
+                          f"{skills}  {root}"))
     if not found:
         print("no crews; `crewkit install <owner/repo>` or `crewkit new <name>`")
     return 0

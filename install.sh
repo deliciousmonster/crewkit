@@ -76,7 +76,8 @@ if [ -d "$CLONE/.git" ]; then
 elif [ -e "$CLONE" ]; then
   die "$CLONE exists and is not a crewkit clone; move it aside or pass --home"
 else
-  git -c advice.detachedHead=false clone --quiet --branch "$REF" "$REPO" "$CLONE" || die "clone of $REPO at $REF failed"
+  git clone --quiet --no-checkout "$REPO" "$CLONE" || die "clone of $REPO failed"
+  git -C "$CLONE" -c advice.detachedHead=false checkout --quiet "$REF" || die "no $REF in $REPO"
   say "crewkit $REF cloned into $CLONE"
 fi
 

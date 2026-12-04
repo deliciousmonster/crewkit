@@ -4,6 +4,16 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.22.1 (2026-12-04)
+
+A patch release from the first run of the published installer in a clean home folder.
+
+- `install.sh` clones without `--branch`, then checks out the tag, so git no longer warns that an annotated tag is
+  not a commit.
+- `crewkit list` writes the home folder as `~`, as the other commands do.
+
+Consumers: none needed; a crew may move its pin.
+
 ## 0.22.0 (2026-12-04)
 
 crewkit installs, builds and runs crews from a coding agent, starting from one command.
