@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.20.4"
+version = "0.21.0"
 description = "A billing-gated entry to the Claude Agent SDK, an optional Databricks AI Gateway route, and the runtime CrewAI crews share."
 readme = "README.md"
 license = "MIT"
@@ -65,6 +65,7 @@ select = ["E4", "E9", "F"]
 
 [tool.mypy]
 files = ["src/crewkit"]
+exclude = ["src/crewkit/templates/"]  # a crew scaffold, with placeholder module names
 python_version = "3.11"
 warn_unused_ignores = true
 
@@ -79,3 +80,6 @@ module = [
     "crewkit.spec", "crewkit.stopline", "crewkit.update", "crewkit.usage",
 ]
 ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]  # examples/ and the crew scaffold carry tests of their own, run by tests/test_new.py

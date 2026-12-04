@@ -1,0 +1,4 @@
+draft:
+  description: Write the document the Lead asked for from the material in the workspace.
+  expected_output: The document's path and a ten-line report.
+  agent: writer

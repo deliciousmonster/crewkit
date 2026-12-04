@@ -1,0 +1,11 @@
+tiers:
+  deep: the Lead's judgment
+  standard: most work
+providers:
+  anthropic:
+    deep: claude-opus-5-5
+    standard: claude-sonnet-5-5
+runtimes:
+  claude_code:
+    provider: anthropic
+    aliases: {deep: opus, standard: sonnet}

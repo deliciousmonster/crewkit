@@ -1,0 +1,22 @@
+capabilities:
+  read:
+    roles: [lead, writer]
+    summary: Read and search the workspace and the crew's files.
+    claude_code:
+      tools: [Read, Grep, Glob]
+  write:
+    roles: [lead, writer]
+    summary: Write files in the workspace.
+    claude_code:
+      tools: [Write, Edit]
+  publish:
+    roles: [lead]
+    outbound: true
+    summary: Push the workspace's repository, which others can read.
+    claude_code:
+      tools: [Bash]
+      ask: ["Bash(git push *)"]
+never:
+  claude_code:
+    deny: ["Bash(rm -rf *)", "Bash(git push --force *)"]
+  subagents: ["Bash(git commit *)"]

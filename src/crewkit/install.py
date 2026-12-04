@@ -528,7 +528,7 @@ def lint(spec: Spec) -> int:
     return 1 if found or problems else 0
 
 
-CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist"}
+CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new"}
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:

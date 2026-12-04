@@ -1,0 +1,11 @@
+process: hierarchical
+manager: lead
+inputs: [workspace]
+roles:
+  lead:
+    knowledge: []
+  writer:
+    knowledge: []
+    claude_code:
+      description: "Use for /__SKILL__'s Draft flow: write one document from the workspace's material."
+      flows: [draft]

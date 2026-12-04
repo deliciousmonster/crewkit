@@ -108,3 +108,43 @@ def sync(files: dict, root: Path, dirs: list[str], command: str, check: bool = F
 def collapse(text) -> str:
     """A config value on one line: runs of whitespace become one space."""
     return re.sub(r"\s+", " ", clean(text))
+
+
+# The rules every subagent brief carries when a crew renders with standard(): how to read its flows, what is the
+# Lead's, how to report. A crew with rules of its own composes its brief from the pieces above instead.
+SUBAGENT_RULES = """## Working as a subagent
+
+- `<crew>` is the crew's clone: the path you read this brief from, less `/skills/<skill>/roles/<file>`. `<ws>` is
+  the workspace the Lead names; its `AGENTS.md` maps it. Read each flow this brief names before its first step.
+- Run each crew tool as `{prog} <tool> ...`, written out in full every call; never keep a command in a variable or
+  a function (zsh does not split `$S run`, and each Bash call is a fresh shell).
+- You cannot ask the owner anything. Stop before each outward act your flow names and return exactly what it would
+  do; the Lead asks the owner and continues you with the answer.
+- Return ten lines or fewer: what you did, the verdict, the paths you wrote, and what waits on the owner. Pages
+  and raw output go under `<ws>/evidence/<date>/`, named rather than pasted.
+- `<ws>/state/` and `<ws>/journal/` are the Lead's; write only what your flow names.
+""" + kit.SUBAGENT_TARGET + "\n" + kit.BACKGROUND
+
+
+def standard(config: dict, *, prog: str, skill: str, prefix: str, workspace: str, sources: str) -> dict:
+    """Every file a crew renders when it composes nothing of its own: for each role crew.yaml gives a `claude_code`
+    entry, its brief in skills/<skill>/roles/ (the opening, its flows, its capabilities, SUBAGENT_RULES) and its
+    pointer in .claude/agents/<prefix><role>.md; then .claude/roles.json. `config` is crewkit.schema.load's."""
+    agents, crew, tools, models = (config[n] for n in ("agents", "crew", "tools", "models"))
+    note, command, briefs = notice(f"{prog} render", sources), f"{prog} render", f"skills/{skill}/roles"
+    roles = {prefix + kit.kebab(r): r for r, spec in (crew.get("roles") or {}).items() if (spec or {}).get("claude_code")}
+    files = {}
+    for name, role in roles.items():
+        code = crew["roles"][role]["claude_code"]
+        flows = "\n".join(f"- `<crew>/skills/{skill}/flows/{f}.md`" for f in code.get("flows") or []) or "None."
+        files[f"{briefs}/{kit.kebab(role)}.md"] = "\n".join([
+            *opening(note, agents[role], collapse), "", "## Your flows", "", flows, "",
+            *capabilities_section(tools, role, collapse), "", SUBAGENT_RULES.replace("{prog}", prog), ""])
+        files[f".claude/agents/{name}.md"] = pointer(name, collapse(code["description"]),
+                                                     kit.model(models, agents[role]["tier"]),
+                                                     f"{{crew_path}}/{briefs}/{kit.kebab(role)}.md", note)
+    parallel = {r: ((s or {}).get("claude_code") or {}).get("parallel", {}).get("max", 0)
+                for r, s in (crew.get("roles") or {}).items()}
+    files[".claude/roles.json"] = role_policy(tools, roles, workspace, command=command, source=sources,
+                                              parallel=parallel)
+    return files
