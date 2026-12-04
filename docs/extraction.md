@@ -82,8 +82,8 @@ employmentcrew's guard grew by two lines because it now names its checks as a tu
 layout shrank less than developercrew's because most of their lines are its own brief text and migration rules.
 
 I'd weigh the third crew above those counts. `crewkit new` writes one from a scaffold whose renderer is 18 lines,
-guard 17 lines and console script 12, all over crewkit. It passes the schema, renders and denies its never-list before its
-owner edits anything. `examples/examplecrew` is that output, and a test regenerates it and compares the two byte for
+guard 17 lines and console script 12, all over crewkit. Before its owner edits anything it passes the schema and its
+own tests, which render it and try its never-list. `examples/examplecrew` is that output, and a test regenerates it and compares the two byte for
 byte, so the scaffold can't drift from the harness it shows.
 
 ## Next
