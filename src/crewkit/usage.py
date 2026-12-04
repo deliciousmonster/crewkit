@@ -21,7 +21,7 @@ integer nano-dollars (`nanos`), so `report` and `by_key` agree on the cents.
 
 A crew calls `report` for a window of the Lead's session (the last turn, every turn, or the cycle since a
 command such as /other), `line` for the one line a cycle ends with, and `by_key` to total the subagents
-whose label names a key, such as a Linear ticket (`Build: YTC-2976`).
+whose label names a key, such as a Linear ticket (`Build: ABC-123`).
 """
 import json
 import re
@@ -44,7 +44,7 @@ WRITE_5M, WRITE_1H, FAST = 1.25, 2.0, 2.0
 # Haiku 5.5 bills a prompt over 100K tokens at five times its base rates ($0.50 / $2.50).
 LONG = {"claude-haiku-5-5": (100_000, 5.0)}
 
-TICKET = r"\b[A-Z][A-Z0-9]+-\d+\b"  # a Linear (or Jira) key: YTC-2976
+TICKET = r"\b[A-Z][A-Z0-9]+-\d+\b"  # a Linear (or Jira) key: ABC-123
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
@@ -293,7 +293,7 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
 
 def by_key(reps: list[dict], pattern: str = TICKET) -> dict:
     """Total the subagents of one or more reports by the first key their label names, such as the Linear
-    ticket in `Build: YTC-2976`. Agents whose label names no key are left out; the Lead's own calls are not
+    ticket in `Build: ABC-123`. Agents whose label names no key are left out; the Lead's own calls are not
     split, since one turn of the Lead serves several tickets."""
     out: dict = {}
     for rep in reps:

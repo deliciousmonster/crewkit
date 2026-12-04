@@ -73,7 +73,7 @@ class Report(unittest.TestCase):
         self.s.write_text("\n".join(json.dumps(r) for r in rows))
         sub = self.d / "sess" / "subagents"
         sub.mkdir(parents=True)
-        (sub / "agent-a1.meta.json").write_text(json.dumps({"agentType": "dev-engineer", "description": "Build: YTC-2976", "toolUseId": "tu1"}))
+        (sub / "agent-a1.meta.json").write_text(json.dumps({"agentType": "dev-engineer", "description": "Build: ABC-123", "toolUseId": "tu1"}))
         (sub / "agent-a1.jsonl").write_text("\n".join(json.dumps(r) for r in call("s1", model="claude-haiku-5-5", inp=50_000, out=1000, blocks=2)))
 
     def test_cycle_from_the_command_with_its_agents(self):
@@ -88,7 +88,7 @@ class Report(unittest.TestCase):
 
     def test_by_key_totals_agents_per_ticket(self):
         rep = usage.report(self.s, "all")
-        self.assertEqual(usage.by_key([rep]), {"YTC-2976": {"tokens": 51_000, "usd": 0.0055, "nanos": 5_500_000,
+        self.assertEqual(usage.by_key([rep]), {"ABC-123": {"tokens": 51_000, "usd": 0.0055, "nanos": 5_500_000,
                                                             "agents": 1, "unpriced": 0}})
 
 

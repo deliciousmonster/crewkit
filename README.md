@@ -14,9 +14,9 @@ config-driven crew builder and the installer that links a crew's skills into Cla
 crewkit is installed from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.16.1"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.21.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.16.1"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.21.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -390,7 +390,7 @@ tokens and its price at API list rates by model (`PRICES`: input, 5-minute and 1
 cache reads, output; fast mode doubled). `report(session, turn, command=, budgets=)` covers the last
 turn, every turn, or the cycle since a command such as `/example`; `line(rep)` is the cycle's closing
 line, `Tokens this cycle: 54.1k · API price: $0.02`; `by_key([rep, ...])` totals the subagents whose
-label names a key, a Linear ticket by default (`Build: YTC-2976`). The price is what the calls would
+label names a key, a Linear ticket by default (`Build: ABC-123`). The price is what the calls would
 cost on the API, not what a Claude plan bills.
 
 A report selects every agent its window spawned at any depth: one named by an `Agent` call or result in
