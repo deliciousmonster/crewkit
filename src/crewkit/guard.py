@@ -18,10 +18,16 @@ def rule_matches(rule: str, tool: str, command: str = "") -> bool:
         return rule == tool
     if m.group(1) != tool or tool != "Bash":
         return False
-    pattern = re.escape(m.group(2)).replace(r"\*", ".*")
+    pattern = re.escape(split_flags(m.group(2))).replace(r"\*", ".*")
     pattern = re.sub(r"\\ \.\*$", "(?: .*)?", pattern)  # `git push *` also matches a bare `git push`
-    return any(re.fullmatch(pattern, PREFIX.sub("", part.strip()), re.S)
+    return any(re.fullmatch(pattern, split_flags(PREFIX.sub("", part.strip())), re.S)
                for part in re.split(r"&&|\|\||;|\||\n", command) if part.strip())
+
+
+def split_flags(text: str) -> str:
+    """Combined short flags written apart, `rm -rf x` as `rm -r -f x`, on a rule and on a command alike, so a
+    rule matches however either is written (crewkit.shell writes them apart)."""
+    return " ".join(" ".join("-" + c for c in w[1:]) if re.fullmatch(r"-[A-Za-z]{2,}", w) else w for w in text.split(" "))
 
 
 # Claude attribution in a message a command writes (the first primary edict, crewkit.agents.PRIMARY_EDICTS):
