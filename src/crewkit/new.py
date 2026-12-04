@@ -74,7 +74,7 @@ def main(argv=None) -> int:
     skill = a.skill or (name[:-4] if name.endswith("crew") and len(name) > 4 else name)
     written = create(a.dir, name, skill)
     print(f"crewkit new: {len(written)} files in {a.dir}")
-    print(f"next: cd {a.dir} && uv run {name} lint && uv run python -m pytest && uv run {name} install")
+    print(f"next: cd {a.dir} && uv run {name} lint && uv run python -m unittest discover -s tests && uv run {name} install")
     return 0
 
 

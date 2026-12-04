@@ -1,13 +1,52 @@
 # crewkit
 
-crewkit is a Python library for running Claude agents under a billing gate. Its main entry,
-`crewkit.agent_sdk.connect`, starts a Claude Agent SDK client and yields it only after the Claude
-Code CLI has reported which account it is about to bill and that account matches the backend you
-asked for: an Anthropic API key (`api`) or your own Claude sign-in (`plan`). On a mismatch it raises
-before any prompt is sent. The client can also reach Claude through an optional gateway route, one
-LLM backend among several (a Databricks AI Gateway route is the one built today). The package also
-carries the runtime the account's CrewAI crews share: model tiers, knowledge inlining, a
-config-driven crew builder and the installer that links a crew's skills into Claude Code.
+crewkit is a harness for building agent crews on Claude Code. A crew is a vertical: the roles, flows,
+capabilities and outputs of one kind of work, such as a job search or open-source maintenance. crewkit is
+everything a crew would otherwise write for itself: the renderer that turns a crew's config into agent files and
+role briefs, the guard hook that enforces each role's tools on every call, the workspace layout, the console
+script, the installer, the schema `lint` holds a crew to, and the agent SDLC. A crew carries only what is
+particular to its work, and `crewkit new` writes a working one in a second.
+
+Under that sits a gated model runtime. `crewkit.agent_sdk.connect` starts a Claude Agent SDK client and yields it
+only after the Claude Code CLI has reported which account it is about to bill and that account matches the backend
+you asked for: an Anthropic API key (`api`) or your own Claude sign-in (`plan`). On a mismatch it raises before any
+prompt is sent. Where requests go is a route in `crewkit.routes`: `direct`, or a provider gateway (Databricks is the
+first).
+
+## The crew contract
+
+A crew is a Python package with a `[tool.crewkit]` table in its `pyproject.toml` and six files in its
+`config/`, which `crewkit.schema` defines and `crewkit lint` checks:
+
+| File | What it holds |
+|---|---|
+| `agents.yaml` | Each role: its title, goal, backstory and model tier |
+| `tasks.yaml` | The CrewAI tasks, for the headless path |
+| `crew.yaml` | The process and manager, and per role its knowledge and its Claude Code agent: description, flows, how far it may run in parallel |
+| `tools.yaml` | Capabilities (the tools and permission rules each binds, and which roles hold it) and the never-list, with the acts the guard holds for the owner |
+| `models.yaml` | The model each tier names, per provider and runtime |
+| `layout.yaml` | The workspace: named paths and the map its `AGENTS.md` carries |
+
+From those, crewkit supplies the rest, and a crew's own module for each is a few lines over it:
+
+| crewkit | What a crew writes |
+|---|---|
+| `crewkit.render` | Its brief's body, or nothing: `render.standard` renders every role from config alone |
+| `crewkit.hook` | Its own checks, as `(event, policy) -> reason or None` |
+| `crewkit.layout` | Nothing: `WorkspaceLayout.load(layout.yaml)` |
+| `crewkit.app` | Its command table, `{"render": "mycrew.render:main", ...}` |
+| `crewkit.schema` | Nothing; `lint` runs it |
+| `crewkit.routes` | Nothing, unless it adds a provider route |
+
+Two crews run on it: [employmentcrew](https://github.com/deliciousmonster/employmentcrew), a job
+search, and [developercrew](https://github.com/deliciousmonster/developercrew), open-source maintenance and product
+work. `examples/examplecrew` is what `crewkit new` writes, held to it byte for byte by a test.
+`docs/extraction.md` records how the harness was drawn out of the two crews.
+
+```sh
+uvx --from "git+https://github.com/deliciousmonster/crewkit@v0.21.0" crewkit new notescrew
+cd notescrew && uv run notescrew lint && uv run python -m unittest discover -s tests && uv run notescrew install
+```
 
 ## Install
 
@@ -101,10 +140,18 @@ The rest of this page documents each module.
 | `crewkit.workspace` | A crew's workspace, `<workdir>/agents/<crew>/`: `init` copies the crew's `templates/workspace/` without overwriting (filling `{{vcs}}`), `vcs_of` tells git, a synced drive or none, `policy` reads `workspace.yaml`'s `vcs` block, `find_records` lists older agent records under a folder |
 | `crewkit.commands` | `dispatch(commands, argv, prog)`: one console script per crew, each tool a subcommand run as its module's `__main__`, so an agent writes `examplecrew reports run ...` literally every call |
 | `crewkit.lint` | `aliases(text)` and `check_skills(root)`: the skill lines that name a command alias, keep a multi-word command in a variable, or run a variable as a command (zsh does not word-split one), for a crew's tests; `flow_tools(text)`, `check_flow_tools(tools, flows, roles)` and `flows_of(crew, path, root)`: each tool a role's flows declare on a `**Tools:**` line that the role does not hold (see "Flow tool declarations") |
-| `crewkit.install` | `crewkit install | uninstall | doctor | update | lint`: link a crew's skills from its clone into Claude Code, driven by the crew's `[tool.crewkit]` table, and check its flows' declared tools |
+| `crewkit.install` | `crewkit install | uninstall | doctor | update | lint | new`: link a crew's skills from its clone into Claude Code, driven by the crew's `[tool.crewkit]` table; `lint` checks the crew's `config/` against `crewkit.schema` and its flows' declared tools |
 | `crewkit.spec` | `load_spec(root)` reads the `[tool.crewkit]` table into a `Spec`; `find_root`, `resolve_crew_path` and `doctor` find the clone and check the box |
 | `crewkit.migrate` | `plan(folder, Layout(...), sources)` and `apply(plan)`: relocate a legacy workspace (`git worktree move` or `git mv`, leaving a link) or lift one kept inside the workspace up into it (`moves` names each entry's place; a folder placed inside another folds in file by file), aggregate records kept elsewhere, add missing template files, move `evidence-<date>/` under `evidence/<date>/` with links, normalize knowledge frontmatter, rewrite old paths; commits nothing. With the layout's `marker` in place and no legacy record left, a rerun plans nothing; a move or format between two spellings of one file (INDEX.md and index.md on a case-insensitive volume) renames it through a free name and never writes one over the other |
 | `crewkit.sdlc` | The agent SDLC every crew follows (see "The agent SDLC"): `projects`, `status`, `next_gate`, `scaffold`, `approve`, `change`, `retire`, `line`, `guide`, and `crewkit.sdlc.lint.lint`; templates in `crewkit/templates/sdlc/`. `workspace.init(..., sdlc=True)` and `Layout(sdlc=True, sdlc_sources=...)` scaffold the deliverables a workspace lacks and move nothing |
+| `crewkit.render` | What every crew's renderer shares: `notice`, `opening`, `capabilities_section`, `pointer` (the thin agent file), `role_policy` (`.claude/roles.json`), `sync` (write or `--check`), and `standard(config, ...)`, every file a crew renders when it composes nothing of its own |
+| `crewkit.hook` | The PreToolUse guard every crew runs: `pre(event, policy, checks)` (workspace overrides, the shell reader, the never-lists, the role's tools, then the crew's own checks), `gate_stop` for a SubagentStop gate, and `main(roles, argv, checks, stop)`, which fails open |
+| `crewkit.shell` | Standard library only: `commands(text)`, every simple command a Bash line runs, through wrappers, `sh -c`, substitutions and heredocs, with short flags split, for the guard |
+| `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` as paths, the map its workspace `AGENTS.md` carries, the legacy layout and `record(cwd)` |
+| `crewkit.app` | `main(prog, root, commands, argv, default)`: a crew's console script, crewkit's installer words, `sdlc` and `wake`, then the crew's own command table |
+| `crewkit.schema` | `load(config_dir)` and `check(config)`: the crew contract, each file's shape and how they agree (roles, tiers, providers, permission rules) |
+| `crewkit.new` | `crewkit new <dir>`: a crew on crewkit from `templates/crew/`, rendered and passing its own tests |
+| `crewkit.routes` | The `Route` protocol and `REGISTRY`: where a request goes; `direct` and `databricks-gateway` built in, `register()` for more |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
 
 `CREW_LLM_BACKEND` is `api` (CrewAI's Anthropic provider and `ANTHROPIC_API_KEY`), `plan` (`claude -p`,

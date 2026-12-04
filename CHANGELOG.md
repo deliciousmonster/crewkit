@@ -4,6 +4,31 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.21.0 (2026-12-04)
+
+crewkit becomes the harness its crews are built on. The renderer, the guard hook, the workspace layout and the
+console script that employmentcrew and developercrew each kept a copy of are now crewkit modules, with a schema for
+the crew contract, a scaffold for a new crew and a route registry. `docs/extraction.md` records how each was found
+and moved, and how both crews' rendered output stayed byte-identical through it.
+
+- `crewkit.render`: the pieces of a role brief, the thin agent file, `role_policy()` for `.claude/roles.json`,
+  `sync()` with `--check`, and `standard()`, a whole crew's files from config alone.
+- `crewkit.hook` and `crewkit.shell`: the PreToolUse guard every crew runs, with the crew's own checks after the
+  shared ones, and the shell reader it sees Bash lines through. `guard.rule_matches` now splits short flags on
+  both sides, so `Bash(rm -rf *)` matches `rm -r -f x` and the reverse.
+- `crewkit.layout.WorkspaceLayout`: a crew's `layout.yaml`, its workspace map and its legacy layout.
+- `crewkit.app`: a crew's console script from its command table.
+- `crewkit.schema`: the six config files a crew holds and how they agree. `crewkit lint` runs it on every crew,
+  and the flow-tools check after it when the crew has a flows table.
+- `crewkit new <dir>`: a crew on crewkit from `templates/crew/`, rendered and passing its own tests.
+  `examples/examplecrew` is its output, held to it by a test.
+- `crewkit.routes`: the `Route` protocol and registry `agent_sdk` resolves `CREW_LLM_ROUTE` through; `direct` and
+  `databricks-gateway` are built in, and `register()` adds another with no change to `agent_sdk`.
+
+Consumers: a pin and lock change. A crew may then replace its own renderer, guard, layout and CLI with the
+modules above; employmentcrew and developercrew do so at the same time. `crewkit lint` now fails a crew whose
+`config/` breaks the schema, and runs on a crew without a flows table instead of refusing.
+
 ## 0.20.4 (2026-12-02)
 
 A patch release: `wake check` closes an agent whose last notification was interim once its own background
