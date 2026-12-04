@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.22.2 (2026-12-04)
+
+crewkit says what it is, and how each agent starts it.
+
+- crewkit is described as what it is: a command-line tool you drive through your coding agent, and the library
+  crews are built on. `install.sh` ends with a sentence to paste into the agent, `Run crewkit and follow the next:
+  lines it prints`, which reads the same in every agent.
+- Each host says how its owner starts a skill (`/crewkit` in Claude Code and Cursor, `$crewkit` in Codex,
+  `@crewkit` in opencode, asking for the skill in Gemini CLI), and setup and install name that form.
+- Outside an agent crewkit recognizes, setup no longer stops with an error; its `next:` line has the agent ask the
+  owner which agent it is and rerun with `--host`.
+- Claude Code is also recognized by `CLAUDE_CODE_ENTRYPOINT`, for a `! crewkit` that may not carry `CLAUDECODE`.
+
+Consumers: none needed.
+
 ## 0.22.1 (2026-12-04)
 
 A patch release from the first run of the published installer in a clean home folder.

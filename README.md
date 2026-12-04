@@ -1,6 +1,7 @@
 # crewkit
 
-crewkit is a harness for building agent crews on Claude Code. A crew is a vertical: the roles, flows,
+crewkit is a command-line tool you drive through your coding agent, and the Python library its crews are built on.
+It builds, installs and runs agent crews. A crew is a vertical: the roles, flows,
 capabilities and outputs of one kind of work, such as a job search or open-source maintenance. crewkit is
 everything a crew would otherwise write for itself: the renderer that turns a crew's config into agent files and
 role briefs, the guard hook that enforces each role's tools on every call, the workspace layout, the console
@@ -54,9 +55,15 @@ curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/insta
 into `~/crewkit/crewkit`, builds its environment, and writes one launcher, `~/.local/bin/crewkit`. It edits no shell
 profile and touches no agent. `--home <folder>` puts it elsewhere; crews live beside it.
 
-Then open your coding agent in any folder and ask it to run `crewkit`. That installs the `/crewkit` skill for that
-agent, checks prerequisites, and asks you two things: where crews live, and how a crew's headless runs bill. From
-then on, in the agent:
+Then open your coding agent in any folder and paste in the line the installer prints:
+
+> Run `crewkit` and follow the `next:` lines it prints.
+
+Every agent can run a command, so this first step reads the same everywhere. `crewkit` writes its report for the
+agent: what it found, then `next:` lines saying what to ask you and what to run on your answer. It installs the
+crewkit skill for that agent, checks prerequisites, and asks you where crews live and how a crew's headless runs
+bill. (In Claude Code, `! crewkit` runs it too, but the agent acts on it only after your next message.) From then on,
+in the agent (Claude Code's syntax; see the next section for the others):
 
 | You type | What happens |
 |---|---|
@@ -70,16 +77,19 @@ anything without your yes. A crew is pinned to a release tag, and an upgrade is 
 
 ## Agents and billing
 
-| Agent | Skill | Role agents | Guard |
-|---|---|---|---|
-| Claude Code | `~/.claude/skills` | `~/.claude/agents` | enforced: a PreToolUse hook denies each call a role may not make |
-| Codex | `~/.agents/skills` (`$skill`) | `~/.codex/agents/*.toml` | advisory, for now |
-| Gemini CLI, Cursor, opencode, Grok | `~/.agents/skills` | the Lead runs each role | advisory |
+| Agent | You start a skill with | Skill | Role agents | Guard |
+|---|---|---|---|---|
+| Claude Code | `/crewkit` | `~/.claude/skills` | `~/.claude/agents` | enforced: a PreToolUse hook denies each call a role may not make |
+| Codex | `$crewkit` | `~/.agents/skills` | `~/.codex/agents/*.toml` | advisory, for now |
+| Cursor | `/crewkit` | `~/.agents/skills` | the Lead runs each role | advisory |
+| opencode | `@crewkit` | `~/.agents/skills` | the Lead runs each role | advisory |
+| Gemini CLI, Grok | "use the crewkit skill" | `~/.agents/skills` | the Lead runs each role | advisory |
 
 "Advisory" means the role rules reach the model as instructions, and no hook stops a call that breaks them. Codex's
 hooks take the same JSON as Claude Code's; crewkit will install the guard there once its tool names are checked
-against a real Codex install, since the guard denies a tool it doesn't know. `crewkit setup --host <name>` picks the
-agent when crewkit can't tell which one is running it.
+against a real Codex install, since the guard denies a tool it doesn't know. crewkit recognizes Claude Code and
+Gemini CLI from the variables they set; for another agent, setup asks you which one it is and the agent runs
+`crewkit setup --host <name>`.
 
 Interactive work bills however you signed in to the agent: a subscription or an API key. A crew's headless runs
 (CrewAI, the Agent SDK path) bill the backend you chose in setup: `plan`, your own Claude sign-in through

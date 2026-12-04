@@ -1,5 +1,6 @@
 #!/bin/sh
-# crewkit's installer. Read it before you run it; it is short on purpose.
+# crewkit's installer. crewkit is a command-line tool you drive through your coding agent. Read this before you run
+# it; it is short on purpose.
 #
 #   curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --home ~/crews --ref v0.22.0 --install-uv
@@ -28,7 +29,7 @@ while [ $# -gt 0 ]; do
     --home) [ $# -ge 2 ] || die "--home needs a folder"; HOME_DIR="$2"; shift 2 ;;
     --ref) [ $# -ge 2 ] || die "--ref needs a tag or branch"; REF="$2"; shift 2 ;;
     --install-uv) INSTALL_UV=1; shift ;;
-    -h|--help) sed -n '2,14p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see the top of install.sh)" ;;
   esac
 done
@@ -98,5 +99,7 @@ case ":$PATH:" in
   *) say "$BIN is not on your PATH; add it to your shell profile (export PATH=\"$BIN:\$PATH\")" ;;
 esac
 
-say "installed. Open your coding agent (Claude Code, Codex, Gemini CLI, Cursor, opencode) in any folder and"
-say "ask it to run: crewkit"
+say "installed. crewkit is a command-line tool you drive through your coding agent (Claude Code, Codex,"
+say "Cursor, opencode, Gemini CLI). Open the agent in any folder and paste this into it:"
+# shellcheck disable=SC2016  # the backticks are text to paste, not a substitution
+printf '\n    Run `crewkit` and follow the next: lines it prints.\n\n'

@@ -86,10 +86,18 @@ def setup(argv: list[str]) -> int:
     ap.add_argument("--host", help=f"the coding agent: {', '.join(hosts.HOSTS)} (default: detected)")
     ap.add_argument("--backend", choices=home.BACKENDS, help="how a crew's headless runs bill")
     a = ap.parse_args(argv)
-    host = _host(a.host)
+    try:
+        host = _host(a.host)
+    except InstallError as e:
+        _say([f"crewkit {_version()}, a command-line tool you drive through your coding agent", f"[warn] {e}"],
+             [f"ask the owner which coding agent this is ({', '.join(f'`{h}`' for h in hosts.HOSTS)}; `agents` for "
+              "Gemini CLI, Cursor, opencode or Grok), then run `crewkit setup --host <name>`"])
+        return 2
     saved = home.save(crews=str(a.crews.expanduser().resolve()) if a.crews else None, host=host.name,
                       backend=a.backend)
-    lines, nexts = [f"crewkit {_version()} for {host.label} (guard {host.enforcement()})"], []
+    lines = [f"crewkit {_version()}, a command-line tool you drive through your coding agent; set up for {host.label} "
+             f"(guard {host.enforcement()})"]
+    nexts: list[str] = []
 
     code, report = doctor(None)
     lines += report
@@ -117,8 +125,9 @@ def setup(argv: list[str]) -> int:
     if not saved.get("backend"):
         nexts.append("ask the owner how a crew's headless runs should bill: `plan` (their own sign-in to this agent, "
                      "no key) or `api` (an API key), then run `crewkit setup --backend plan|api`")
-    nexts.append("tell the owner to restart the agent (or open a new session) so /crewkit loads, then offer "
-                 "`/crewkit install <owner/repo>` for an existing crew or `/crewkit new` to build one")
+    nexts.append(f"tell the owner to restart the agent (or open a new session) so the crewkit skill loads, and that "
+                 f"they start it with {host.invoke('crewkit')}: `install <owner/repo>` for an existing crew, `new` to "
+                 "build one")
     _say(lines, nexts)
     return code
 
@@ -226,8 +235,8 @@ def install_source(argv: list[str]) -> int:
         _say(lines, ["tell the owner the crew's own tests failed; nothing was installed"])
         return 1
     lines += [f"  {line}" for line in _changes(host.install(spec, force=a.force))]
-    skills = ", ".join(f"/{s}" for s in spec.skills)
-    _say(lines, [f"tell the owner {spec.name} is installed; after a restart of the agent they start it with {skills} "
+    skills = " or ".join(host.invoke(s) for s in spec.skills)
+    _say(lines, [f"tell the owner {spec.name} is installed; after a restart of the agent they start it with {skills}, "
                  "in the folder they want it to work in"])
     return 0
 

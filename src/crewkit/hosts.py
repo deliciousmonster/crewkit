@@ -13,6 +13,7 @@ whichever agent the owner uses, and say plainly what that agent can't enforce.
         def install(spec, force) -> list[str]
         def uninstall(name) -> list[str]
         def headless(prompt, model) -> list[str]   # the argv of one non-interactive run on the owner's sign-in
+        def invoke(skill) -> str      # how the owner starts a skill in this agent: `/crewkit`, `$crewkit`, ...
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ class Host(Protocol):
 
     def headless(self, prompt: str, model: str | None = None) -> list[str]: ...
 
+    def invoke(self, skill: str) -> str: ...
+
 
 class ClaudeCode:
     """Skills in ~/.claude/skills/<skill>/SKILL.md, subagents in ~/.claude/agents/<name>.md, hooks and permissions
@@ -51,7 +54,12 @@ class ClaudeCode:
     name, label, binary = "claude-code", "Claude Code", "claude"
 
     def detect(self, env: Mapping[str, str]) -> bool:
-        return env.get("CLAUDECODE") == "1"
+        """CLAUDECODE=1 is set in the agent's own shell commands; CLAUDE_CODE_ENTRYPOINT is the fallback, for a
+        command the owner runs with `!` should that leave CLAUDECODE out."""
+        return env.get("CLAUDECODE") == "1" or bool(env.get("CLAUDE_CODE_ENTRYPOINT"))
+
+    def invoke(self, skill: str) -> str:
+        return f"`/{skill}`"
 
     def enforcement(self) -> str:
         return "enforced"
@@ -205,6 +213,9 @@ class SkillsFolder:
         record.unlink()
         return said
 
+    def invoke(self, skill: str) -> str:
+        return f"`/{skill}` in Cursor, `@{skill}` in opencode, or by asking the agent to use the {skill} skill"
+
     def headless(self, prompt: str, model: str | None = None) -> list[str]:
         raise NotImplementedError(f"crewkit runs no headless work through {self.label} yet")
 
@@ -229,6 +240,9 @@ class Codex(SkillsFolder):
                         f"name = {_toml_string(name)}\ndescription = {_toml_string(meta.get('description', ''))}\n"
                         f"developer_instructions = {_toml_string(body.strip() + chr(10))}\n"))
         return out
+
+    def invoke(self, skill: str) -> str:
+        return f"`${skill}`"
 
     def headless(self, prompt: str, model: str | None = None) -> list[str]:
         return [self.binary, "exec", prompt, *(["--model", model] if model else [])]
