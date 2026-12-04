@@ -490,14 +490,32 @@ def uninstall(spec_or_name: Spec | str) -> list[str]:
 
 # ---- command line -------------------------------------------------------------------------------
 
+def crew_config(spec: Spec) -> Path | None:
+    """The crew's config/: beside the flows table's crew.yaml, else the one `src/<package>/config/crew.yaml` holds."""
+    if spec.flows:
+        return (spec.root / spec.flows["crew"]).parent
+    found = sorted(spec.root.glob("src/*/config/crew.yaml"))
+    return found[0].parent if found else None
+
+
 def lint(spec: Spec) -> int:
-    """`crewkit lint`: each tool a role's flows declare on a `**Tools:**` line that the role does not hold."""
+    """`crewkit lint`: the crew's config/ against crewkit's schema (crewkit.schema), then each tool a role's flows
+    declare on a `**Tools:**` line that the role does not hold, when the crew has a flows table."""
     import yaml
 
+    from crewkit import schema
     from crewkit.lint import check_flow_tools, flows_of
 
+    config = crew_config(spec)
+    if config is None:
+        raise InstallError("lint: no config/ found (src/<package>/config/crew.yaml, or the flows table's crew)")
+    problems = schema.check(schema.load(config))
+    for line in problems:
+        print(f"[FAIL] {config.relative_to(spec.root)}/{line}")
+    print(f"lint: {len(problems)} schema problem{'s' * (len(problems) != 1)} in {config.relative_to(spec.root)}/"
+          if problems else f"lint: {config.relative_to(spec.root)}/ holds crewkit's schema")
     if not spec.flows:
-        raise InstallError("lint: [tool.crewkit] has no flows table (tools, crew, path); nothing to check")
+        return 1 if problems else 0
     read = lambda key: yaml.safe_load((spec.root / spec.flows[key]).read_text()) or {}  # noqa: E731
     crew = read("crew")
     flows = flows_of(crew, spec.flows["path"], spec.root)
@@ -507,7 +525,7 @@ def lint(spec: Spec) -> int:
     count = sum(map(len, flows.values()))
     print(f"lint: {len(found)} problem{'s' * (len(found) != 1)} in {count} role flows" if found
           else f"lint: {count} role flows hold every tool they declare")
-    return 1 if found else 0
+    return 1 if found or problems else 0
 
 
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist"}
