@@ -98,6 +98,32 @@ belongs to the crew, not to a session or a working folder: two `/employ` session
 work. `crewkit upgrade` rebuilds a crew's environment, so it holds off while a process of that crew is running and
 asks you first.
 
+## Worktrees
+
+A worktree lives beside its repository, never inside it:
+
+```
+~/src/app/                    the repository
+~/src/app.worktrees/fix-42/   its worktrees, one per branch
+```
+
+Inside the repository (`.claude/worktrees/`, Claude Code's default) a worktree is a second copy of the code that
+linters, test runners and editor indexers read, that Node resolves packages through, and that deleting the
+repository deletes with it. One folder shared by every repository avoids that but loses which repository and session
+each worktree belongs to, so nobody can clean it up without checking each one.
+
+- On Claude Code, `crewkit setup` installs a `WorktreeCreate` and `WorktreeRemove` hook, so the worktrees Claude
+  Code makes itself (a subagent's `isolation: "worktree"`, `claude --worktree`, `EnterWorktree`) go beside the
+  repository on a branch `worktree-<name>`. The remove hook takes a worktree away only when it holds no
+  uncommitted or unpushed work, and never forces.
+- `crewkit worktree add <repo> <name>` makes one there by hand; `list` shows each worktree of a repository and
+  what removing it would lose; `prune` removes those that lose nothing and their merged branches; `move` brings
+  worktrees made inside the repository beside it. `prune` and `move` show their plan and act on `--yes`.
+- Each crew's subagent rules carry the same rule, for the agents and repositories crewkit's hook doesn't reach.
+- With Claude Code's sandbox on, sandboxed commands write only inside the working folder, so a worktree beside it
+  needs the parent in `sandbox.filesystem.allowWrite`. Worktrees the hook makes are created by the hook, outside
+  the sandbox.
+
 ## Agents and billing
 
 | Agent | You start a skill with | Skill | Role agents | Guard |
@@ -224,6 +250,7 @@ The rest of this page documents each module.
 | `crewkit.routes` | The `Route` protocol and `REGISTRY`: where a request goes; `direct` and `databricks-gateway` built in, `register()` for more |
 | `crewkit.manage` | crewkit's own commands: `setup` (bare `crewkit`), `install <owner/repo>` with the plan shown before `--yes`, `list`, `upgrade`, `remove`; each prints `next:` lines for the agent running it |
 | `crewkit.hosts` | The coding agents a crew installs into: `Host` (`detect`, `plan`, `install`, `uninstall`, `enforcement`, `headless`), with Claude Code, Codex and the Agent Skills folder built in |
+| `crewkit.worktrees` | Worktrees beside their repository, in `<repo>.worktrees/`: add, list (what removing each would lose), prune, move, and Claude Code's `WorktreeCreate`/`WorktreeRemove` hooks |
 | `crewkit.home` | Where crewkit and its crews live, the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend), and the home repository: `init`, `sync` (each crew a pinned submodule) and `restore` |
 | `crewkit.crewspec` | The crew spec the `/crewkit new` interview writes: `check(spec)`, and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |

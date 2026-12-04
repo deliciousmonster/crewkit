@@ -118,6 +118,13 @@ SUBAGENT_TARGET = """\
   target than the one you were spawned for, do the work, and say on the second line that you were spawned for
   <the first target>, so the Lead spawns a fresh agent next time."""
 
+# Worktrees, the policy of 2026-12-04 (crewkit.worktrees): beside the repository, never inside it or in a shared pile.
+WORKTREES = """\
+- A worktree lives beside its repository, at `<repo>.worktrees/<name>` (`crewkit worktree add <repo> <name>`),
+  never inside the repository (`.claude/worktrees/`, `.worktrees/`) and never in a folder shared across
+  repositories. Remove it when its branch merges or its work closes, once it holds no uncommitted or unpushed
+  work (`crewkit worktree prune <repo>` shows which)."""
+
 # Background work and wake-ups, the policy of 2026-11-30: a Lead sat 5h13m silent while a detached sampler outlived
 # its docker run and nothing was armed to wake it. crewkit.guard.background enforces BACKGROUND; crewkit.wake, LEAD_WAKE.
 BACKGROUND = f"""\

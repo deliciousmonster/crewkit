@@ -80,5 +80,13 @@ The interview rounds. Each round is a few questions; skip what an earlier answer
 - `crewkit uninstall <crew>` (or `crewkit remove <crew>`): removes what install added to this agent (its skill, agents,
   hooks and permissions) and keeps its folder.
 
+## Worktrees
+
+A worktree lives beside its repository, at `<repo>.worktrees/<name>`, never inside it and never in a folder shared
+across repositories. Make one with `crewkit worktree add <repo> <name>`, not `git worktree add`. When the owner asks
+to clean up worktrees, run `crewkit worktree list <repo>` and `crewkit worktree prune <repo>`, show them the plan,
+and run it with `--yes` on their word; `crewkit worktree move <repo>` brings worktrees made inside the repository
+beside it the same way.
+
 Once a day, the first time /crewkit runs, run `crewkit update` for crewkit itself and tell the owner in one line if
 a newer crewkit release exists; updating crewkit is rerunning its install.sh, on their yes.

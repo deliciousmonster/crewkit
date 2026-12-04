@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.23.1"
+version = "0.24.0"
 description = "A billing-gated entry to the Claude Agent SDK, an optional Databricks AI Gateway route, and the runtime CrewAI crews share."
 readme = "README.md"
 license = "MIT"
@@ -57,6 +57,17 @@ exclude = ["/uv.lock", "/scripts"]
 name = "crewkit"
 skills = ["crewkit"]
 repo = "deliciousmonster/crewkit"
+
+
+# Every worktree Claude Code makes (a subagent's isolation "worktree", `claude --worktree`, EnterWorktree) goes beside
+# its repository, in <repo>.worktrees/<name>, not in <repo>/.claude/worktrees/ (crewkit.worktrees).
+[[tool.crewkit.hooks]]
+event = "WorktreeCreate"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.worktrees hook create"
+
+[[tool.crewkit.hooks]]
+event = "WorktreeRemove"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.worktrees hook remove"
 
 [tool.ruff]
 line-length = 120

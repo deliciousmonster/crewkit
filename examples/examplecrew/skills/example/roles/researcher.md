@@ -50,3 +50,7 @@ Your tools: `Read`, `Grep`, `Glob`, `Write`, `Edit`, `WebSearch`, `WebFetch`. Th
   Bash call holds an unbounded wait (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`,
   `yes`): a sampler loops on the work's pid (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
   other shape, for every agent in every folder, and names the rewrite: `timeout <2x expected> sh -c '<work> > run.log 2>&1 & W=$!; while kill -0 $W 2>/dev/null; do <sample>; sleep 20; done; wait $W'`.
+- A worktree lives beside its repository, at `<repo>.worktrees/<name>` (`crewkit worktree add <repo> <name>`),
+  never inside the repository (`.claude/worktrees/`, `.worktrees/`) and never in a folder shared across
+  repositories. Remove it when its branch merges or its work closes, once it holds no uncommitted or unpushed
+  work (`crewkit worktree prune <repo>` shows which).

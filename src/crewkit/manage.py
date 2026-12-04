@@ -4,6 +4,7 @@
     crewkit setup [--crews DIR] [--host NAME] [--backend plan|api|auto]
     crewkit install <owner/repo | URL>[@tag] [--yes] [--host NAME]
     crewkit list
+    crewkit worktree add | list | prune | move   worktrees beside their repository, in <repo>.worktrees/
     crewkit home init | sync      the crews folder as the owner's own git repository, each crew a pinned submodule
     crewkit upgrade <crew> [--yes]
     crewkit remove <crew>         also `crewkit uninstall <crew>`
@@ -109,8 +110,14 @@ def setup(argv: list[str]) -> int:
         lines.append("[warn] crewkit is not running from a clone, so /crewkit can't be installed; "
                      "use install.sh (https://github.com/deliciousmonster/crewkit)")
     else:
-        lines += [f"  {line}" for line in _changes(host.install(load_spec(clone)))]
+        lines += [f"  {line}" for line in _changes(host.install(load_spec(clone))) if not line.startswith("no hooks:")]
         lines.append(f"/crewkit installed for {host.label}")
+        if host.name == "claude-code":
+            lines.append("worktrees: every worktree Claude Code makes goes beside its repository, in "
+                         "<repo>.worktrees/<name>, not <repo>/.claude/worktrees/ (crewkit's WorktreeCreate hook); "
+                         "`crewkit worktree move <repo>` brings existing ones over")
+        else:
+            lines.append(f"worktrees: {host.label} places its own; worktrees the crews make go in <repo>.worktrees/")
 
     crews = home.crews_dir()
     lines += home.restore()

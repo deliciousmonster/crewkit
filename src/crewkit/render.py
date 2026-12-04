@@ -123,7 +123,7 @@ SUBAGENT_RULES = """## Working as a subagent
 - Return ten lines or fewer: what you did, the verdict, the paths you wrote, and what waits on the owner. Pages
   and raw output go under `<ws>/evidence/<date>/`, named rather than pasted.
 - `<ws>/state/` and `<ws>/journal/` are the Lead's; write only what your flow names.
-""" + kit.SUBAGENT_TARGET + "\n" + kit.BACKGROUND
+""" + kit.SUBAGENT_TARGET + "\n" + kit.BACKGROUND + "\n" + kit.WORKTREES
 
 
 def standard(config: dict, *, prog: str, skill: str, prefix: str, workspace: str, sources: str) -> dict:

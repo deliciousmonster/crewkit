@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.24.0 (2026-12-04)
+
+Worktrees live beside their repository, in `<repo>.worktrees/<name>`, never inside it and never in a folder shared
+across repositories.
+
+- `crewkit.worktrees` and `crewkit worktree add | list | prune | move`. `list` says what removing each worktree
+  would lose: changed files, and commits found on no remote and not on the default branch. `prune` removes only
+  worktrees that lose nothing, and their merged branches; it never forces.
+- crewkit declares Claude Code `WorktreeCreate` and `WorktreeRemove` hooks, which `crewkit setup` installs, so the
+  worktrees Claude Code makes itself go beside the repository too. Setup says so.
+- `crewkit.agents.WORKTREES`, the rule in every role brief `crewkit.render.standard` writes.
+
+Consumers: rerender (`<crew> render`) to carry the rule into role briefs; a crew that composes its own subagent
+rules adds `kit.WORKTREES`. Rerun `crewkit setup` to install the hooks.
+
 ## 0.23.1 (2026-12-04)
 
 - `crewkit uninstall <crew>` is another name for `crewkit remove <crew>`: it removes what install added to the agent
