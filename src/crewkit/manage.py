@@ -73,9 +73,9 @@ def _changes(said: list[str]) -> list[str]:
 
 def _say(lines: list[str], nexts: list[str]) -> None:
     for line in lines:
-        print(line)
+        print(hosts.short(line))
     for line in nexts:
-        print(f"next: {line}")
+        print(f"next: {hosts.short(line)}")
 
 
 # ---- setup ----------------------------------------------------------------------------------------------------------

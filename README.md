@@ -38,24 +38,61 @@ From those, crewkit supplies the rest, and a crew's own module for each is a few
 | `crewkit.schema` | Nothing; `lint` runs it |
 | `crewkit.routes` | Nothing, unless it adds a provider route |
 
-Two crews run on it: [employmentcrew](https://github.com/deliciousmonster/employmentcrew), a job
-search, and [developercrew](https://github.com/deliciousmonster/developercrew), open-source maintenance and product
-work. `examples/examplecrew` is what `crewkit new` writes, held to it byte for byte by a test.
+Two crews run on it: [employmentcrew](https://github.com/deliciousmonster/employmentcrew), a job search, and
+[developercrew](https://github.com/deliciousmonster/developercrew), open-source maintenance and product work.
+`examples/examplecrew` is what `crewkit new` writes from the example spec, held to it byte for byte by a test.
 `docs/extraction.md` records how the harness was drawn out of the two crews.
 
+## Getting started
+
 ```sh
-uvx --from "git+https://github.com/deliciousmonster/crewkit@v0.21.0" crewkit new notescrew
-cd notescrew && uv run notescrew lint && uv run python -m unittest discover -s tests && uv run notescrew install
+curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
 ```
 
-## Install
+`install.sh` is short; read it first if you'd rather (`curl -fsSL <url> -o install.sh`). It checks for git and
+[uv](https://docs.astral.sh/uv/) (offering uv's own installer if it's missing), clones crewkit at its newest release
+into `~/crewkit/crewkit`, builds its environment, and writes one launcher, `~/.local/bin/crewkit`. It edits no shell
+profile and touches no agent. `--home <folder>` puts it elsewhere; crews live beside it.
 
-crewkit is installed from its git tag; it is not on PyPI.
+Then open your coding agent in any folder and ask it to run `crewkit`. That installs the `/crewkit` skill for that
+agent, checks prerequisites, and asks you two things: where crews live, and how a crew's headless runs bill. From
+then on, in the agent:
+
+| You type | What happens |
+|---|---|
+| `/crewkit install owner/repo` | The crew is cloned at its newest release, built and linted, and you're shown every skill, agent, hook and permission it would add. Only on your yes do its tests run and it installs. |
+| `/crewkit new` | An interview about the work, the roles, what it connects to, what needs your approval, what it writes and when it runs. The answers become `crew.spec.yaml`, which you approve; crewkit generates the crew from it as a new git repository that passes its own tests. |
+| `/crewkit list` / `upgrade <crew>` / `remove <crew>` | The crews you have; a crew's next release, with its commits and any change to its hooks or permissions, installed on your yes; uninstall, keeping the folder. |
+| `/<crew>` | The crew itself, e.g. `/employ` or `/developer`, in the folder it should work in. |
+
+Nothing crewkit does changes your agent's configuration, runs a crew's code, creates a repository or sends
+anything without your yes. A crew is pinned to a release tag, and an upgrade is shown before it moves.
+
+## Agents and billing
+
+| Agent | Skill | Role agents | Guard |
+|---|---|---|---|
+| Claude Code | `~/.claude/skills` | `~/.claude/agents` | enforced: a PreToolUse hook denies each call a role may not make |
+| Codex | `~/.agents/skills` (`$skill`) | `~/.codex/agents/*.toml` | advisory, for now |
+| Gemini CLI, Cursor, opencode, Grok | `~/.agents/skills` | the Lead runs each role | advisory |
+
+"Advisory" means the role rules reach the model as instructions, and no hook stops a call that breaks them. Codex's
+hooks take the same JSON as Claude Code's; crewkit will install the guard there once its tool names are checked
+against a real Codex install, since the guard denies a tool it doesn't know. `crewkit setup --host <name>` picks the
+agent when crewkit can't tell which one is running it.
+
+Interactive work bills however you signed in to the agent: a subscription or an API key. A crew's headless runs
+(CrewAI, the Agent SDK path) bill the backend you chose in setup: `plan`, your own Claude sign-in through
+`claude -p`, or `api`, an Anthropic API key. `CREW_LLM_BACKEND` overrides it for one run.
+
+## Install as a library
+
+A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.21.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.22.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.21.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.22.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -150,8 +187,12 @@ The rest of this page documents each module.
 | `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` as paths, the map its workspace `AGENTS.md` carries, the legacy layout and `record(cwd)` |
 | `crewkit.app` | `main(prog, root, commands, argv, default)`: a crew's console script, crewkit's installer words, `sdlc` and `wake`, then the crew's own command table |
 | `crewkit.schema` | `load(config_dir)` and `check(config)`: the crew contract, each file's shape and how they agree (roles, tiers, providers, permission rules) |
-| `crewkit.new` | `crewkit new <dir>`: a crew on crewkit from `templates/crew/`, rendered and passing its own tests |
+| `crewkit.new` | `crewkit new <name> [--spec crew.spec.yaml]`: a crew on crewkit from a spec and `templates/crew/`, a new git repository, rendered and passing its own tests; `--guide` prints the spec format |
 | `crewkit.routes` | The `Route` protocol and `REGISTRY`: where a request goes; `direct` and `databricks-gateway` built in, `register()` for more |
+| `crewkit.manage` | crewkit's own commands: `setup` (bare `crewkit`), `install <owner/repo>` with the plan shown before `--yes`, `list`, `upgrade`, `remove`; each prints `next:` lines for the agent running it |
+| `crewkit.hosts` | The coding agents a crew installs into: `Host` (`detect`, `plan`, `install`, `uninstall`, `enforcement`, `headless`), with Claude Code, Codex and the Agent Skills folder built in |
+| `crewkit.home` | Where crewkit and its crews live, and the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend) |
+| `crewkit.crewspec` | The crew spec the `/crewkit new` interview writes: `check(spec)`, and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
 
 `CREW_LLM_BACKEND` is `api` (CrewAI's Anthropic provider and `ANTHROPIC_API_KEY`), `plan` (`claude -p`,

@@ -5,6 +5,7 @@
 # then rendered. A bare name goes in the crews folder; the crew is a new git repository with one commit.
 # `crewkit new --guide` prints the spec format and the example, for the /crewkit interview.
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -26,8 +27,17 @@ def version() -> str:
 def values(name: str, skill: str) -> dict:
     """The placeholders a template file or path holds, filled for a crew called `name` whose skill is `/skill`."""
     pkg = re.sub(r"\W", "_", name.lower())
-    return {"__NAME__": name, "__PKG__": pkg, "__PROG__": name, "__SKILL__": skill, "__PREFIX__": f"{skill}-",
+    return {'"__CREWKIT_SOURCE__"': source(), "__NAME__": name, "__PKG__": pkg, "__PROG__": name, "__SKILL__": skill, "__PREFIX__": f"{skill}-",
             "__TITLE__": name[:1].upper() + name[1:], "__CREWKIT__": version()}
+
+
+def source() -> str:
+    """Where the new crew gets crewkit: this release's tag on GitHub, or with CREWKIT_SOURCE=<folder>, that checkout
+    (for testing crewkit itself before its release is tagged)."""
+    local = os.environ.get("CREWKIT_SOURCE")
+    if local:
+        return f'{{ path = "{Path(local).expanduser().resolve()}", editable = true }}'
+    return f'{{ git = "https://github.com/deliciousmonster/crewkit", tag = "v{version()}" }}'
 
 
 def fill(text: str, vals: dict) -> str:

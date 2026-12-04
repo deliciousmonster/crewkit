@@ -88,7 +88,10 @@ class ClaudeCode:
 
 def short(path) -> str:
     """A path, or text holding paths, with the home folder written as ~."""
-    return str(path).replace(str(home().resolve()), "~").replace(str(home()), "~")
+    text, h = str(path), home()
+    for prefix in sorted({str(h.resolve()), str(h)}, key=len, reverse=True):
+        text = text.replace(prefix + "/", "~/")
+    return text
 
 
 HOSTS: dict[str, Host] = {h.name: h for h in (ClaudeCode(),)}

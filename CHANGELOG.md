@@ -4,6 +4,29 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.22.0 (2026-12-04)
+
+crewkit installs, builds and runs crews from a coding agent, starting from one command.
+
+- `install.sh`: checks for git and uv (offering uv's own installer), clones crewkit at its newest release, builds
+  its environment and writes the `crewkit` launcher. It edits no shell profile and touches no agent.
+- Bare `crewkit` (`crewkit setup`) installs the `/crewkit` skill for the agent running it, checks prerequisites, and
+  asks, through the agent, where crews live and how headless runs bill. The answers are kept in
+  `~/.config/crewkit/config.json`; a saved backend stands in for an unset `CREW_LLM_BACKEND`.
+- `crewkit install <owner/repo | URL>[@tag]` clones a crew into the crews folder at its newest release, builds and
+  lints it, and prints every skill, agent, hook and permission it would add. With `--yes`, the owner's answer, it
+  runs the crew's tests and installs. `list`, `upgrade` (commits and any change to what install writes, shown
+  before the move; a failing release is rolled back) and `remove`.
+- `crewkit.hosts`: Claude Code (guard enforced), Codex (skills in `~/.agents/skills`, role agents as TOML) and any
+  agent reading `~/.agents/skills` (Gemini CLI, Cursor, opencode, Grok). The guard is advisory outside Claude Code
+  until each agent's tool names are checked against it.
+- `crewkit.crewspec` and `crewkit new --spec`: the crew spec the `/crewkit new` interview writes (purpose, roles,
+  flows, capabilities, connections, approvals, outputs, schedules), checked, and turned into the config, the skill
+  and the flows. The crew is a new git repository whose tests check that its config still matches its spec.
+  `examples/examplecrew` is now generated from `templates/crew.spec.example.yaml`.
+
+Consumers: a pin and lock change. `crewkit` with no arguments now runs setup instead of printing usage.
+
 ## 0.21.0 (2026-12-04)
 
 crewkit becomes the harness its crews are built on. The renderer, the guard hook, the workspace layout and the
