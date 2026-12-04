@@ -4,6 +4,17 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.24.1 (2026-12-04)
+
+- `crewkit new` makes its first commit on a machine with no git identity (a new laptop, a CI runner), authored as
+  crewkit, as the home repository's commits are. It failed there before, which is what turned CI red on 0.23.1 and
+  0.24.0; macOS git invents an identity from the hostname, so it passed locally. The test now runs with none.
+- README: getting started as three steps (install crewkit from GitHub, install a crew someone built, build a new
+  one), agents in their own section, and Models and billing: which model a crew uses and who pays, interactively and
+  headless, and that headless runs are Claude only.
+
+Consumers: none needed.
+
 ## 0.24.0 (2026-12-04)
 
 Worktrees live beside their repository, in `<repo>.worktrees/<name>`, never inside it and never in a folder shared

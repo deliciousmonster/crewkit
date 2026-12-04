@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import yaml
@@ -55,7 +56,11 @@ class New(unittest.TestCase):
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         spec_file = base / "crew.spec.yaml"
         spec_file.write_text(yaml.safe_dump(new.example("deskcrew", "desk")))
-        with contextlib.redirect_stdout(io.StringIO()):
+        # No git identity anywhere, as on a CI runner or a new laptop: the first commit still happens.
+        bare = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "EMAIL"))}
+        bare |= {"HOME": str(base), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                 "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.useConfigOnly", "GIT_CONFIG_VALUE_0": "true"}
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.dict(os.environ, bare, clear=True):
             self.assertEqual(new.main([str(base / "deskcrew"), "--spec", str(spec_file)]), 0)
         log = subprocess.run(["git", "log", "--oneline"], cwd=base / "deskcrew", capture_output=True, text=True).stdout
         self.assertEqual(len(log.splitlines()), 1)
