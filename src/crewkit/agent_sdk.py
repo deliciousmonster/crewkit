@@ -2,8 +2,8 @@
 report matches the backend crewkit resolved.
 
 CREW_LLM_BACKEND says who pays (`api` an Anthropic API key, `plan` the Claude sign-in, named; `auto`
-means `api` here and refuses without a key). CREW_LLM_ROUTE says where the request goes: `direct`, or
-`databricks-gateway`, a Databricks model provider service in relayed mode (crewkit.databricks_gateway).
+means `api` here and refuses without a key). CREW_LLM_ROUTE says where the request goes: a route in
+crewkit.routes, `direct` or `databricks-gateway` (a Databricks model provider service in relayed mode).
 Call `connect` before starting threads that read or write `os.environ`: it reduces the environment
 for the span of the SDK's own `connect()` and then restores it, less `ANTHROPIC_API_KEY` once the gate
 has passed.
@@ -19,14 +19,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from crewkit import llm
+from crewkit import llm, routes
 
 if TYPE_CHECKING:
     from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
 Backend = Literal["plan", "api"]
-Route = Literal["direct", "databricks-gateway"]
-ROUTES = ("direct", "databricks-gateway")
+Route = str  # a name in crewkit.routes.REGISTRY
+ROUTES = tuple(routes.REGISTRY)
 
 ALLOWED_ENV = ("HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "TZ")
 FORBIDDEN_PREFIXES = ("ANTHROPIC_", "CLAUDE", "AWS_", "CLOUD_ML_", "GOOGLE_", "GCLOUD_", "VERTEX_", "AZURE_")
@@ -89,19 +89,14 @@ def resolve(key_file: Path | None, *, backend: str | None = None) -> Backend:
 
 
 def resolve_route(backend: Backend, *, asked_backend: bool, route: str | None = None) -> Route:
-    """Where the request goes; `databricks-gateway` only under a named `plan`."""
+    """Where the request goes: the registered route CREW_LLM_ROUTE (or `route`) names, if it carries `backend`."""
     taken = route if route is not None else os.environ.get("CREW_LLM_ROUTE", "direct")
-    if taken == "direct":
-        return "direct"
-    if taken != "databricks-gateway":
+    found = routes.get(taken)
+    if found is None:
         raise Refused("route_invalid")
-    if not asked_backend:
-        raise Refused("route_needs_backend")
-    if backend == "api":
-        raise Refused("route_not_built:api")
-    if not (os.environ.get("CREW_DATABRICKS_PROFILE") and os.environ.get("CREW_DATABRICKS_SERVICE")):
-        raise Refused("databricks_gateway_unconfigured")
-    return "databricks-gateway"
+    if (reason := found.refusal(backend, asked_backend)) is not None:
+        raise Refused(reason)
+    return taken
 
 
 def _plan_reason(account: dict) -> str:
@@ -300,12 +295,8 @@ async def connect(
 
 
 async def _gateway(taken: Route) -> tuple[dict[str, str], str | None]:
-    if taken != "databricks-gateway":
-        return {}, None
-    from crewkit import databricks_gateway
-
-    settings = databricks_gateway.from_env()
-    return await databricks_gateway.preflight(settings), settings.service
+    found = routes.get(taken)
+    return await found.prepare() if found else ({}, None)
 
 
 async def _gate(client: ClaudeSDKClient, keep_env: Sequence[str], timeout_s: float, chosen: Backend) -> Verdict:
