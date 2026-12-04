@@ -61,16 +61,23 @@ if ! command -v uv > /dev/null 2>&1; then
   fi
 fi
 
-# 2. the clone, at a release tag
-if [ -z "$REF" ]; then
+# 2. the clone, at a release tag. A clone your home repository already holds (after `git clone --recursive`) stays at
+#    the commit the home repository pins, unless --ref names another.
+CLONE="$HOME_DIR/crewkit"
+PINNED=""
+if [ -z "$REF" ] && [ -f "$CLONE/.git" ] && [ -e "$CLONE/pyproject.toml" ]; then
+  PINNED=1
+fi
+if [ -z "$REF" ] && [ -z "$PINNED" ]; then
   REF=$(git ls-remote --tags --refs "$REPO" 'v*' 2>/dev/null | sed 's|.*refs/tags/||' \
         | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
   [ -n "$REF" ] || die "could not read crewkit's release tags from $REPO (offline?)"
   REF="v$REF"
 fi
-CLONE="$HOME_DIR/crewkit"
 mkdir -p "$HOME_DIR"
-if [ -d "$CLONE/.git" ]; then
+if [ -n "$PINNED" ]; then
+  say "crewkit at $(git -C "$CLONE" describe --tags --always) in $CLONE, as your home repository pins it"
+elif [ -e "$CLONE/.git" ]; then
   [ -z "$(git -C "$CLONE" status --porcelain)" ] || die "$CLONE has uncommitted changes; commit or stash them, then run this again"
   git -C "$CLONE" fetch --quiet --tags origin
   git -C "$CLONE" -c advice.detachedHead=false checkout --quiet "$REF" || die "no $REF in $CLONE"

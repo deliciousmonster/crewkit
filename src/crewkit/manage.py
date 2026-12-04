@@ -113,6 +113,7 @@ def setup(argv: list[str]) -> int:
         lines.append(f"/crewkit installed for {host.label}")
 
     crews = home.crews_dir()
+    lines += home.restore()
     found = home.crews()
     lines.append(f"crews folder: {crews}" + ("" if "crews" in saved else " (default, not yet confirmed)"))
     lines += [f"  crew {n}: {p}" for n, p in found.items()] or ["  no crews yet"]
@@ -128,6 +129,10 @@ def setup(argv: list[str]) -> int:
     if not saved.get("backend"):
         nexts.append("ask the owner how a crew's headless runs should bill: `plan` (their own sign-in to this agent, "
                      "no key) or `api` (an API key), then run `crewkit setup --backend plan|api`")
+    for name, folder in found.items():
+        if not (config_dir(name) / "install.json").is_file() and not (config_dir(name) / f"install-{host.name}.json").is_file():
+            nexts.append(f"{name} is in the crews folder but not installed for {host.label}; ask the owner whether to "
+                         f"install it, then run `crewkit install {folder}` and show them the plan")
     if not repo and "crews" in saved:
         nexts.append("offer the owner to keep the crews folder as their own git repository, crewkit and each crew a "
                      "submodule pinned at its release (nothing is pushed anywhere); on their yes run `crewkit home init`")

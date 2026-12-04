@@ -186,6 +186,18 @@ def _describe(folder: Path) -> str:
     return _git("describe", "--tags", "--always", "HEAD", cwd=folder, check=False) or "?"
 
 
+def restore() -> list[str]:
+    """Check out each submodule the home repository pins but this machine lacks (a clone made without --recursive).
+    A submodule already checked out is left at whatever commit it is on."""
+    base = crews_dir()
+    if not is_repo(base):
+        return []
+    missing = [line.split()[1] for line in _git("submodule", "status", cwd=base).splitlines() if line.startswith("-")]
+    if missing:
+        _git("submodule", "update", "--init", "--quiet", "--", *missing, cwd=base)
+    return [f"checked out {m}, as the home repository pins it" for m in missing]
+
+
 def init() -> list[str]:
     """Make the crews folder the owner's home repository (git init, a README), then sync. Idempotent."""
     base = crews_dir()
