@@ -1,9 +1,0 @@
-paths:
-  agents: AGENTS.md
-  state: state/state.md
-  journal: journal
-  evidence: evidence
-map:
-  - {path: state/state.md, holds: "What is true now, and what is next."}
-  - {path: journal/, holds: "One file a day: what ran and what it showed."}
-  - {path: evidence/, holds: "What each run read, by date."}

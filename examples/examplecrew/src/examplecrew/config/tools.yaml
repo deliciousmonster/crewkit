@@ -1,22 +1,60 @@
 capabilities:
   read:
-    roles: [lead, writer]
+    roles:
+    - lead
+    - researcher
+    - writer
+    - reviewer
     summary: Read and search the workspace and the crew's files.
     claude_code:
-      tools: [Read, Grep, Glob]
+      tools:
+      - Read
+      - Grep
+      - Glob
   write:
-    roles: [lead, writer]
+    roles:
+    - lead
+    - researcher
+    - writer
     summary: Write files in the workspace.
     claude_code:
-      tools: [Write, Edit]
-  publish:
-    roles: [lead]
-    outbound: true
-    summary: Push the workspace's repository, which others can read.
+      tools:
+      - Write
+      - Edit
+  web:
+    roles:
+    - lead
+    - researcher
+    summary: Search the web and read pages.
     claude_code:
-      tools: [Bash]
-      ask: ["Bash(git push *)"]
+      tools:
+      - WebSearch
+      - WebFetch
+  mail:
+    roles:
+    - lead
+    summary: Leave the brief as a draft email in the owner's mail.
+    outbound: true
+    claude_code:
+      tools:
+      - mcp__claude_ai_Gmail__create_draft
+  approve_send:
+    roles:
+    - lead
+    outbound: true
+    summary: Leave the brief as a draft email to the recipients the owner names.
+    claude_code:
+      tools:
+      - mcp__claude_ai_Gmail__create_draft
+      ask:
+      - mcp__claude_ai_Gmail__create_draft
 never:
   claude_code:
-    deny: ["Bash(rm -rf *)", "Bash(git push --force *)"]
-  subagents: ["Bash(git commit *)"]
+    deny:
+    - Bash(rm -rf *)
+    - Bash(git push --force *)
+    - Bash(git reset --hard *)
+    - mcp__claude_ai_Gmail__send_message
+  subagents:
+  - Bash(git commit *)
+  - Bash(git push *)

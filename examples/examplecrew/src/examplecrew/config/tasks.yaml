@@ -1,4 +1,12 @@
+research:
+  description: read the sources on one topic and keep what they say
+  expected_output: The paths written and a short report.
+  agent: researcher
 draft:
-  description: Write the document the Lead asked for from the material in the workspace.
-  expected_output: The document's path and a ten-line report.
+  description: write the brief from the research
+  expected_output: The paths written and a short report.
   agent: writer
+review:
+  description: check a brief's claims against the evidence
+  expected_output: The paths written and a short report.
+  agent: reviewer

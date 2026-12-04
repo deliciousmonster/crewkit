@@ -532,10 +532,23 @@ CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "n
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
-    """`crewkit <install|uninstall|doctor|update|lint|sdlc|denylist>`. A crew's own CLI passes its `root` so its command is
-    `<crew-cli> install`; run bare, the crew is the clone at or above --root (default: the cwd)."""
-    if (args := sys.argv[1:] if argv is None else argv)[:1] and args[0] in CLONELESS:  # these need no crew clone
+    """`crewkit`: with no word, setup; `setup | list | upgrade | remove` and `install <source>` manage the crews on this
+    machine (crewkit.manage); `install | uninstall | doctor | update | lint` act on the crew clone at or above --root
+    (default: the cwd), and `sdlc | denylist | new` need no crew. A crew's own CLI passes its `root`, so its command is
+    `<crew-cli> install`."""
+    args = sys.argv[1:] if argv is None else list(argv)
+    if root is None:
+        from crewkit import manage
+
+        if not args:
+            return manage.run(manage.setup, [])
+        if args[0] in manage.COMMANDS:
+            return manage.run(manage.COMMANDS[args[0]], args[1:])
+        if args[0] == "install" and len(args) > 1 and not args[1].startswith("-"):
+            return manage.run(manage.install_source, args[1:])
+    if args[:1] and args[0] in CLONELESS:  # these need no crew clone
         return __import__(CLONELESS[args[0]], fromlist=["main"]).main(args[1:])
+    argv = args
     ap = argparse.ArgumentParser(prog="crewkit", description="Install a crew's Claude Code skills from its clone.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for cmd in ("install", "uninstall", "doctor", "update", "lint"):

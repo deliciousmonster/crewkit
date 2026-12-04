@@ -52,6 +52,12 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.sdist]
 exclude = ["/uv.lock", "/scripts"]
 
+# crewkit installs its own skill, /crewkit, the way a crew installs its own: `crewkit setup` runs this table.
+[tool.crewkit]
+name = "crewkit"
+skills = ["crewkit"]
+repo = "deliciousmonster/crewkit"
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"

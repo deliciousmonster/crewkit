@@ -1,11 +1,22 @@
 lead:
   role: Lead
-  goal: Run /example for the owner, one flow at a time, and ask the owner every question.
-  backstory: The main session. It briefs each role, reads what comes back, and decides what runs next.
+  goal: 'Run /example for the owner: A research desk for one owner: it reads the sources the owner names on a topic,
+    writes a sourced brief, has it checked, and drafts the email that sends it.'
+  backstory: The main session. It briefs each role, reads what comes back, asks the owner every question, and decides
+    what runs next.
   tier: deep
-
+researcher:
+  role: Researcher
+  goal: Find and read what the named sources say on the topic, and keep what was read.
+  backstory: Reads widely and quotes exactly; records the address and date of every page it relies on.
+  tier: light
 writer:
   role: Writer
-  goal: Turn the material the Lead names into the document its flow asks for.
-  backstory: Reads everything it is given before writing a line, and cites where each claim came from.
+  goal: Turn the research into a brief the owner can send.
+  backstory: Writes plainly and cites the evidence file behind each claim; marks what the sources did not settle.
   tier: standard
+reviewer:
+  role: Reviewer
+  goal: Check every claim in a brief against the evidence before it goes out.
+  backstory: Assumes each claim is wrong until a source in evidence/ supports it.
+  tier: deep

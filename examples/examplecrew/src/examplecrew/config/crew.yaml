@@ -1,11 +1,34 @@
 process: hierarchical
 manager: lead
-inputs: [workspace]
+inputs:
+- workspace
 roles:
   lead:
     knowledge: []
+  researcher:
+    knowledge: []
+    claude_code:
+      description: 'Use for /example''s Research flow: Find and read what the named sources say on the topic, and
+        keep what was read.'
+      flows:
+      - research
+      parallel:
+        max: 3
+        split: one item each
   writer:
     knowledge: []
     claude_code:
-      description: "Use for /example's Draft flow: write one document from the workspace's material."
-      flows: [draft]
+      description: 'Use for /example''s Draft flow: Turn the research into a brief the owner can send.'
+      flows:
+      - draft
+  reviewer:
+    knowledge: []
+    claude_code:
+      description: 'Use for /example''s Review flow: Check every claim in a brief against the evidence before it
+        goes out.'
+      flows:
+      - review
+schedules:
+- name: monday-brief
+  cron: 7 8 * * 1
+  flow: research

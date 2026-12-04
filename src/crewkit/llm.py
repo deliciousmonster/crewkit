@@ -1,7 +1,8 @@
 """The model behind a tier, billed to an API key or to the Claude plan Claude Code is signed in to.
 
 CREW_LLM_BACKEND: "api" bills an API key, "plan" sends each call through `claude -p`, and "auto" (the default) takes
-the key when one is set or filed, and the plan otherwise.
+the key when one is set or filed, and the plan otherwise. Unset, the backend the owner saved with `crewkit setup
+--backend` stands in for it.
 """
 import os
 from pathlib import Path
@@ -21,8 +22,18 @@ def _pick(asked: str, has_key: bool) -> str:
     return "api" if has_key else "plan"
 
 
+def asked_backend() -> str | None:
+    """The backend the owner named: CREW_LLM_BACKEND, else the one saved by `crewkit setup --backend`; None for
+    neither, which means `auto`."""
+    if os.environ.get("CREW_LLM_BACKEND"):
+        return os.environ["CREW_LLM_BACKEND"]
+    from crewkit import home
+
+    return home.load().get("backend")
+
+
 def backend(key_file: Path | None = None) -> str:
-    asked = os.environ.get("CREW_LLM_BACKEND", "auto")
+    asked = asked_backend() or "auto"
     if asked not in BACKENDS:
         raise SystemExit("CREW_LLM_BACKEND must be auto, api or plan")
     return _pick(asked, key_present(key_file))

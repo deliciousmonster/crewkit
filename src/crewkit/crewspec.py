@@ -1,0 +1,292 @@
+"""A crew spec: everything the /crewkit interview learns about a crew, in one file the owner can read and approve,
+and that `crewkit new --spec` turns into a crew the same way every time. The spec is kept in the crew's repository
+as crew.spec.yaml. The config it generates (crewkit.schema's six files), the crew's skill and its flows are
+regenerated from it; anything else in the crew is the owner's.
+
+    name: notescrew                 the crew's name, its repository and its command
+    skill: notes                    its slash command, /notes
+    purpose: >                      what the crew does and for whom; opens its skill
+    roles:                          the subagents; the Lead (this session) is added, holding every capability
+      <role>: {title, goal, backstory, tier: deep|standard|light, flows: [..], capabilities: [..], parallel?: N}
+    flows:                          the repeatable jobs
+      <flow>: {title, description, starts, steps: [..], outputs?: [..]}
+    capabilities:                   what a role may use
+      <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
+    connections:                    what the crew reaches; each is a capability a role may hold
+      <name>: {kind: mcp, server, tools: [..], summary, writes?: bool}
+      <name>: {kind: cli, command, rules: [..], summary, writes?: bool}
+    approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time
+      <act>: {description, rules: [..]}
+    never: [..]                     permission rules no one runs
+    outputs: {<path>: what it holds} the workspace's folders
+    schedules: [{name, cron, flow}] what runs on its own while a session is open
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import yaml
+
+from crewkit.schema import RULE
+
+TIERS = {"deep": ("claude-opus-5-5", "opus"), "standard": ("claude-sonnet-5-5", "sonnet"),
+         "light": ("claude-haiku-5-5", "haiku")}
+NEVER = ["Bash(rm -rf *)", "Bash(git push --force *)", "Bash(git reset --hard *)"]
+SUBAGENTS_NEVER = ["Bash(git commit *)", "Bash(git push *)"]
+NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
+EXAMPLE = Path(__file__).parent / "templates" / "crew.spec.example.yaml"
+
+
+def load(path: Path) -> dict:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: a crew spec is a mapping")
+    return data
+
+
+def _map(found, where, value, required=()) -> dict:
+    if not isinstance(value, dict):
+        found.append(f"{where}: expected a mapping")
+        return {}
+    found += [f"{where}: missing `{k}`" for k in required if not value.get(k)]
+    return value
+
+
+def _list(found, where, value, of=str) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, of) for v in value):
+        found.append(f"{where}: expected a list")
+        return []
+    return value
+
+
+def _rules(found, where, value) -> list:
+    rules = _list(found, where, value)
+    found += [f"{where}: `{r}` is not a permission rule (Tool, Tool(pattern) or mcp__server__tool)"
+              for r in rules if not RULE.match(r)]
+    return rules
+
+
+def check(spec: dict) -> list[str]:
+    """Every way the spec is incomplete or inconsistent, as `key: why`; empty when it can generate a crew."""
+    found: list[str] = []
+    for k in ("name", "skill"):
+        if not isinstance(spec.get(k), str) or not NAME.match(spec[k]):
+            found.append(f"{k}: lowercase letters, digits and dashes, starting with a letter")
+    if not isinstance(spec.get("purpose"), str) or not spec["purpose"].strip():
+        found.append("purpose: say what the crew does and for whom")
+    flows = _map(found, "flows", spec.get("flows") or {})
+    caps = _map(found, "capabilities", spec.get("capabilities") or {})
+    conns = _map(found, "connections", spec.get("connections") or {})
+    roles = _map(found, "roles", spec.get("roles") or {})
+    if not roles:
+        found.append("roles: a crew needs at least one role besides the Lead")
+    if not flows:
+        found.append("flows: a crew needs at least one flow")
+    for name in [*flows, *caps, *conns, *roles]:
+        if not KEY.match(str(name)):
+            found.append(f"`{name}`: a name is lowercase letters, digits and underscores")
+    if "lead" in roles:
+        found.append("roles.lead: the Lead is this session and is added for you; name the subagent roles")
+    for clash in set(caps) & set(conns):
+        found.append(f"`{clash}` is both a capability and a connection")
+    holdable = set(caps) | set(conns)
+    run_by: dict[str, list[str]] = {}
+    for role, r in roles.items():
+        r = _map(found, f"roles.{role}", r, ("title", "goal", "backstory", "tier"))
+        if r.get("tier") and r["tier"] not in TIERS:
+            found.append(f"roles.{role}.tier: one of {', '.join(TIERS)}")
+        for f in _list(found, f"roles.{role}.flows", r.get("flows")):
+            if f not in flows:
+                found.append(f"roles.{role}.flows: `{f}` is not under flows")
+            run_by.setdefault(f, []).append(role)
+        for c in _list(found, f"roles.{role}.capabilities", r.get("capabilities")):
+            if c not in holdable:
+                found.append(f"roles.{role}.capabilities: `{c}` is not under capabilities or connections")
+        if "parallel" in r and not (isinstance(r["parallel"], int) and r["parallel"] >= 1):
+            found.append(f"roles.{role}.parallel: a whole number of 1 or more")
+    for flow, f in flows.items():
+        f = _map(found, f"flows.{flow}", f, ("title", "description", "steps"))
+        _list(found, f"flows.{flow}.steps", f.get("steps"))
+        _list(found, f"flows.{flow}.outputs", f.get("outputs"))
+        if flow not in run_by:
+            found.append(f"flows.{flow}: no role runs it; add it to a role's flows")
+        elif len(run_by[flow]) > 1:
+            found.append(f"flows.{flow}: run by {', '.join(run_by[flow])}; one role runs each flow")
+    for cap, c in caps.items():
+        c = _map(found, f"capabilities.{cap}", c, ("summary",))
+        _rules(found, f"capabilities.{cap}.tools", c.get("tools"))
+        _rules(found, f"capabilities.{cap}.allow", c.get("allow"))
+    for name, c in conns.items():
+        c = _map(found, f"connections.{name}", c, ("kind", "summary"))
+        if c.get("kind") == "mcp":
+            if not c.get("server") or not _list(found, f"connections.{name}.tools", c.get("tools")):
+                found.append(f"connections.{name}: an mcp connection names its server and the tools it uses")
+        elif c.get("kind") == "cli":
+            if not c.get("command"):
+                found.append(f"connections.{name}: a cli connection names its command")
+            _rules(found, f"connections.{name}.rules", c.get("rules"))
+        elif c.get("kind"):
+            found.append(f"connections.{name}.kind: mcp or cli")
+    for act, a in _map(found, "approvals", spec.get("approvals") or {}).items():
+        a = _map(found, f"approvals.{act}", a, ("description", "rules"))
+        _rules(found, f"approvals.{act}.rules", a.get("rules"))
+    _rules(found, "never", spec.get("never"))
+    for path, holds in _map(found, "outputs", spec.get("outputs") or {}).items():
+        if not isinstance(holds, str) or not holds.strip():
+            found.append(f"outputs.{path}: say what it holds")
+    for i, s in enumerate(_list(found, "schedules", spec.get("schedules"), dict)):
+        if not isinstance(s.get("cron"), str) or not CRON.match(s["cron"]):
+            found.append(f"schedules[{i}].cron: five fields, minute hour day month weekday")
+        if s.get("flow") not in flows:
+            found.append(f"schedules[{i}].flow: `{s.get('flow')}` is not under flows")
+    return found
+
+
+# ---- generation -------------------------------------------------------------------------------------------------------
+
+def capabilities(spec: dict) -> dict:
+    """tools.yaml's capabilities: the spec's, each connection's, and each approval as the Lead's alone."""
+    roles = spec["roles"]
+    held = lambda cap: ["lead", *[r for r, v in roles.items() if cap in (v.get("capabilities") or [])]]  # noqa: E731
+    out = {}
+    for name, c in (spec.get("capabilities") or {}).items():
+        code = {k: list(c[k]) for k in ("tools", "allow") if c.get(k)}
+        out[name] = {"roles": held(name), "summary": c["summary"], **({"outbound": True} if c.get("outbound") else {}),
+                     **({"claude_code": code} if code else {})}
+    for name, c in (spec.get("connections") or {}).items():
+        if c["kind"] == "mcp":
+            code = {"tools": [f"mcp__{c['server']}__{t}" for t in c["tools"]]}
+        else:
+            code = {"tools": ["Bash"], **({"allow": list(c["rules"])} if c.get("rules") else {})}
+        out[name] = {"roles": held(name), "summary": c["summary"], **({"outbound": True} if c.get("writes") else {}),
+                     "claude_code": code}
+    for act, a in (spec.get("approvals") or {}).items():
+        tools = sorted({r.split("(")[0] for r in a["rules"]})
+        out[f"approve_{act}"] = {"roles": ["lead"], "outbound": True, "summary": a["description"],
+                                 "claude_code": {"tools": tools, "ask": list(a["rules"])}}
+    return out
+
+
+def role_tools(caps: dict, role: str) -> list[str]:
+    seen: list[str] = []
+    for c in caps.values():
+        if role in c["roles"]:
+            seen += [t for t in (c.get("claude_code") or {}).get("tools") or [] if t not in seen]
+    return seen
+
+
+def config(spec: dict) -> dict:
+    """The six config files crewkit.schema checks, as data."""
+    roles = spec["roles"]
+    agents = {"lead": {"role": "Lead", "goal": f"Run /{spec['skill']} for the owner: {_line(spec['purpose'])}",
+                       "backstory": "The main session. It briefs each role, reads what comes back, asks the owner "
+                                    "every question, and decides what runs next.", "tier": "deep"}}
+    agents |= {r: {"role": v["title"], "goal": _line(v["goal"]), "backstory": _line(v["backstory"]), "tier": v["tier"]}
+               for r, v in roles.items()}
+    flows = spec["flows"]
+    run_by = {f: r for r, v in roles.items() for f in v.get("flows") or []}
+    tasks = {f: {"description": _line(v["description"]), "expected_output": "The paths written and a short report.",
+                 "agent": run_by[f]} for f, v in flows.items()}
+    crew_roles: dict = {"lead": {"knowledge": []}}
+    for r, v in roles.items():
+        names = ", ".join(flows[f]["title"] for f in v.get("flows") or [])
+        code: dict = {"description": f"Use for /{spec['skill']}'s {names} flow"
+                                     f"{'s' if len(v.get('flows') or []) > 1 else ''}: {_line(v['goal'])}",
+                      "flows": list(v.get("flows") or [])}
+        if v.get("parallel", 1) > 1:
+            code["parallel"] = {"max": v["parallel"], "split": "one item each"}
+        crew_roles[r] = {"knowledge": [], "claude_code": code}
+    crew = {"process": "hierarchical", "manager": "lead", "inputs": ["workspace"], "roles": crew_roles}
+    if spec.get("schedules"):
+        crew["schedules"] = [dict(s) for s in spec["schedules"]]
+    tools = {"capabilities": capabilities(spec),
+             "never": {"claude_code": {"deny": _merge(NEVER, spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
+    models = {"tiers": {"deep": "the Lead's judgment, and roles that must be careful", "standard": "most work",
+                        "light": "reading and sorting at volume"},
+              "providers": {"anthropic": {t: m for t, (m, _) in TIERS.items()}},
+              "runtimes": {"claude_code": {"provider": "anthropic", "aliases": {t: a for t, (_, a) in TIERS.items()}}}}
+    outputs = spec.get("outputs") or {}
+    layout = {"paths": {"agents": "AGENTS.md", "state": "state/state.md", "journal": "journal", "evidence": "evidence"},
+              "map": [{"path": "state/state.md", "holds": "What is true now, and what is next."},
+                      {"path": "journal/", "holds": "One file a day: what ran and what it showed."},
+                      {"path": "evidence/", "holds": "What each run read, by date."},
+                      *[{"path": p, "holds": _line(h)} for p, h in outputs.items()]]}
+    return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
+
+
+def flow_file(spec: dict, flow: str, caps: dict) -> str:
+    f = spec["flows"][flow]
+    role = next(r for r, v in spec["roles"].items() if flow in (v.get("flows") or []))
+    tools = ", ".join(f"`{t}`" for t in role_tools(caps, role))
+    steps = "\n".join(f"{i}. {_line(s)}" for i, s in enumerate(f["steps"], 1))
+    outs = "".join(f"- `<ws>/{o}`\n" for o in f.get("outputs") or [])
+    return (f"# {f['title']}\n\n**Tools:** {tools}\n\nRun by the {spec['roles'][role]['title']}. "
+            f"{_line(f.get('starts') or '')}\n\n{steps}\n" + (f"\nWrites:\n\n{outs}" if outs else ""))
+
+
+def skill_file(spec: dict) -> str:
+    s, roles, flows = spec["skill"], spec["roles"], spec["flows"]
+    prefix = f"{s}-"
+    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {v.get('parallel', 1)} | "
+                     f"{_line(flows[f]['description'])} |" for r, v in roles.items() for f in v.get("flows") or [])
+    approvals = "\n".join(f"- {_line(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
+    scheds = "\n".join(f"- `{x['cron']}`: {flows[x['flow']]['title']} ({x['name']})"
+                       for x in spec.get("schedules") or [])
+    sched_text = ("\n## Schedules\n\nWhile a session is open, arm each with this agent's scheduler (Claude Code: "
+                  "CronCreate) at the start of the session, if the owner agrees, and run its flow when it fires. Nothing "
+                  f"runs while no session is open.\n\n{scheds}\n") if scheds else ""
+    return f"""---
+name: {s}
+description: "{_line(spec['purpose']).replace('"', "'")} Use when the user types /{s}."
+---
+
+# /{s}
+
+{_line(spec['purpose'])}
+
+This session is the Lead of {spec['name']}. `<crew>` is this crew's clone (`{spec['name']} path` prints it); `<ws>`
+is the workspace, the current folder unless the owner names one. Its `AGENTS.md` maps it.
+
+1. In a folder with no `state/state.md`, copy `<crew>/templates/workspace/` into it, then ask the owner what to do.
+2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
+3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
+   `<crew>/skills/{s}/flows/<flow>.md` before you brief it. Ask the owner every question yourself.
+4. Journal what ran in `<ws>/journal/<date>.md`, and update `<ws>/state/state.md`.
+
+| Flow | Role | At once | What it does |
+|---|---|---|---|
+{rows}
+
+## Acts that wait for the owner
+
+Stop before each of these, show exactly what would happen, and go on only on the owner's yes:
+
+{approvals}
+{sched_text}"""
+
+
+def files(spec: dict) -> dict[str, str]:
+    """Every file the spec generates, by path in the crew's repository, given its package name."""
+    pkg = re.sub(r"\W", "_", spec["name"])
+    cfg = config(spec)
+    caps = cfg["tools"]["capabilities"]
+    out = {f"src/{pkg}/config/{n}.yaml": yaml.safe_dump(d, sort_keys=False, width=110, allow_unicode=True)
+           for n, d in cfg.items()}
+    out[f"skills/{spec['skill']}/SKILL.md"] = skill_file(spec)
+    out |= {f"skills/{spec['skill']}/flows/{f}.md": flow_file(spec, f, caps) for f in spec["flows"]}
+    out["crew.spec.yaml"] = yaml.safe_dump(spec, sort_keys=False, width=110, allow_unicode=True)
+    return out
+
+
+def _line(text) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip()
+
+
+def _merge(base: list, extra) -> list:
+    return base + [r for r in extra or [] if r not in base]

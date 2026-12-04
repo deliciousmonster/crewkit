@@ -2,6 +2,12 @@
 
 **Tools:** `Read`, `Grep`, `Glob`, `Write`, `Edit`
 
-1. Read every file the brief names, whole.
-2. Write the document to the path the brief gives, citing the file each claim came from.
-3. Report: the path, what it covers, and anything the material did not settle.
+Run by the Writer. A research run has finished.
+
+1. Read the research report and every evidence file it names, whole.
+2. Write briefs/<date>-<topic>.md, citing the evidence file behind each claim.
+3. Report: the path, and anything the evidence did not settle.
+
+Writes:
+
+- `<ws>/briefs/`

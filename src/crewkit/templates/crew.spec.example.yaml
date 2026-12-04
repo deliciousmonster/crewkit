@@ -1,0 +1,81 @@
+# A crew spec, as the /crewkit interview writes it. `crewkit new <name> --spec <this file>` generates the crew.
+name: examplecrew
+skill: example
+purpose: >
+  A research desk for one owner: it reads the sources the owner names on a topic, writes a sourced brief, has it
+  checked, and drafts the email that sends it.
+roles:
+  researcher:
+    title: Researcher
+    goal: Find and read what the named sources say on the topic, and keep what was read.
+    backstory: Reads widely and quotes exactly; records the address and date of every page it relies on.
+    tier: light
+    flows: [research]
+    capabilities: [read, web, write]
+    parallel: 3
+  writer:
+    title: Writer
+    goal: Turn the research into a brief the owner can send.
+    backstory: Writes plainly and cites the evidence file behind each claim; marks what the sources did not settle.
+    tier: standard
+    flows: [draft]
+    capabilities: [read, write]
+  reviewer:
+    title: Reviewer
+    goal: Check every claim in a brief against the evidence before it goes out.
+    backstory: Assumes each claim is wrong until a source in evidence/ supports it.
+    tier: deep
+    flows: [review]
+    capabilities: [read]
+flows:
+  research:
+    title: Research
+    description: read the sources on one topic and keep what they say
+    starts: The owner names a topic and the sources to read.
+    steps:
+      - Read each source the brief names, and search for what it misses.
+      - Save each page read to evidence/<date>/, with its address and the date read.
+      - "Report: the sources read, the five findings that matter most, and what no source answered."
+    outputs: [evidence/]
+  draft:
+    title: Draft
+    description: write the brief from the research
+    starts: A research run has finished.
+    steps:
+      - Read the research report and every evidence file it names, whole.
+      - Write briefs/<date>-<topic>.md, citing the evidence file behind each claim.
+      - "Report: the path, and anything the evidence did not settle."
+    outputs: [briefs/]
+  review:
+    title: Review
+    description: check a brief's claims against the evidence
+    starts: A draft is written.
+    steps:
+      - Check each claim in the brief against the evidence file it cites.
+      - "Report: each claim that fails, with why, or that the brief holds."
+capabilities:
+  read:
+    summary: Read and search the workspace and the crew's files.
+    tools: [Read, Grep, Glob]
+  write:
+    summary: Write files in the workspace.
+    tools: [Write, Edit]
+  web:
+    summary: Search the web and read pages.
+    tools: [WebSearch, WebFetch]
+connections:
+  mail:
+    kind: mcp
+    server: claude_ai_Gmail
+    tools: [create_draft]
+    summary: Leave the brief as a draft email in the owner's mail.
+    writes: true
+approvals:
+  send:
+    description: Leave the brief as a draft email to the recipients the owner names.
+    rules: [mcp__claude_ai_Gmail__create_draft]
+never: [mcp__claude_ai_Gmail__send_message]
+outputs:
+  briefs/: The briefs, one file each, by date and topic.
+schedules:
+  - {name: monday-brief, cron: "7 8 * * 1", flow: research}

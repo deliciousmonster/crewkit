@@ -1,7 +1,7 @@
 """One gated entry to the Claude Agent SDK: `connect()` yields a client only once the CLI's account
 report matches the backend crewkit resolved.
 
-CREW_LLM_BACKEND says who pays (`api` an Anthropic API key, `plan` the Claude sign-in, named; `auto`
+CREW_LLM_BACKEND (or the backend saved by `crewkit setup`) says who pays (`api` an Anthropic API key, `plan` the Claude sign-in, named; `auto`
 means `api` here and refuses without a key). CREW_LLM_ROUTE says where the request goes: a route in
 crewkit.routes, `direct` or `databricks-gateway` (a Databricks model provider service in relayed mode).
 Call `connect` before starting threads that read or write `os.environ`: it reduces the environment
@@ -79,7 +79,7 @@ def forbidden(name: str) -> bool:
 
 def resolve(key_file: Path | None, *, backend: str | None = None) -> Backend:
     """The backend this path bills; `plan` only when named, by CREW_LLM_BACKEND or `backend=`."""
-    asked = backend if backend is not None else os.environ.get("CREW_LLM_BACKEND", "auto")
+    asked = backend if backend is not None else (llm.asked_backend() or "auto")
     if asked not in llm.BACKENDS:
         raise Refused("backend_invalid")
     picked = llm._pick(asked, llm.key_present(key_file))
@@ -265,7 +265,7 @@ async def connect(
     Raises `Refused` on policy, `Unavailable` when the CLI doesn't answer, and, on the
     `databricks-gateway` route, `DatabricksGatewayUnavailable` before any child starts.
     """
-    asked = backend is not None or os.environ.get("CREW_LLM_BACKEND") in ("api", "plan")
+    asked = backend is not None or llm.asked_backend() in ("api", "plan")
     chosen = resolve(key_file, backend=backend)
     taken = resolve_route(chosen, asked_backend=asked, route=route)
     check_options(options, chosen)

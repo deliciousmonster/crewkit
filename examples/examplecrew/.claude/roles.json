@@ -3,21 +3,42 @@
  "workspace": "state/state.md",
  "never": [
   "Bash(rm -rf *)",
-  "Bash(git push --force *)"
+  "Bash(git push --force *)",
+  "Bash(git reset --hard *)",
+  "mcp__claude_ai_Gmail__send_message"
  ],
  "bound": [
-  "Bash",
   "Edit",
   "Glob",
   "Grep",
   "Read",
-  "Write"
+  "WebFetch",
+  "WebSearch",
+  "Write",
+  "mcp__claude_ai_Gmail__create_draft"
  ],
  "agents": {
+  "example-researcher": {
+   "role": "researcher",
+   "deny": {
+    "mcp__claude_ai_Gmail__create_draft": "approve_send"
+   },
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Write",
+    "Edit",
+    "WebSearch",
+    "WebFetch"
+   ],
+   "parallel": 3,
+   "gated": false
+  },
   "example-writer": {
    "role": "writer",
    "deny": {
-    "Bash(git push *)": "publish"
+    "mcp__claude_ai_Gmail__create_draft": "approve_send"
    },
    "tools": [
     "Read",
@@ -28,9 +49,23 @@
    ],
    "parallel": 0,
    "gated": false
+  },
+  "example-reviewer": {
+   "role": "reviewer",
+   "deny": {
+    "mcp__claude_ai_Gmail__create_draft": "approve_send"
+   },
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+   ],
+   "parallel": 0,
+   "gated": false
   }
  },
  "subagents_never": [
-  "Bash(git commit *)"
+  "Bash(git commit *)",
+  "Bash(git push *)"
  ]
 }

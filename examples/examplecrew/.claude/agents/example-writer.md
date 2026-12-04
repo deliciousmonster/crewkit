@@ -1,6 +1,6 @@
 ---
 name: example-writer
-description: "Use for /example's Draft flow: write one document from the workspace's material."
+description: "Use for /example's Draft flow: Turn the research into a brief the owner can send."
 model: claude-sonnet-5-5
 ---
 
