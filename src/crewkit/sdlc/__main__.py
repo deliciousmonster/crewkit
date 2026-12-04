@@ -1,4 +1,4 @@
-"""`crewkit sdlc status | next | lint | init | approve | change | retire | guide`. Exit 0 clean, 1 findings or a
+"""`crewkit sdlc status | next | lint | init | approve | change | questions | answer | retire | guide`. Exit 0 clean, 1 findings or a
 refusal, 2 usage. A crew adds it to its console script with `"sdlc": "crewkit.sdlc"` in its dispatch table."""
 from __future__ import annotations
 
@@ -93,6 +93,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--affects", required=True, help="REQ ids, comma separated")
     p.add_argument("--why", default="")
     p.add_argument("--by", default="owner")
+    sub.add_parser("questions", help="interview.md's questions as JSON, for the console")
+    p = sub.add_parser("answer", help="record the owner's answer to an interview.md question")
+    p.add_argument("question", help="Q-<n>")
+    p.add_argument("--words", help="the owner's own words (default: read from stdin)")
+    p.add_argument("--by", default="owner")
+    p.add_argument("--state", choices=("answered", "deferred"), default="answered")
     p = sub.add_parser("retire")
     p.add_argument("paths", nargs="+", help="files relative to the workspace")
     sub.add_parser("guide")
@@ -106,6 +112,9 @@ def _write(a: argparse.Namespace, ws: Path) -> None:
         print("\n".join(f"wrote {project / w}" for w in written) or "init: every deliverable exists; nothing written")
     elif a.cmd == "approve":
         print(f"approve {a.gate}: signed in {sdlc.approve(project, a.gate, a.by, a.words, a.kind)}")
+    elif a.cmd == "answer":
+        words = a.words if a.words is not None else ("" if sys.stdin.isatty() else sys.stdin.read())
+        print(f"answer {a.question}: {a.state} in {sdlc.answer(project, a.question, words, a.by, a.state)}")
     elif a.cmd == "change":
         print(sdlc.change(project, a.title, [x.strip() for x in a.affects.split(",") if x.strip()], a.why, a.by))
 
@@ -132,6 +141,8 @@ def _run(a: argparse.Namespace, ws: Path) -> int:
         print(sdlc.guide(), end="")
     elif a.cmd == "next":
         print("\n".join(sdlc.next_gate(p) for p in found) or sdlc.line(ws))
+    elif a.cmd == "questions":
+        print(json.dumps({"questions": [q for p in found for q in sdlc.questions(p)]}))
     elif a.cmd == "retire":
         print("\n".join(sdlc.retire(ws, a.paths)))
     else:

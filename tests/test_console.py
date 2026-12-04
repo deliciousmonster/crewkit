@@ -31,20 +31,36 @@ CREW = textwrap.dedent("""\
         print("one"); print("two", flush=True); (ws / "state" / "out.md").write_text("rebuilt\\n")
     elif cmd == "slow":
         time.sleep(float(sys.argv[2]))
+    elif cmd == "qs":
+        print((ws / "state" / "qs.json").read_text())
+    elif cmd == "answer":
+        qid, state, words = sys.argv[sys.argv.index("--ws") + 2], sys.argv[-1], sys.stdin.read()
+        path = ws / "state" / "qs.json"
+        data = json.loads(path.read_text())
+        q = next((q for q in data["questions"] if q["id"] == qid), None)
+        if q is None:
+            print(f"no question {qid}", file=sys.stderr); sys.exit(1)
+        q.update(state=state, answer=words or q["answer"])
+        path.write_text(json.dumps(data))
 """)
 
 PATHS = {"marker": "facts.yaml", "state": "state/state.md", "log": "state/log.json", "targets": "state/targets.yaml",
-         "out": "state/out.md"}
+         "out": "state/out.md", "qs": "state/qs.json"}
+QS = {"questions": [{"id": "q-001", "topic": "Moxie", "question": "How large was your team?", "notes": [],
+                     "answer": "", "answered": "", "by": "", "state": "open"}]}
 UI = {
     "title": "Demo",
     "workspace": "facts.yaml",
     "providers": {"lanes": {"command": ["lanes", "--ws", "{ws}"], "watch": ["log"]},
-                  "broken": {"command": ["fail"]}, "junk": {"command": ["junk"]}},
+                  "broken": {"command": ["fail"]}, "junk": {"command": ["junk"]},
+                  "qs": {"command": ["qs", "--ws", "{ws}"], "watch": ["qs"]}},
     "views": [{"id": "pipeline", "title": "Pipeline", "kind": "board", "provider": "lanes"},
               {"id": "state", "kind": "markdown", "path": "state"},
               {"id": "out", "kind": "markdown", "path": "out"},
               {"id": "broken", "kind": "table", "provider": "broken"},
-              {"id": "junk", "kind": "table", "provider": "junk"}],
+              {"id": "junk", "kind": "table", "provider": "junk"},
+              {"id": "ask", "title": "Questions", "kind": "questions", "provider": "qs",
+               "answer": ["answer", "--ws", "{ws}", "{id}", "{state}"]}],
     "actions": [{"id": "rebuild", "label": "Rebuild", "mode": "tool", "command": ["rebuild", "--ws", "{ws}"]},
                 {"id": "slow", "label": "Slow", "mode": "tool", "command": ["slow", "1"]},
                 {"id": "inbox", "label": "Inbox", "mode": "headless", "prompt": "/demo inbox"}],
@@ -75,7 +91,7 @@ class UiSchema(unittest.TestCase):
     def test_every_name_must_resolve_and_every_entry_take_its_shape(self):
         cases = [
             (lambda u: u.pop("workspace"), "ui.yaml: missing `workspace`"),
-            (lambda u: u["views"][0].update(kind="chart"), "ui.yaml: views.pipeline.kind: `chart` is not one of board, table, markdown"),
+            (lambda u: u["views"][0].update(kind="chart"), "ui.yaml: views.pipeline.kind: `chart` is not one of board, table, markdown, questions"),
             (lambda u: u["views"][0].update(provider="ghost"), "ui.yaml: views.pipeline.provider: `ghost` is not under providers"),
             (lambda u: u["views"][1].pop("path"), "ui.yaml: views.state: a markdown view names a layout `path`"),
             (lambda u: u["views"][1].update(id="pipeline"), "ui.yaml: views[1].id: `pipeline` is used twice"),
@@ -88,6 +104,8 @@ class UiSchema(unittest.TestCase):
             (lambda u: u["actions"][0].update(confirm="yes"), "ui.yaml: actions.rebuild.confirm: expected true or false"),
             (lambda u: u["config"][0].update(path="facts"), "ui.yaml: config.targets.path: `facts` is not a path name in layout.yaml"),
             (lambda u: u.update(views=[]), "ui.yaml: views: the console needs at least one view"),
+            (lambda u: u["views"][5].pop("answer"), "ui.yaml: views.ask.answer: expected a list of words, the crew command's arguments"),
+            (lambda u: u["views"][5].update(provider="ghost"), "ui.yaml: views.ask.provider: `ghost` is not under providers"),
         ]
         for change, problem in cases:
             with self.subTest(problem=problem):
@@ -104,6 +122,7 @@ class Fixture(unittest.TestCase):
         (self.ws / "facts.yaml").write_text("name: x\n")
         (self.ws / "state" / "state.md").write_text("# State\n\nAll quiet.\n")
         (self.ws / "state" / "log.json").write_text("[]\n")
+        (self.ws / "state" / "qs.json").write_text(json.dumps(QS))
         (self.tmp / "crew.py").write_text(CREW)
         self.runner = [sys.executable, str(self.tmp / "crew.py")]
         self.console = console.Console(UI, PATHS, self.ws, self.runner, token="tok")
@@ -122,7 +141,7 @@ class Reading(Fixture):
     def test_describe_marks_only_tool_actions_available(self):
         d = self.console.describe()
         self.assertEqual(d["title"], "Demo")
-        self.assertEqual([v["id"] for v in d["views"]], ["pipeline", "state", "out", "broken", "junk"])
+        self.assertEqual([v["id"] for v in d["views"]], ["pipeline", "state", "out", "broken", "junk", "ask"])
         self.assertEqual({a["id"]: a["available"] for a in d["actions"]}, {"rebuild": True, "slow": True, "inbox": False})
         self.assertEqual(d["config"], [{"id": "targets", "title": "Targets", "path": "state/targets.yaml"}])
 
@@ -154,6 +173,36 @@ class Reading(Fixture):
         before = self.console.stamps()
         (self.ws / "state" / "targets.yaml").write_text("titles: []\n")
         self.assertEqual(console.Console.changed(before, self.console.stamps()), ["config:targets"])
+
+
+class Questions(Fixture):
+    def test_a_questions_view_carries_what_the_provider_printed(self):
+        self.assertEqual(self.console.view("ask")["questions"], QS["questions"])
+
+    def test_an_answer_runs_the_answer_command_with_the_words_on_stdin(self):
+        v = self.console.answer("ask", "q-001", {"answer": "About 40 people.", "state": "answered"})
+        self.assertEqual((v["questions"][0]["state"], v["questions"][0]["answer"]), ("answered", "About 40 people."))
+        v = self.console.answer("ask", "q-001", {"answer": "", "state": "deferred"})
+        self.assertEqual(v["questions"][0]["state"], "deferred")
+
+    def test_refusals_name_why(self):
+        cases = [(("ask", "q-001", {"answer": "  "}), 400, "write an answer first, or choose Not now"),
+                 (("ask", "q-001", {"answer": "x", "state": "filed"}), 400, 'an answer is {"answer": text'),
+                 (("ask", "../etc", {"answer": "x"}), 400, "is not a question id"),
+                 (("pipeline", "q-001", {"answer": "x"}), 404, "is not a questions view"),
+                 (("ask", "q-999", {"answer": "x"}), 502, "the answer was not saved: no question q-999")]
+        for args, status, why in cases:
+            with self.subTest(why=why), self.assertRaises(console.ConsoleError) as e:
+                self.console.answer(*args)
+            self.assertEqual(e.exception.status, status)
+            self.assertIn(why, str(e.exception))
+
+    def test_no_answer_is_written_while_a_run_holds_the_workspace(self):
+        run = self.console.start("slow")
+        with self.assertRaises(console.ConsoleError) as e:
+            self.console.answer("ask", "q-001", {"answer": "x"})
+        self.assertEqual(e.exception.status, 409)
+        self.wait(run["id"])
 
 
 class Actions(Fixture):
@@ -239,6 +288,17 @@ class Http(Fixture):
         self.assertEqual(status, 501)
         self.assertIn("headless", json.loads(body)["error"])
 
+    def test_an_answer_is_posted_as_json_with_the_token_in_a_header(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        body = json.dumps({"answer": "About 40 people.", "state": "answered"})
+        c.request("POST", "/api/answer/ask/q-001", body, {"X-Crewkit-Token": "tok", "Content-Type": "application/json"})
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())["questions"][0]["state"]), (200, "answered"))
+        c.request("POST", "/api/answer/ask/q-001", "not json", {"X-Crewkit-Token": "tok"})
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())), (400, {"error": "the request body is not JSON"}))
+        c.close()
+
     def test_errors_come_back_as_json_with_their_status(self):
         status, body, _ = self.request("GET", "/api/view/broken", {"X-Crewkit-Token": "tok"})
         self.assertEqual((status, json.loads(body)), (502, {"error": "provider `broken` exited 3: boom"}))
@@ -284,7 +344,7 @@ class Main(unittest.TestCase):
             (tmp / "ws" / "facts.yaml").write_text("x: 1\n")
             code, out, err = self.main("--check", "--ws", str(tmp / "ws" / "state"), root=root)
             self.assertEqual((code, err), (0, ""))
-            self.assertEqual(out, f"console: 5 views, 3 actions over {(tmp / 'ws').resolve()}\n")
+            self.assertEqual(out, f"console: 6 views, 3 actions over {(tmp / 'ws').resolve()}\n")
             code, _, err = self.main("--check", "--ws", str(tmp), root=root)
             self.assertEqual(code, 1)
             self.assertIn("no workspace at or above", err)

@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.27.0 (2026-12-04)
+
+Questions for an owner who isn't in the session, answered in the console (docs/console.md).
+
+- A `questions` view: a provider prints `{"questions": [...]}` and the view's `answer` command records each answer,
+  the owner's words on its stdin, `{id}` and `{state}` (answered, or deferred for Not now) in its words. The page
+  shows one form per question, keeps a draft in the browser while she types, and never refreshes under her typing;
+  the sidebar counts what's waiting.
+- `crewkit sdlc questions` (interview.md's questions as JSON) and `crewkit sdlc answer Q-<n> [--state deferred]`
+  (her words on stdin or `--words`, kept quoted on one line, with the date and who). An answer edits only that
+  entry, never the template's example inside a comment.
+- `ui.yaml`: `questions` is a view kind, with a provider and an `answer` command.
+
+Consumers: none needed. A crew shows its questions by adding a questions view to `config/ui.yaml`.
+
 ## 0.26.0 (2026-12-04)
 
 A crew's console: a local web page over one workspace, declared by the crew (docs/console.md).

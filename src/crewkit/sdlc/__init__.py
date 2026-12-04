@@ -13,7 +13,7 @@ from importlib import resources
 from pathlib import Path
 
 from crewkit.workspace import SKIP
-from crewkit.sdlc.doc import REQ_ID, Doc, add_signoff, as_int, digest, set_meta
+from crewkit.sdlc.doc import REQ_ID, Doc, add_signoff, as_int, digest, set_fields, set_meta
 
 STAGES = ("brief", "interview", "requirements", "design", "development", "acceptance", "done")
 GATES = {"requirements": "G1", "design": "G2", "acceptance": "G3"}
@@ -272,6 +272,53 @@ def approve(project: Path, gate: str, by: str, words: str, kind: str = "approved
     rev = as_int(doc.meta.get("rev")) or 1 if gate == "requirements" else len(s.signoffs(gate)) + 1
     doc.path.write_text(add_signoff(text, _row(rev, by, kind, words, s.hash(gate))), encoding="utf-8")
     return doc.path
+
+
+ANSWER_STATES = ("answered", "deferred")
+
+
+def questions(project: Path) -> list[dict]:
+    """interview.md's questions in the console's shape (crewkit.console): id, topic, the question, notes (its
+    options and the agent's proposed answer), the answer with when and by whom, and the state."""
+    doc = Doc.read(Path(project) / "interview.md")
+    out = []
+    for e in doc.entries() if doc else []:
+        if not e.id.startswith("Q-"):
+            continue
+        f = e.fields
+        answered, _, by = f.get("answered", "").partition(" ")
+        notes = [f"Likely answers: {f['options']}"] if f.get("options") else []
+        notes += [f"The crew's guess, to correct or confirm: {f['proposed']}"] if f.get("proposed") else []
+        out.append({"id": e.id, "topic": e.title, "question": f.get("question", ""), "notes": notes,
+                    "answer": f.get("answer", "").strip().strip('"'), "answered": answered, "by": by.strip("()"),
+                    "state": (f.get("state") or "open").split()[0]})
+    return out
+
+
+def answer(project: Path, qid: str, words: str, by: str = "owner", state: str = "answered",
+           today: date | None = None) -> Path:
+    """Record the owner's answer to one interview.md question: `Answer` (their words, quoted, on one line),
+    `Answered` (the date and who), `State`. `deferred` keeps the question for later and needs no words."""
+    if not re.fullmatch(r"Q-\d+", qid):
+        raise Refused(f"{qid!r} is not a question id (Q-<n>)")
+    if state not in ANSWER_STATES:
+        raise Refused(f"state is {' or '.join(ANSWER_STATES)}, not {state}")
+    words = " / ".join(p.strip() for p in re.split(r"\n\s*\n", words.strip()) if p.strip())
+    words = re.sub(r"\s*\n\s*", " ", words)
+    if state == "answered" and not words:
+        raise Refused("an answer needs the owner's words")
+    path = Path(project) / "interview.md"
+    doc = Doc.read(path)
+    if doc is None:
+        raise Refused(f"no interview.md in {project}")
+    if qid not in {e.id for e in doc.entries()}:
+        raise Refused(f"interview.md has no {qid}")
+    values = {"Answer": f'"{words}"'} if words else {}
+    if state == "answered":
+        values["Answered"] = f"{(today or date.today()).isoformat()} ({by})"
+    values["State"] = state
+    path.write_text(set_fields(doc.text, qid, values), encoding="utf-8")
+    return path
 
 
 def _check_requirements(s: Set) -> None:

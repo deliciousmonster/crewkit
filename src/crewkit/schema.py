@@ -13,6 +13,7 @@
 #   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
 #   layout.yaml   {root?, paths: {name: path}, map, sdlc?, legacy?}           crewkit.layout
 #   ui.yaml       optional: {title?, workspace, providers?, views, actions?,      crewkit.console, docs/console.md
+#                  (a questions view has a provider and an `answer` command, the words on its stdin)
 #                  config?}; every path it names is a layout.yaml path name
 import re
 from pathlib import Path
@@ -21,7 +22,7 @@ import yaml
 
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
 OPTIONAL = ("ui",)  # checked when present
-VIEW_KINDS = ("board", "table", "markdown")
+VIEW_KINDS = ("board", "table", "markdown", "questions")
 ACTION_MODES = ("tool", "headless", "session")
 UI_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 RULE = re.compile(r"^(?:[\w-]+|mcp__[\w.-]+(?:__[\w*.-]+)?\*?|\w+\(.*\))$", re.S)
@@ -206,6 +207,8 @@ def check_ui(ui, paths: dict) -> list[str]:
                 layout_name(f"{where}.path", view["path"])
         elif view.get("provider") not in providers:
             found.append(f"ui.yaml: {where}.provider: `{view.get('provider')}` is not under providers")
+        if kind == "questions":
+            _command(found, f"ui.yaml: {where}.answer", view.get("answer"))
     if not ui.get("views"):
         found.append("ui.yaml: views: the console needs at least one view")
 

@@ -72,6 +72,28 @@
   footer .bar button { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
   footer pre { margin: 0; border-radius: 0; flex: 1; background: transparent; padding: 10px 20px; white-space: pre-wrap; }
   .path { font: 12px var(--mono); color: var(--muted); margin: -10px 0 14px; }
+  nav .badge { font: 600 11px var(--mono); background: var(--accent); color: var(--accent-ink); border-radius: 9px;
+               padding: 0 6px; margin-left: 6px; }
+  .qs { max-width: 760px; }
+  .qs .lead { color: var(--muted); margin: -8px 0 18px; }
+  .q { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .q h3 { font-size: 15px; margin: 0 0 6px; }
+  .q .ask { margin: 0 0 10px; }
+  .q .hint { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .q textarea { width: 100%; min-height: 110px; font: 14px/1.5 var(--sans); color: var(--ink); background: var(--paper);
+                border: 1px solid var(--rule); border-radius: 8px; padding: 10px; resize: vertical; }
+  .q textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .q .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .q button { font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--rule);
+              background: none; color: var(--ink); }
+  .q button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .q .note { font-size: 13px; color: var(--muted); }
+  .q .note.err { color: var(--warn); }
+  .q.done { background: transparent; }
+  .q.done .ask { color: var(--muted); font-size: 13px; }
+  .q blockquote { margin: 6px 0 0; padding-left: 12px; border-left: 3px solid var(--accent); }
+  .tag { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--rule); border-radius: 9px; padding: 0 6px; margin-left: 6px; }
+  h2.sub { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 28px 0 12px; }
 </style>
 </head>
 <body>
@@ -179,7 +201,58 @@ function table(data) {
     })))));
 }
 
-let ui = null, current = null;
+// ---- questions: the open ones as forms, then what's been answered
+const draftKey = (view, q) => `crewkit-draft:${ui.workspace}:${view}:${q}`;
+const waiting = (qs) => (qs || []).filter((q) => q.state === "open" || q.state === "deferred");
+function badge(view, qs) {
+  const b = document.querySelector(`nav button[data-key="${view}"] .badge`);
+  const n = (qs || []).filter((q) => q.state === "open").length;
+  if (b) { b.textContent = String(n); b.hidden = n === 0; }
+}
+function questionsView(view, v) {
+  const open = waiting(v.questions), done = v.questions.filter((q) => q.state === "answered");
+  const root = el("div", { class: "qs" },
+    el("p", { class: "lead", text: open.length ? `${open.length} question${open.length === 1 ? "" : "s"} waiting for you. Answer in your own words; a few lines is plenty, and each answer saves on its own.` : "Nothing waiting. Every question has an answer." }),
+    open.map((q) => questionForm(view, q)));
+  if (done.length) root.append(el("h2", { class: "sub", text: "Answered" }), done.map((q) => answered(view, q)));
+  return root;
+}
+function questionForm(view, q, startText) {
+  const key = draftKey(view, q.id);
+  const box = el("textarea", { "aria-label": q.topic || q.id, placeholder: "Your answer" });
+  box.value = startText ?? localStorage.getItem(key) ?? "";
+  box.addEventListener("input", () => localStorage.setItem(key, box.value));
+  box.addEventListener("blur", () => { if (pendingRefresh) { pendingRefresh = false; show(current); } });
+  const note = el("span", { class: "note" });
+  const send = async (state) => {
+    note.className = "note"; note.textContent = "Saving…";
+    try {
+      const v = await api(`/api/answer/${encodeURIComponent(view)}/${encodeURIComponent(q.id)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: box.value, state }) });
+      localStorage.removeItem(key);
+      if (current === view) { $("main").replaceChildren(el("h2", { class: "view", text: ui.views.find((x) => x.id === view).title }), questionsView(view, v)); badge(view, v.questions); }
+    } catch (e) { note.className = "note err"; note.textContent = e.message; }
+  };
+  return el("section", { class: "q" },
+    el("h3", {}, q.topic || q.id, q.state === "deferred" ? el("span", { class: "tag", text: "set aside" }) : null),
+    el("p", { class: "ask", text: q.question || "(no question text)" }),
+    (q.notes || []).map((n) => el("p", { class: "hint", text: String(n) })),
+    box,
+    el("div", { class: "row" },
+      el("button", { class: "primary", text: "Save answer", onclick: () => send("answered") }),
+      q.state === "deferred" ? null : el("button", { text: "Not now", title: "Set it aside; it stays on the list", onclick: () => send("deferred") }),
+      note));
+}
+function answered(view, q) {
+  const card = el("section", { class: "q done" },
+    el("h3", {}, q.topic || q.id, el("span", { class: "tag", text: [q.answered, q.by].filter(Boolean).join(" · ") })),
+    q.question ? el("p", { class: "ask", text: q.question }) : null,
+    el("blockquote", { text: q.answer }),
+    el("div", { class: "row" }, el("button", { text: "Change", onclick: () => card.replaceWith(questionForm(view, q, q.answer)) })));
+  return card;
+}
+
+let ui = null, current = null, pendingRefresh = false;
 async function show(key) {
   current = key;
   for (const b of document.querySelectorAll("nav button[data-key]")) b.setAttribute("aria-current", String(b.dataset.key === key));
@@ -198,7 +271,8 @@ async function show(key) {
     const v = await api(`/api/view/${encodeURIComponent(id)}`);
     if (current !== key) return;
     let body;
-    if (v.kind === "markdown") body = v.text === null ? el("p", { class: "empty", text: `${v.path} isn't there yet.` }) : markdown(v.text);
+    if (v.kind === "questions") { body = questionsView(id, v); badge(id, v.questions); }
+    else if (v.kind === "markdown") body = v.text === null ? el("p", { class: "empty", text: `${v.path} isn't there yet.` }) : markdown(v.text);
     else if (v.kind === "board") body = board(v.data);
     else body = table(v.data);
     main.replaceChildren(heading, body);
@@ -251,7 +325,9 @@ function listen() {
   es.onopen = () => { $("live").className = "live on"; $("live").textContent = "live"; };
   es.onerror = () => { $("live").className = "live off"; $("live").textContent = "reconnecting"; };
   es.addEventListener("changed", (ev) => {
-    if (current && JSON.parse(ev.data).includes(current)) show(current);
+    if (!current || !JSON.parse(ev.data).includes(current)) return;
+    if (document.activeElement && document.activeElement.tagName === "TEXTAREA") pendingRefresh = true;  // never under her typing
+    else show(current);
   });
 }
 
@@ -262,13 +338,16 @@ function listen() {
   }
   document.title = ui.title; $("title").textContent = ui.title; $("ws").textContent = ui.workspace;
   const nav = $("nav");
-  nav.append(el("h2", { text: "Views" }), ...ui.views.map((v) => el("button", { "data-key": v.id, text: v.title, onclick: () => show(v.id) })));
+  nav.append(el("h2", { text: "Views" }), ...ui.views.map((v) => el("button", { "data-key": v.id, onclick: () => show(v.id) },
+    v.title, v.kind === "questions" ? el("span", { class: "badge", hidden: "" }) : null)));
   if (ui.actions.length) nav.append(el("h2", { text: "Actions" }), ...ui.actions.map((a) => {
     const b = el("button", { class: "action", title: a.why || "", onclick: () => act(a) }, a.label, el("span", { class: "mode", text: a.mode }));
     if (!a.available) b.disabled = true;
     return b;
   }));
   if (ui.config.length) nav.append(el("h2", { text: "Config" }), ...ui.config.map((c) => el("button", { "data-key": `config:${c.id}`, text: c.title, onclick: () => show(`config:${c.id}`) })));
+  for (const v of ui.views.filter((v) => v.kind === "questions"))
+    api(`/api/view/${encodeURIComponent(v.id)}`).then((r) => badge(v.id, r.questions)).catch(() => {});
   if (ui.views.length) show(ui.views[0].id);
   listen();
 })();

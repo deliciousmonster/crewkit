@@ -123,3 +123,29 @@ def add_signoff(text: str, row: str) -> str:
     part = text[m.end(): end].rstrip("\n")
     part += "\n" + row if "|" in part else "\n\n" + SIGNOFF_HEAD + "\n" + row
     return text[: m.end()] + part + "\n" + ("\n" if nxt else "") + text[end:]
+
+
+def set_fields(text: str, entry_id: str, values: dict[str, str]) -> str:
+    """The text with fields of one `### <entry_id>` entry set (`- Key: value`), each kept in place when there and
+    added before the entry's `- State:` line (else after its last field) when not. An entry inside an HTML comment
+    (a template's example) is never the one edited. ValueError when the entry isn't there."""
+    hidden = [(m.start(), m.end()) for m in COMMENT.finditer(text)]
+    visible = lambda i: not any(a <= i < b for a, b in hidden)  # noqa: E731
+    head = next((m for m in re.finditer(rf"(?m)^### +{re.escape(entry_id)}\b.*$", text) if visible(m.start())), None)
+    if head is None:
+        raise ValueError(f"no {entry_id} entry")
+    nxt = next((m for m in re.finditer(r"(?m)^#{2,3} ", text) if m.start() > head.end() and visible(m.start())), None)
+    end = nxt.start() if nxt else len(text)
+    lines = text[head.end():end].split("\n")
+    for key, value in values.items():
+        field = re.compile(rf"^- +{re.escape(key)}:", re.I)
+        line = f"- {key}: {value}".rstrip()
+        at = next((i for i, raw in enumerate(lines) if field.match(raw)), None)
+        if at is not None:
+            lines[at] = line
+            continue
+        state = next((i for i, raw in enumerate(lines) if re.match(r"^- +State:", raw, re.I)), None)
+        last = max((i for i, raw in enumerate(lines) if FIELD.match(raw)), default=0)
+        lines.insert(state if state is not None else last + 1, line)
+    return text[:head.end()] + "\n".join(lines) + text[end:]
+

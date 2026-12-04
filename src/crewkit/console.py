@@ -6,6 +6,9 @@ It finds the workspace (--ws or the cwd, walked up to the file ui.yaml's `worksp
 `http://127.0.0.1:<port>/?t=<token>` and serves until interrupted. The page shows the views ui.yaml declares, each
 fed by a layout file or a provider (a crew command that prints JSON), and runs its actions. This release runs `tool`
 actions, a crew command with no model; `headless` and `session` actions are declared and shown but not yet run.
+A `questions` view shows what the crew is waiting to hear from the owner, from a provider printing
+`{"questions": [...]}`, and records each answer by running the view's `answer` command with the owner's words on
+stdin. `<crew> sdlc questions` and `<crew> sdlc answer` serve the SDLC interview.md this way.
 
 The console keeps no state of its own: it reads the workspace and writes only by running the crew's commands.
 It binds 127.0.0.1, answers only requests carrying its token, and refuses a Host that isn't loopback.
@@ -16,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -75,6 +79,10 @@ def _stamp(path: Path) -> tuple:
                 continue
             out.append((dirpath, name, s.st_mtime_ns, s.st_size))
     return tuple(out)
+
+
+QID = re.compile(r"[A-Za-z0-9][\w.-]{0,63}")
+ANSWER_STATES = ("answered", "deferred")
 
 
 class Console:
@@ -141,6 +149,12 @@ class Console:
 
     def view(self, ident: str) -> dict:
         v = self._find("views", ident)
+        if v["kind"] == "questions":
+            data = self.provide(v["provider"])
+            qs = data.get("questions") if isinstance(data, dict) else None
+            if not isinstance(qs, list):
+                raise ConsoleError(f"provider `{v['provider']}` printed no `questions` list", 502)
+            return {"id": ident, "kind": "questions", "questions": qs}
         if v["kind"] == "markdown":
             p = self.path(v["path"])
             return {"id": ident, "kind": "markdown", "path": self.paths[v["path"]],
@@ -151,6 +165,33 @@ class Console:
         c = self._find("config", ident)
         p = self.path(c["path"])
         return {"id": ident, "path": self.paths[c["path"]], "text": p.read_text(errors="replace") if p.is_file() else None}
+
+    def answer(self, view: str, qid: str, body: dict) -> dict:
+        """Record the owner's answer to question `qid` of questions view `view` by running the view's `answer`
+        command with the words on stdin; the view as it reads after."""
+        v = self._find("views", view)
+        if v["kind"] != "questions":
+            raise ConsoleError(f"`{view}` is not a questions view", 404)
+        if not QID.fullmatch(qid):
+            raise ConsoleError(f"{qid!r} is not a question id")
+        words, state = body.get("answer", ""), body.get("state", "answered")
+        if not isinstance(words, str) or state not in ANSWER_STATES:
+            raise ConsoleError('an answer is {"answer": text, "state": "answered" or "deferred"}')
+        if state == "answered" and not words.strip():
+            raise ConsoleError("write an answer first, or choose Not now")
+        if not self._busy.acquire(blocking=False):
+            raise ConsoleError("the crew is working in this folder; save again when it's done", 409)
+        try:
+            argv = [w.replace("{id}", qid).replace("{state}", state) for w in self.argv(v["answer"])]
+            done = subprocess.run(argv, cwd=self.ws, input=words, capture_output=True, text=True,
+                                  timeout=PROVIDER_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise ConsoleError(f"the answer was not saved: {e}", 502)
+        finally:
+            self._busy.release()
+        if done.returncode != 0:
+            raise ConsoleError("the answer was not saved: " + (done.stderr or done.stdout).strip(), 502)
+        return self.view(view)
 
     # ---- actions
 
@@ -283,6 +324,8 @@ def handler(console: Console) -> type[BaseHTTPRequestHandler]:
                     return self._json(200, console.run_state(route[1], since))
                 if method == "POST" and len(route) == 2 and route[0] == "action":
                     return self._json(202, console.start(route[1]))
+                if method == "POST" and len(route) == 3 and route[0] == "answer":
+                    return self._json(200, console.answer(route[1], route[2], self._body()))
                 raise ConsoleError("not found", 404)
             except ConsoleError as e:
                 return self._json(e.status, {"error": str(e)})
@@ -320,10 +363,20 @@ def handler(console: Console) -> type[BaseHTTPRequestHandler]:
         def do_GET(self):
             self._route("GET")
 
+        def _body(self) -> dict:
+            try:
+                data = json.loads(self.body or b"{}")
+            except json.JSONDecodeError:
+                raise ConsoleError("the request body is not JSON")
+            if not isinstance(data, dict):
+                raise ConsoleError("the request body is not a JSON object")
+            return data
+
         def do_POST(self):
             length = int(self.headers.get("Content-Length") or 0)
-            if length:
-                self.rfile.read(min(length, 1 << 16))
+            if length > 1 << 16:
+                return self._json(413, {"error": "the request is too large"})
+            self.body = self.rfile.read(length) if length else b""
             self._route("POST")
 
     return Handler

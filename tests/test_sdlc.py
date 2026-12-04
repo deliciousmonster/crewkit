@@ -7,8 +7,10 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -587,3 +589,70 @@ class LargeWorkspace(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Answers(unittest.TestCase):
+    TEXT = """---
+status: open
+---
+# Interview
+
+<!--
+### Q-001 <topic>
+- Question:
+- Answer:
+- State: open
+-->
+
+## Onboarding
+
+### Q-001 Target
+- Asked: 2026-12-04 by Lead
+- Answer: "CCO"
+- Answered: 2026-12-04 (operator)
+- State: answered
+
+### Q-002 Team size
+- Asked: 2026-12-04 by Lead
+- Question: How large was your team?
+- Proposed: about 30
+- State: open
+
+## Later
+
+### Q-003 Degree
+- Question: What degree?
+- State: open
+"""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root = Path(d.name)
+        (self.root / "interview.md").write_text(self.TEXT)
+
+    def test_an_answer_sets_its_fields_in_place_and_leaves_the_rest(self):
+        sdlc.answer(self.root, "Q-002", "About 40.\n\nTwo managers.", today=date(2026, 12, 5))
+        text = (self.root / "interview.md").read_text()
+        self.assertIn('- Proposed: about 30\n- Answer: "About 40. / Two managers."\n- Answered: 2026-12-05 (owner)\n'
+                      '- State: answered\n\n## Later', text)
+        self.assertIn("<!--\n### Q-001 <topic>\n- Question:\n- Answer:\n- State: open\n-->", text)
+        self.assertEqual(text.replace('- Answer: "About 40. / Two managers."\n- Answered: 2026-12-05 (owner)\n', "")
+                         .replace("- State: answered\n\n## Later", "- State: open\n\n## Later"), self.TEXT)
+
+    def test_deferring_keeps_the_question_without_an_answered_date(self):
+        sdlc.answer(self.root, "Q-003", "", state="deferred")
+        self.assertTrue((self.root / "interview.md").read_text().endswith("- Question: What degree?\n- State: deferred\n"))
+
+    def test_refusals_write_nothing(self):
+        for args in (("Q-009", "x"), ("Q-002", "  "), ("REQ-1", "x"), ("Q-002", "x", "owner", "filed")):
+            with self.subTest(args=args), self.assertRaises(sdlc.Refused):
+                sdlc.answer(self.root, *args)
+        self.assertEqual((self.root / "interview.md").read_text(), self.TEXT)
+
+    def test_questions_come_out_in_the_consoles_shape(self):
+        qs = sdlc.questions(self.root)
+        self.assertEqual([(q["id"], q["state"]) for q in qs], [("Q-001", "answered"), ("Q-002", "open"), ("Q-003", "open")])
+        self.assertEqual((qs[0]["answer"], qs[0]["by"]), ("CCO", "operator"))
+        self.assertEqual(qs[1]["notes"], ["The crew's guess, to correct or confirm: about 30"])
+
