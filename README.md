@@ -28,6 +28,10 @@ A crew is a Python package with a `[tool.crewkit]` table in its `pyproject.toml`
 | `models.yaml` | The model each tier names, per provider and runtime |
 | `layout.yaml` | The workspace: named paths and the map its `AGENTS.md` carries |
 
+A seventh file, `ui.yaml`, is optional: it declares the crew's console, a local web page over one workspace that
+`<crew> console` serves (views, buttons that run the crew's commands, config files). `docs/console.md` has the
+design and the format.
+
 From those, crewkit supplies the rest, and a crew's own module for each is a few lines over it:
 
 | crewkit | What a crew writes |
@@ -242,9 +246,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.25.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.26.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.25.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.26.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -563,7 +567,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.25.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.26.0" }
 ```
 
 ## Flow tool declarations

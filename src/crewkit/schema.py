@@ -12,19 +12,25 @@
 #   models.yaml   {tiers, default?, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
 #   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
 #   layout.yaml   {root?, paths: {name: path}, map, sdlc?, legacy?}           crewkit.layout
+#   ui.yaml       optional: {title?, workspace, providers?, views, actions?,      crewkit.console, docs/console.md
+#                  config?}; every path it names is a layout.yaml path name
 import re
 from pathlib import Path
 
 import yaml
 
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
+OPTIONAL = ("ui",)  # checked when present
+VIEW_KINDS = ("board", "table", "markdown")
+ACTION_MODES = ("tool", "headless", "session")
+UI_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 RULE = re.compile(r"^(?:[\w-]+|mcp__[\w.-]+(?:__[\w*.-]+)?\*?|\w+\(.*\))$", re.S)
 
 
 def load(config_dir: Path) -> dict:
     """Each of FILES that exists in config_dir, parsed; a file that does not parse is a problem check() reports."""
     out = {}
-    for name in FILES:
+    for name in (*FILES, *OPTIONAL):
         path = Path(config_dir) / f"{name}.yaml"
         if path.is_file():
             try:
@@ -133,4 +139,87 @@ def check(config: dict) -> list[str]:
     rows = rows if isinstance(rows, list) else [{"path": p, **(e or {})} for p, e in (rows or {}).items()]
     found += [f"layout.yaml: map: `{r.get('path', '?')}` says nothing under `holds`" for r in rows
               if not isinstance(r, dict) or not r.get("holds")]
+    if "ui" in config:
+        ui = config["ui"]
+        found += ([f"ui.yaml: does not parse: {ui}"] if isinstance(ui, Exception)
+                  else check_ui(ui, paths if isinstance(paths, dict) else {}))
+    return found
+
+
+def _command(found: list, where: str, value) -> None:
+    if not isinstance(value, list) or not value or not all(isinstance(w, str) and w for w in value):
+        found.append(f"{where}: expected a list of words, the crew command's arguments")
+
+
+def check_ui(ui, paths: dict) -> list[str]:
+    """Every way ui.yaml breaks the console's contract (docs/console.md), as `ui.yaml: key: why`. `paths` is
+    layout.yaml's paths: a view, a watch or a config entry names one of them, never a raw path."""
+    found: list[str] = []
+    if not _mapping(found, "ui.yaml", ui, ("workspace", "views")):
+        return found
+    if not isinstance(ui.get("workspace"), str) or not ui["workspace"]:
+        found.append("ui.yaml: workspace: expected the file (relative to a workspace) that marks one")
+    if "title" in ui and not isinstance(ui["title"], str):
+        found.append("ui.yaml: title: expected text")
+
+    def layout_name(where, name):
+        if name not in paths:
+            found.append(f"ui.yaml: {where}: `{name}` is not a path name in layout.yaml")
+
+    providers = ui.get("providers") or {}
+    if _mapping(found, "ui.yaml: providers", providers):
+        for name, spec in providers.items():
+            where = f"providers.{name}"
+            if not _mapping(found, f"ui.yaml: {where}", spec, ("command",)):
+                continue
+            _command(found, f"ui.yaml: {where}.command", spec.get("command"))
+            for w in _strings(found, f"ui.yaml: {where}.watch", spec.get("watch")):
+                layout_name(f"{where}.watch", w)
+
+    def entries(key, required):
+        items = ui.get(key) or []
+        if not isinstance(items, list):
+            found.append(f"ui.yaml: {key}: expected a list")
+            return []
+        seen, out = set(), []
+        for i, item in enumerate(items):
+            where = f"{key}[{i}]"
+            if not _mapping(found, f"ui.yaml: {where}", item, ("id", *required)):
+                continue
+            ident = item.get("id")
+            if not isinstance(ident, str) or not UI_ID.match(ident):
+                found.append(f"ui.yaml: {where}.id: expected lowercase letters, digits and hyphens")
+            elif ident in seen:
+                found.append(f"ui.yaml: {where}.id: `{ident}` is used twice")
+            seen.add(ident)
+            out.append((f"{key}.{ident}", item))
+        return out
+
+    for where, view in entries("views", ("kind",)):
+        kind = view.get("kind")
+        if kind not in VIEW_KINDS:
+            found.append(f"ui.yaml: {where}.kind: `{kind}` is not one of {', '.join(VIEW_KINDS)}")
+        elif kind == "markdown":
+            if "path" not in view:
+                found.append(f"ui.yaml: {where}: a markdown view names a layout `path`")
+            else:
+                layout_name(f"{where}.path", view["path"])
+        elif view.get("provider") not in providers:
+            found.append(f"ui.yaml: {where}.provider: `{view.get('provider')}` is not under providers")
+    if not ui.get("views"):
+        found.append("ui.yaml: views: the console needs at least one view")
+
+    for where, action in entries("actions", ("label", "mode")):
+        mode = action.get("mode")
+        if mode not in ACTION_MODES:
+            found.append(f"ui.yaml: {where}.mode: `{mode}` is not one of {', '.join(ACTION_MODES)}")
+        elif mode == "tool":
+            _command(found, f"ui.yaml: {where}.command", action.get("command"))
+        elif not isinstance(action.get("prompt"), str) or not action["prompt"].strip():
+            found.append(f"ui.yaml: {where}: a {mode} action needs a `prompt`")
+        if "confirm" in action and not isinstance(action["confirm"], bool):
+            found.append(f"ui.yaml: {where}.confirm: expected true or false")
+
+    for where, entry in entries("config", ("path",)):
+        layout_name(f"{where}.path", entry["path"])
     return found

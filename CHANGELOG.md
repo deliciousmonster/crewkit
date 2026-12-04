@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.26.0 (2026-12-04)
+
+A crew's console: a local web page over one workspace, declared by the crew (docs/console.md).
+
+- `crewkit.console`, answering `<crew> console [--ws PATH] [--port N] [--open] [--check]` in every crew's console
+  script. It serves 127.0.0.1 only, answers an API request only with the token it printed, and refuses a Host that
+  isn't loopback. Board, table and markdown views; each view's files are polled and the page refreshes the view
+  whose files changed. `tool` actions run a crew command in the workspace, one at a time, with their output
+  streamed to the page. `headless` and `session` actions are declared and shown but not yet run.
+- `config/ui.yaml`, optional, checked by `crewkit lint` (`crewkit.schema.check_ui`): providers, views, actions and
+  config files, each path a layout.yaml path name.
+
+Consumers: none needed. A crew gets a console by adding `config/ui.yaml`.
+
 ## 0.25.0 (2026-12-04)
 
 Different providers and different models per role and per task, designed into a crew from its interview.
