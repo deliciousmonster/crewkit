@@ -11,6 +11,7 @@
 #   2. clones crewkit into <home>/crewkit at the newest release tag (or --ref), or moves an existing clean clone to it.
 #   3. builds crewkit's environment there with `uv sync`.
 #   4. writes one launcher, ~/.local/bin/crewkit (or $CREWKIT_BIN/crewkit).
+#   5. makes <home> your own git repository, with crewkit a submodule pinned at that release. It is never pushed.
 # <home> is the folder your crews live in, beside crewkit: --home, else $CREWKIT_HOME, else ~/crewkit.
 # It edits no shell profile, installs no agent skill and starts nothing. Run `crewkit` from your agent for that.
 set -eu
@@ -29,7 +30,7 @@ while [ $# -gt 0 ]; do
     --home) [ $# -ge 2 ] || die "--home needs a folder"; HOME_DIR="$2"; shift 2 ;;
     --ref) [ $# -ge 2 ] || die "--ref needs a tag or branch"; REF="$2"; shift 2 ;;
     --install-uv) INSTALL_UV=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see the top of install.sh)" ;;
   esac
 done
@@ -94,6 +95,9 @@ exec "$CLONE/.venv/bin/crewkit" "\$@"
 EOF
 chmod 755 "$BIN/crewkit"
 say "launcher $BIN/crewkit"
+# 5. the home repository: the crews folder as your own git repository, crewkit a submodule pinned at $REF
+"$CLONE/.venv/bin/crewkit" home init | sed 's/^/crewkit: /' || say "the home repository was not set up; run: crewkit home init"
+
 case ":$PATH:" in
   *":$BIN:"*) ;;
   *) say "$BIN is not on your PATH; add it to your shell profile (export PATH=\"$BIN:\$PATH\")" ;;

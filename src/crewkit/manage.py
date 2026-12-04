@@ -4,6 +4,7 @@
     crewkit setup [--crews DIR] [--host NAME] [--backend plan|api|auto]
     crewkit install <owner/repo | URL>[@tag] [--yes] [--host NAME]
     crewkit list
+    crewkit home init | sync      the crews folder as the owner's own git repository, each crew a pinned submodule
     crewkit upgrade <crew> [--yes]
     crewkit remove <crew>
 
@@ -116,6 +117,8 @@ def setup(argv: list[str]) -> int:
     lines.append(f"crews folder: {crews}" + ("" if "crews" in saved else " (default, not yet confirmed)"))
     lines += [f"  crew {n}: {p}" for n, p in found.items()] or ["  no crews yet"]
     lines.append(f"headless runs bill: {saved.get('backend') or 'not chosen'}")
+    repo = home.is_repo(crews) if crews.is_dir() else False
+    lines.append(f"home repository: {'yes, each crew a pinned submodule' if repo else 'no'}")
 
     if code:
         nexts.append("tell the owner which prerequisites failed above and how to fix each; fix none without their yes")
@@ -125,6 +128,9 @@ def setup(argv: list[str]) -> int:
     if not saved.get("backend"):
         nexts.append("ask the owner how a crew's headless runs should bill: `plan` (their own sign-in to this agent, "
                      "no key) or `api` (an API key), then run `crewkit setup --backend plan|api`")
+    if not repo and "crews" in saved:
+        nexts.append("offer the owner to keep the crews folder as their own git repository, crewkit and each crew a "
+                     "submodule pinned at its release (nothing is pushed anywhere); on their yes run `crewkit home init`")
     nexts.append(f"tell the owner to restart the agent (or open a new session) so the crewkit skill loads, and that "
                  f"they start it with {host.invoke('crewkit')}: `install <owner/repo>` for an existing crew, `new` to "
                  "build one")
@@ -235,6 +241,7 @@ def install_source(argv: list[str]) -> int:
         _say(lines, ["tell the owner the crew's own tests failed; nothing was installed"])
         return 1
     lines += [f"  {line}" for line in _changes(host.install(spec, force=a.force))]
+    lines += [f"  {line}" for line in home.sync(f"crewkit home: install {spec.name} {_tag(root) or ''}".strip())]
     skills = " or ".join(host.invoke(s) for s in spec.skills)
     _say(lines, [f"tell the owner {spec.name} is installed; after a restart of the agent they start it with {skills}, "
                  "in the folder they want it to work in"])
@@ -301,6 +308,7 @@ def upgrade(argv: list[str]) -> int:
         _say(lines, [f"tell the owner {newest} failed its checks, so {a.crew} stays at {current}"])
         return 1
     lines += [f"  {line}" for line in _changes(_host(a.host).install(spec))]
+    lines += [f"  {line}" for line in home.sync(f"crewkit home: upgrade {a.crew} to {newest}")]
     _say(lines, [f"tell the owner {a.crew} is at {newest}; restart the agent to load it"])
     return 0
 
@@ -317,6 +325,20 @@ def remove(argv: list[str]) -> int:
     return 0
 
 
+def home_cmd(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="crewkit home", description="The crews folder as the owner's git repository.")
+    ap.add_argument("action", choices=("init", "sync"), help="init: make it one; sync: record each crew's commit")
+    a = ap.parse_args(argv)
+    lines = home.init() if a.action == "init" else home.sync()
+    if not home.is_repo(home.crews_dir()):
+        _say([f"{home.crews_dir()} is not a git repository"], ["run `crewkit home init` on the owner's yes"])
+        return 1
+    _say(lines or ["home repository: already current"],
+         ["ask the owner whether to push the home repository somewhere private, so another machine can clone it "
+          "(`git clone --recursive`); never push it without their yes"] if a.action == "init" else [])
+    return 0
+
+
 def run(func, argv: list[str]) -> int:
     try:
         return func(argv)
@@ -325,4 +347,4 @@ def run(func, argv: list[str]) -> int:
         return 1
 
 
-COMMANDS = {"setup": setup, "list": list_crews, "upgrade": upgrade, "remove": remove}
+COMMANDS = {"setup": setup, "list": list_crews, "upgrade": upgrade, "remove": remove, "home": home_cmd}

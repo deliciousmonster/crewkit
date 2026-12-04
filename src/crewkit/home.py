@@ -100,3 +100,100 @@ def parse_source(text: str) -> tuple[str, str, str | None]:
         raise ValueError(f"`{text}` is not owner/repo or a GitHub URL")
     owner, repo = m["owner"], m["repo"]
     return f"https://github.com/{owner}/{repo}", repo, m["ref"]
+
+
+# ---- the home repository ------------------------------------------------------------------------------------------------
+# The crews folder can be the owner's own git repository, with crewkit and each crew as a submodule: one record of
+# which release of each this machine runs, and `git clone --recursive` to set up another. install.sh makes it;
+# `crewkit home sync` records each crew's current commit after an install, an upgrade or a new crew. It never pushes.
+
+HOME_README = """# crewkit home
+
+This folder is your crewkit home: crewkit and each crew you installed or built, each a git submodule pinned at the
+release it runs. It's your own repository; crewkit commits here when a crew is installed, upgraded or created, and
+never pushes it anywhere.
+
+To set up another machine from it, once you've pushed it somewhere private:
+
+    git clone --recursive <this repository> ~/crewkit
+    ~/crewkit/crewkit/install.sh --home ~/crewkit
+
+Each crew's environment (its `.venv`) is rebuilt there, never committed.
+"""
+
+
+def _git(*args: str, cwd: Path, check: bool = True) -> str:
+    import subprocess
+
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=300, check=False)
+    if check and r.returncode:
+        raise OSError(f"git {' '.join(args[:2])} in {cwd}: {(r.stderr or r.stdout).strip()}")
+    return r.stdout.strip()
+
+
+def is_repo(folder: Path) -> bool:
+    """Whether `folder` is itself the top of a git repository (not merely inside one)."""
+    try:
+        return Path(_git("rev-parse", "--show-toplevel", cwd=folder)).resolve() == folder.resolve()
+    except OSError:
+        return False
+
+
+def _commit(base: Path, message: str) -> str | None:
+    if not _git("diff", "--cached", "--name-only", cwd=base):
+        return None
+    who = [] if _git("config", "user.email", cwd=base, check=False) else ["-c", "user.name=crewkit",
+                                                                         "-c", "user.email=crewkit@localhost"]
+    _git(*who, "commit", "--quiet", "-m", message, cwd=base)
+    return _git("rev-parse", "--short", "HEAD", cwd=base)
+
+
+def _pinned(base: Path) -> set[str]:
+    out = _git("config", "--file", ".gitmodules", "--get-regexp", r"submodule\..*\.path", cwd=base, check=False)
+    return {line.split(" ", 1)[1] for line in out.splitlines() if " " in line}
+
+
+def sync(message: str | None = None) -> list[str]:
+    """Record crewkit and every crew in the home repository: a folder with a remote becomes a submodule (an
+    existing clone is adopted where it is), and each submodule's current commit is staged; then one commit. A crew
+    with no remote yet is named and left out. Nothing happens when the crews folder is not a repository."""
+    base = crews_dir()
+    if not is_repo(base):
+        return []
+    said, pinned = [], _pinned(base)
+    own = clone()
+    folders = {**({"crewkit": own} if own and own.parent.resolve() == base.resolve() else {}), **crews()}
+    changed = []
+    for name, folder in folders.items():
+        rel = folder.resolve().relative_to(base.resolve()).as_posix()
+        if rel not in pinned:
+            url = _git("remote", "get-url", "origin", cwd=folder, check=False)
+            if not url:
+                said.append(f"{name} has no remote yet, so the home repository leaves it out until it has one")
+                continue
+            _git("submodule", "add", "--quiet", url, rel, cwd=base)
+            said.append(f"{name} added to the home repository as a submodule")
+        _git("add", rel, cwd=base)
+        changed.append(name)
+    _git("add", "--", *[p for p in (".gitmodules", "README.md") if (base / p).exists()], cwd=base)
+    if (sha := _commit(base, message or "crewkit home: " + ", ".join(
+            f"{n} {_describe(folders[n])}" for n in changed))):
+        said.append(f"home repository commit {sha}")
+    return said
+
+
+def _describe(folder: Path) -> str:
+    return _git("describe", "--tags", "--always", "HEAD", cwd=folder, check=False) or "?"
+
+
+def init() -> list[str]:
+    """Make the crews folder the owner's home repository (git init, a README), then sync. Idempotent."""
+    base = crews_dir()
+    base.mkdir(parents=True, exist_ok=True)
+    said = []
+    if not is_repo(base):
+        _git("init", "--quiet", cwd=base)
+        said.append(f"{base} is now a git repository: your crewkit home")
+    if not (base / "README.md").exists():
+        (base / "README.md").write_text(HOME_README)
+    return said + sync("crewkit home: crewkit and its crews, each pinned")

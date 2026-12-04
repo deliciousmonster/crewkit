@@ -136,6 +136,11 @@ def main(argv=None) -> int:
     print(f"crewkit new: {len(written)} files in {target}")
     if not a.no_git:
         print(f"crewkit new: a git repository, first commit {commit(target, name)}")
+        from crewkit import home
+
+        if home.is_repo(home.crews_dir()) and target.resolve().parent == home.crews_dir().resolve():
+            print(f"crewkit new: {name} joins the home repository once it has a GitHub repository "
+                  "(`crewkit home sync` after `gh repo create`)")
     print(f"next: run `crewkit install {target}` and show the owner its plan; on their yes, `crewkit install {target} "
           "--yes`. Ask separately whether to create a GitHub repository for it (private unless they say otherwise)")
     return 0
