@@ -547,6 +547,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             return manage.run(manage.COMMANDS[args[0]], args[1:])
         if args[0] == "install" and len(args) > 1 and not args[1].startswith("-"):
             return manage.run(manage.install_source, args[1:])
+        if args[0] == "model":
+            from crewkit import models
+
+            return models.main(args[1:])
         if args[0] == "worktree":
             from crewkit import worktrees
 

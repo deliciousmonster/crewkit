@@ -25,6 +25,8 @@ roles:
     goal: Check every claim in a brief against the evidence before it goes out.
     backstory: Assumes each claim is wrong until a source in evidence/ supports it.
     tier: deep
+    # model: openai/<model id>   a role may run on another provider's model; its tier still picks the Claude model
+    #                            its subagent runs on, which hands the drafting and judging to this one
     flows: [review]
     capabilities: [read]
 flows:
@@ -41,6 +43,7 @@ flows:
     title: Draft
     description: write the brief from the research
     starts: A research run has finished.
+    # model: deep                a flow may run on another model than its role's: a tier, provider:tier or provider/model
     steps:
       - Read the research report and every evidence file it names, whole.
       - Write briefs/<date>-<topic>.md, citing the evidence file behind each claim.
@@ -79,3 +82,7 @@ outputs:
   briefs/: The briefs, one file each, by date and topic.
 schedules:
   - {name: monday-brief, cron: "7 8 * * 1", flow: research}
+# models:                        optional. Anthropic's tiers are built in (deep Opus, standard Sonnet, light Haiku).
+#   default: anthropic           the provider a bare tier means
+#   providers:                   the model each tier means at another provider, to use `openai:standard` and the like
+#     openai: {deep: <model id>, standard: <model id>, light: <model id>}

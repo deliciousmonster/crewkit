@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/insta
 `install.sh` is short; read it first if you'd rather (`curl -fsSL <url> -o install.sh`). It checks for git and
 [uv](https://docs.astral.sh/uv/) (offering uv's own installer if it's missing), clones crewkit at its newest release
 into `~/crewkit/crewkit`, builds its environment, writes one launcher, `~/.local/bin/crewkit`, and makes `~/crewkit`
-your crewkit home (below). It edits no shell profile, touches no agent and pushes nothing. `--home <folder>` puts it
+your crewkit home (below). It doesn't edit a shell profile, touch an agent or push anything. `--home <folder>` puts it
 elsewhere.
 
 Then open your coding agent in any folder and paste in the line the installer prints:
@@ -71,7 +71,7 @@ agent: what it found, then `next:` lines saying what to ask you and what to run 
 bill (see [Models and billing](#models-and-billing)). In Claude Code, `! crewkit` runs it too, but the agent acts on
 it only after your next message. Restart the agent so the skill loads.
 
-The examples below use Claude Code's `/crewkit`; in Codex it is `$crewkit`, in opencode `@crewkit`, and in Gemini CLI
+These examples use Claude Code's `/crewkit`; in Codex it is `$crewkit`, in opencode `@crewkit`, and in Gemini CLI
 "use the crewkit skill" ([Agents](#agents)).
 
 ### 2. Install a crew someone already built
@@ -84,9 +84,9 @@ Any crew on GitHub installs by its `owner/repo`, optionally at a tag:
 /crewkit install deliciousmonster/developercrew@v0.3.0  # a given release
 ```
 
-crewkit clones the crew into the crews folder at its newest release, builds its environment and lints its config,
-running none of its code. It shows you every skill, agent, hook and permission the crew would add. Only on your yes
-do the crew's tests run and does it install. Restart the agent, then start the crew with its own command in the
+crewkit clones the crew into the crews folder at its newest release, builds its environment and lints its config.
+It doesn't run any of the crew's code. It shows you every skill, agent, hook and permission the crew would add. Its tests run and it
+installs only on your yes. Restart the agent, then start the crew with its own command in the
 folder it should work in: `/employ ~/JobSearch`, `/developer ~/src/app`.
 
 ### 3. Build a new crew
@@ -96,8 +96,9 @@ folder it should work in: `/employ ~/JobSearch`, `/developer ~/src/app`.
 ```
 
 The agent interviews you in rounds: the work and what a good week of it produces, the repeatable flows, the roles
-(and how careful each must be), what each connects to (web, files, mail, an MCP server, a CLI), the acts that need
-your approval, what it writes, and what runs on a schedule. Your answers become a `crew.spec.yaml` you review in plain
+(and how careful each must be), the model each role and flow runs on and at which provider, what each connects to
+(web, files, mail, an MCP server, a CLI), the acts that need your approval, what it writes, and what runs on a
+schedule. Your answers become a `crew.spec.yaml` you review in plain
 terms. On your approval crewkit generates the crew as a new git repository in the crews folder that passes its own
 tests, offers to install it, and separately offers to create a private GitHub repository for it. Once that exists,
 anyone can install it the way step 2 does.
@@ -111,7 +112,7 @@ anyone can install it the way step 2 does.
 | `/crewkit uninstall <crew>` | Removes what install added (skill, agents, hooks, permissions) and keeps the folder; `remove <crew>` is the same |
 
 Nothing crewkit does changes your agent's configuration, runs a crew's code, creates a repository or sends
-anything without your yes. A crew is pinned to a release tag, and an upgrade is shown before it moves.
+anything without your yes. Each crew is pinned to a release tag, and you see an upgrade before it moves.
 
 ## Your crewkit home
 
@@ -171,7 +172,7 @@ each worktree belongs to, so nobody can clean it up without checking each one.
 | opencode | `@crewkit` | `~/.agents/skills` | the Lead runs each role | advisory |
 | Gemini CLI, Grok | "use the crewkit skill" | `~/.agents/skills` | the Lead runs each role | advisory |
 
-"Advisory" means the role rules reach the model as instructions, and no hook stops a call that breaks them. Codex's
+"Advisory" means the role rules reach the model as instructions; no hook stops a call that breaks them. Codex's
 hooks take the same JSON as Claude Code's; crewkit will install the guard there once its tool names are checked
 against a real Codex install, since the guard denies a tool it doesn't know. crewkit recognizes Claude Code and
 Gemini CLI from the variables they set; for another agent, setup asks you which one it is and the agent runs
@@ -180,47 +181,70 @@ Lead to need more steering.
 
 ## Models and billing
 
-A crew runs two ways, and each picks its model and its bill differently.
+Every role in a crew has a model, and any flow can run on a different one. You choose them when you design the crew,
+and change them in its spec. You name a model by a reference:
 
-**Interactively, in your agent.** This is how you normally use a crew: `/employ` in a session. The crew uses the
-model and the sign-in of the agent you run it in, so it bills whatever that agent bills.
+| Reference | Means |
+|---|---|
+| `deep`, `standard`, `light` | A tier at the crew's default provider. Anthropic's are built in: Opus, Sonnet, Haiku. |
+| `openai:standard` | A tier at a named provider. The crew's `models.yaml` says which model that tier means there. |
+| `openai/<model id>`, `anthropic/claude-opus-5-5` | One exact model. |
 
-| You run the crew in | Which model | Who pays |
+A flow's reference wins over its role's, and a role's over its tier. One spec might put the researcher on `light`, its
+summarizing flow on `standard`, and the reviewer on another provider for a second opinion:
+
+```yaml
+roles:
+  reviewer: {tier: deep, model: "openai:deep", ...}
+flows:
+  summarize: {model: standard, ...}
+models:
+  providers:
+    openai: {deep: <model id>, standard: <model id>, light: <model id>}
+```
+
+`crewkit model show <crew>` lists every role's and flow's model. It also says whether each provider can bill on
+this machine.
+
+**How a role runs on its model.** In Claude Code, a role on a Claude model runs as a subagent on that model. Put a
+role on another provider's model and it still runs as a Claude subagent, on its tier's Claude model. That way the
+guard keeps checking every tool call it makes. Its brief tells it to do the reading and file work itself and hand each step that drafts,
+decides or judges to its model: `crewkit model run openai/<model id> < prompt`. That model sees only the prompt. It
+doesn't make tool calls. On other agents (Codex, Cursor, opencode, Gemini CLI) the Lead runs every role in the session's
+own model and makes the same `crewkit model run` calls for roles assigned elsewhere.
+
+**Who pays.** Each provider bills one of two ways, and crewkit's interview asks which you have:
+
+| Provider | `plan`: a subscription, through its own CLI | `api`: per token, through its key |
 |---|---|---|
-| Claude Code, signed in with a Claude plan (Pro, Max, Team, Enterprise) | Each role at its tier: `deep` on Opus, `standard` on Sonnet, `light` on Haiku, from the crew's `models.yaml` | Your plan's usage; no API key |
-| Claude Code with an Anthropic API key | The same | The key's account, per token |
-| Codex, Cursor, opencode, Gemini CLI | The model you picked in that agent, for the Lead and every role | That agent's sign-in or key |
+| Anthropic | `claude -p`, your Claude sign-in (Pro, Max, Team, Enterprise) | `ANTHROPIC_API_KEY` |
+| OpenAI | `codex exec`, the ChatGPT sign-in Codex holds | `OPENAI_API_KEY` |
+| Google | `gemini`, though its consumer sign-in ended on 2026-06-18, so expect a key | `GEMINI_API_KEY` |
 
-A crew's `models.yaml` names the model each tier uses; change it there and rerender (`<crew> render`) to move a
-tier to another Claude model. On agents other than Claude Code the tiers don't apply, since the Lead runs every role
-itself in the session's model.
+Whatever backend you pick in `crewkit setup` applies to every provider: `plan`, `api`, or `auto`, which takes a
+provider's key when it's set and its plan otherwise. `CREW_LLM_BACKEND` overrides it for one run, and
+`CREW_LLM_BACKEND_OPENAI` (and so on, per provider) for one provider. Adding a provider is one
+`crewkit.models.register(Provider(...))`: its key variable, its CLI's read-only call, and LiteLLM's prefix for it.
 
-**Headless, with no session.** A crew's scheduled or scripted runs (the Agent SDK path, and CrewAI where a crew
-ships it) run Claude models only, and bill the backend you chose in `crewkit setup`:
+Interactive work in Claude Code bills the session's own sign-in, and Claude-model roles bill with it. Headless runs
+(the Agent SDK path, CrewAI where a crew ships it) bill the backend: `crewkit.agent_sdk.connect` checks which account
+the Claude CLI is about to bill before the first prompt and stops on a mismatch, so a run meant for your plan never
+quietly bills a key. Where Claude requests go is a route (`crewkit.routes`): `direct`, or a Databricks model-serving
+gateway (`plan` only, with `CREW_DATABRICKS_PROFILE` and `CREW_DATABRICKS_SERVICE`). Each crew reports a cycle's
+tokens and their price at API list rates (`<crew> usage`), so you can see what a plan run would have cost on a key.
 
-| Backend | How it bills | Needs |
-|---|---|---|
-| `plan` | Your own Claude sign-in: each call goes through `claude -p`, the Claude Code CLI, so it counts against your plan | Claude Code installed and signed in |
-| `api` | An Anthropic API key, per token at API prices | `ANTHROPIC_API_KEY`, or the key file the crew names |
-| `auto` | `api` when a key is present, otherwise `plan` | |
-
-`CREW_LLM_BACKEND=plan|api|auto` overrides the saved choice for one run. `crewkit.agent_sdk.connect` checks which
-account the CLI is about to bill before the first prompt and stops on a mismatch, so a run you meant for your plan
-never quietly bills a key. Where requests go is a route (`crewkit.routes`): `direct` to Anthropic, or a Databricks
-model-serving gateway (`plan` only, with `CREW_DATABRICKS_PROFILE` and `CREW_DATABRICKS_SERVICE`). A new provider
-is a new route class; none for OpenAI or Google models exists yet.
-
-Each crew reports a cycle's tokens and their price at API list rates (`<crew> usage`), whichever way it billed, so
-you can see what a plan run would have cost on a key ([Token use and API price](#token-use-and-api-price)).
+Tested here: model resolution, crew generation, rendering and the guard, on Claude Code with the Anthropic models.
+The OpenAI and Google calls are built from those CLIs' documented flags and LiteLLM's model prefixes; they haven't
+run against a live account yet.
 
 ## Install as a library
 
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.24.1"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.25.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.24.1"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.25.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -320,6 +344,7 @@ The rest of this page documents each module.
 | `crewkit.manage` | crewkit's own commands: `setup` (bare `crewkit`), `install <owner/repo>` with the plan shown before `--yes`, `list`, `upgrade`, `remove`; each prints `next:` lines for the agent running it |
 | `crewkit.hosts` | The coding agents a crew installs into: `Host` (`detect`, `plan`, `install`, `uninstall`, `enforcement`, `headless`), with Claude Code, Codex and the Agent Skills folder built in |
 | `crewkit.worktrees` | Worktrees beside their repository, in `<repo>.worktrees/`: add, list (what removing each would lose), prune, move, and Claude Code's `WorktreeCreate`/`WorktreeRemove` hooks |
+| `crewkit.models` | Model references (tier, provider:tier, provider/model) per role and task, the providers and how each bills (`plan` through its CLI, `api` through its key), and `crewkit model run` and `show` |
 | `crewkit.home` | Where crewkit and its crews live, the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend), and the home repository: `init`, `sync` (each crew a pinned submodule) and `restore` |
 | `crewkit.crewspec` | The crew spec the `/crewkit new` interview writes: `check(spec)`, and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
@@ -538,7 +563,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.24.1" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.25.0" }
 ```
 
 ## Flow tool declarations

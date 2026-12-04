@@ -44,7 +44,7 @@ class Schema(unittest.TestCase):
             self.assertTrue(schema.check(schema.load(Path(d)))[0].startswith("crew.yaml: does not parse"))
 
     def test_the_files_must_agree_on_roles_tiers_and_providers(self):
-        self.assertIn("agents.yaml: scout: tier `huge` has no model for anthropic",
+        self.assertIn("agents.yaml: scout: `huge`: anthropic has no huge model; name one under models.yaml providers.anthropic.huge",
                       broken(lambda c: c["agents"]["scout"].update(tier="huge")))
         self.assertIn("tasks.yaml: survey: agent `nobody` is not in agents.yaml",
                       broken(lambda c: c["tasks"]["survey"].update(agent="nobody")))

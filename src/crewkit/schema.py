@@ -2,13 +2,15 @@
 # and how they must agree with each other. `crewkit lint` (and `<crew> lint`) runs check() on the crew's config/; a
 # crew may hold more keys than these, which crewkit leaves to it. Standard library and yaml only.
 #
-#   agents.yaml   {role: {role, goal, backstory, tier}}                       CrewAI's schema, plus `tier`
+#   agents.yaml   {role: {role, goal, backstory, tier, model?}}               CrewAI's schema, plus `tier` and a model
+#                                                                              reference (crewkit.models)
 #   tasks.yaml    {task: {description, expected_output, agent?}}              CrewAI's schema
 #   crew.yaml     {process, manager?, inputs?, roles: {role: {knowledge?, claude_code?: {description, flows?,
 #                  parallel?: {max, split}}}}}
 #   tools.yaml    {capabilities: {name: {roles, summary, outbound?, claude_code?: {tools?, allow?, ask?}}},
 #                  never: {claude_code: {deny}, subagents?, guarded?: {id: {description, rules}}}}
-#   models.yaml   {tiers, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
+#   models.yaml   {tiers, default?, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
+#   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
 #   layout.yaml   {root?, paths: {name: path}, map, sdlc?, legacy?}           crewkit.layout
 import re
 from pathlib import Path
@@ -70,12 +72,12 @@ def check(config: dict) -> list[str]:
     cc = (models.get("runtimes") or {}).get("claude_code") or {}
     if _mapping(found, "models.yaml: runtimes.claude_code", cc, ("provider",)) and cc.get("provider") not in providers:
         found.append(f"models.yaml: runtimes.claude_code.provider `{cc.get('provider')}` is not under providers")
-    tiers = set((providers.get(cc.get("provider")) or {}))
+    from crewkit import models as model_refs
 
     for role, spec in agents.items():
-        if _mapping(found, f"agents.yaml: {role}", spec, ("role", "goal", "backstory", "tier")) and \
-                spec.get("tier") not in tiers:
-            found.append(f"agents.yaml: {role}: tier `{spec.get('tier')}` has no model for {cc.get('provider')}")
+        _mapping(found, f"agents.yaml: {role}", spec, ("role", "goal", "backstory", "tier"))
+    found += model_refs.check(models, {r: s for r, s in agents.items() if isinstance(s, dict)},
+                              {t: s for t, s in tasks.items() if isinstance(s, dict)})
 
     for task, spec in tasks.items():
         if _mapping(found, f"tasks.yaml: {task}", spec, ("description", "expected_output")) and \

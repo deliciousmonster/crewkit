@@ -4,6 +4,30 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.25.0 (2026-12-04)
+
+Different providers and different models per role and per task, designed into a crew from its interview.
+
+- `crewkit.models`: a model reference is a tier (`deep`), a tier at a provider (`openai:standard`) or one exact model
+  (`openai/<id>`). A task's wins over its role's, a role's over its tier; a task's bare tier stays at its role's
+  provider. Providers: Anthropic (built-in tiers), OpenAI, Google, and any a crew registers. Each bills `plan`
+  through its own CLI (`claude -p`, `codex exec`, `gemini`) or `api` through its key, per provider
+  (`CREW_LLM_BACKEND_<PROVIDER>`), `auto` taking the key when one is set.
+- `models.yaml` may declare `default` and any provider's tier models; `agents.yaml` roles and `tasks.yaml` tasks may
+  carry `model:`. `crewkit.schema` checks every reference resolves.
+- A crew spec carries a role's and a flow's `model:` and a `models:` block. The generated skill's table names each
+  flow's model; a role at another provider renders as a Claude subagent on its tier (so the guard checks its tools)
+  with a brief section handing its drafting and judging to its model, and holds `model_calls`, the one Bash rule
+  `crewkit model run *`.
+- The /crewkit interview gains a Models round, between Roles and Connections.
+- `crewkit model run <ref>` (prompt on stdin, no tools) and `crewkit model show <crew>`.
+- Headless: `crewkit.llm.llm` takes a reference; a model at another provider runs on that provider's key through
+  LiteLLM.
+- Not yet run against live OpenAI or Google accounts; see README, Models and billing.
+
+Consumers: none needed. A crew that renders with `crewkit.render.standard` gets per-role models and bridges on its
+next render; one with its own renderer keeps its own.
+
 ## 0.24.1 (2026-12-04)
 
 - `crewkit new` makes its first commit on a machine with no git identity (a new laptop, a CI runner), authored as

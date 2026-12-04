@@ -47,8 +47,8 @@ Build a new crew by interviewing the owner, writing a crew spec, and generating 
 1. Run `crewkit new --guide`. It prints the spec format and an example; read it whole.
 2. Interview the owner in rounds (below), recording answers as you go in `crew.spec.yaml` in a scratch folder. Ask,
    don't assume; propose a default in each question so a short answer works.
-3. Show the owner the spec, plainly: the roles and what each does, what it connects to, what it writes, when it
-   runs, and the acts it will always stop and ask about. Revise until they approve it.
+3. Show the owner the spec, plainly: the roles and what each does, the model each role and flow runs on and who
+   pays for it, what it connects to, what it writes, when it runs, and the acts it will always stop and ask about. Revise until they approve it.
 4. Run `crewkit new <name> --spec <path to crew.spec.yaml>`. It checks the spec, writes the crew into the crews
    folder as a new git repository with one commit, renders it, and runs its tests. If the check fails, fix the spec
    and run it again.
@@ -64,12 +64,26 @@ The interview rounds. Each round is a few questions; skip what an earlier answer
 3. **Roles.** Who does each flow. A role per distinct skill or context (a scout reads widely, a writer drafts, a
    reviewer checks); fewer is better. For each: its goal, how careful it must be (tier deep, standard or light), and
    whether several may run at once.
-4. **Connections.** What each role needs to reach: the web, files, a browser, mail, a calendar, an issue tracker,
+4. **Models.** Which model each role runs on, and any flow that should differ from its role. Propose the default
+   from each role's tier (deep Opus, standard Sonnet, light Haiku), then ask whether any role or flow should use
+   another model or provider: a cheaper model for reading at volume, a stronger one for judgment, another provider
+   for a second opinion. For another provider, ask for the model id at each tier it is used for (never guess one;
+   the owner or the provider's docs name it) and record it under `models.providers`. Say how each provider bills:
+   `plan` through its own CLI and the owner's sign-in there (a subscription: `claude`, `codex`), or `api` through its
+   key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), and which the owner has. A role at another provider
+   still runs as a Claude subagent so the guard checks its tools, and hands its drafting and judging to its model.
+5. **Connections.** What each role needs to reach: the web, files, a browser, mail, a calendar, an issue tracker,
    an MCP server, a CLI. Name the MCP server and the tools on it. Mark anything that writes or sends.
-5. **Approvals.** Every act that leaves the machine or can't be undone (send, post, submit, pay, push, delete).
+6. **Approvals.** Every act that leaves the machine or can't be undone (send, post, submit, pay, push, delete).
    Each becomes a guarded act: the crew stops and the owner approves each one.
-6. **Outputs and workspace.** The folders the crew's workspace keeps, and what each holds.
-7. **Schedules.** Anything that should run on its own: what, and when (a cron line).
+7. **Outputs and workspace.** The folders the crew's workspace keeps, and what each holds.
+8. **Schedules.** Anything that should run on its own: what, and when (a cron line).
+
+## Models
+
+`crewkit model show <crew folder>` lists each role's and flow's model and whether each provider's `plan` and `api`
+billing is ready on this machine. To change one, edit the crew's `crew.spec.yaml` (or its `models.yaml`,
+`agents.yaml` `model:`, `tasks.yaml` `model:`), rerender with `<crew> render`, and run its tests.
 
 ## /crewkit list, upgrade <crew>, uninstall <crew>
 

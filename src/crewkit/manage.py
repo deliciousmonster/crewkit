@@ -4,6 +4,7 @@
     crewkit setup [--crews DIR] [--host NAME] [--backend plan|api|auto]
     crewkit install <owner/repo | URL>[@tag] [--yes] [--host NAME]
     crewkit list
+    crewkit model show [<crew>] | run <provider/model>   each role's and task's model; one call to any model
     crewkit worktree add | list | prune | move   worktrees beside their repository, in <repo>.worktrees/
     crewkit home init | sync      the crews folder as the owner's own git repository, each crew a pinned submodule
     crewkit upgrade <crew> [--yes]

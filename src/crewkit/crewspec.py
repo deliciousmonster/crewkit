@@ -7,9 +7,18 @@ regenerated from it; anything else in the crew is the owner's.
     skill: notes                    its slash command, /notes
     purpose: >                      what the crew does and for whom; opens its skill
     roles:                          the subagents; the Lead (this session) is added, holding every capability
-      <role>: {title, goal, backstory, tier: deep|standard|light, flows: [..], capabilities: [..], parallel?: N}
+      <role>: {title, goal, backstory, tier: deep|standard|light, model?, flows: [..], capabilities: [..], parallel?: N}
     flows:                          the repeatable jobs
-      <flow>: {title, description, starts, steps: [..], outputs?: [..]}
+      <flow>: {title, description, starts, steps: [..], outputs?: [..], model?}
+    models:                         optional: which providers, and the model each tier means at each
+      default: anthropic            the provider a bare tier means
+      providers: {<provider>: {deep: <model id>, standard: .., light: ..}}   Anthropic's are built in
+
+A `model` is a reference (crewkit.models): a tier (`light`), a tier at a provider (`openai:standard`), or one exact
+model (`openai/gpt-5.1`, `anthropic/claude-opus-5-5`). A flow's wins over its role's, and a role's over its tier.
+A role on another provider than Anthropic still runs as a Claude subagent, so the guard checks its tool calls, and
+hands its drafting and judging to its model with `crewkit model run`; each provider bills through its own CLI's
+sign-in (`plan`) or its key (`api`).
     capabilities:                   what a role may use
       <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
     connections:                    what the crew reaches; each is a capability a role may hold
@@ -110,6 +119,7 @@ def check(spec: dict) -> list[str]:
                 found.append(f"roles.{role}.capabilities: `{c}` is not under capabilities or connections")
         if "parallel" in r and not (isinstance(r["parallel"], int) and r["parallel"] >= 1):
             found.append(f"roles.{role}.parallel: a whole number of 1 or more")
+    found += _model_problems(spec, roles, flows)
     for flow, f in flows.items():
         f = _map(found, f"flows.{flow}", f, ("title", "description", "steps"))
         _list(found, f"flows.{flow}.steps", f.get("steps"))
@@ -148,6 +158,54 @@ def check(spec: dict) -> list[str]:
     return found
 
 
+def models_config(spec: dict) -> dict:
+    """models.yaml: the tiers, Anthropic's built-in models plus each provider the spec declares, and the default."""
+    declared = (spec.get("models") or {}).get("providers") or {}
+    providers = {"anthropic": {t: m for t, (m, _) in TIERS.items()} | dict(declared.get("anthropic") or {})}
+    providers |= {p: dict(v) for p, v in declared.items() if p != "anthropic"}
+    out = {"tiers": {"deep": "the Lead's judgment, and roles that must be careful", "standard": "most work",
+                     "light": "reading and sorting at volume"}}
+    if (spec.get("models") or {}).get("default"):
+        out["default"] = spec["models"]["default"]
+    return out | {"providers": providers,
+                  "runtimes": {"claude_code": {"provider": "anthropic",
+                                               "aliases": {t: a for t, (_, a) in TIERS.items()}}}}
+
+
+def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
+    from crewkit import models
+
+    block = spec.get("models") or {}
+    if not isinstance(block, dict) or not isinstance(block.get("providers") or {}, dict):
+        return ["models: a mapping with `default` and `providers: {provider: {tier: model}}`"]
+    cfg, found = models_config(spec), []
+    if block.get("default") and not models.known(cfg, block["default"]):
+        found.append(f"models.default: no provider `{block['default']}`")
+    for role, r in roles.items():
+        if isinstance(r, dict) and (r.get("model") or r.get("tier") in TIERS):
+            try:
+                base = models.resolve(cfg, r.get("model") or r["tier"])
+            except ValueError as e:
+                found.append(f"roles.{role}.model: {e}")
+                continue
+            for f in r.get("flows") or []:
+                if isinstance(flows.get(f), dict) and flows[f].get("model"):
+                    try:
+                        models.resolve(cfg, flows[f]["model"], base.provider)
+                    except ValueError as e:
+                        found.append(f"flows.{f}.model: {e}")
+    return found
+
+
+def choices(spec: dict) -> tuple[dict, dict]:
+    """({role: Choice}, {flow: Choice}) for the spec, as crewkit.models resolves them."""
+    from crewkit import models
+
+    cfg = config(spec)
+    return ({r: models.for_role(cfg["models"], cfg["agents"], r) for r in spec["roles"]},
+            {f: models.for_task(cfg["models"], cfg["agents"], cfg["tasks"], f) for f in spec["flows"]})
+
+
 # ---- generation -------------------------------------------------------------------------------------------------------
 
 def capabilities(spec: dict) -> dict:
@@ -166,10 +224,30 @@ def capabilities(spec: dict) -> dict:
             code = {"tools": ["Bash"], **({"allow": list(c["rules"])} if c.get("rules") else {})}
         out[name] = {"roles": held(name), "summary": c["summary"], **({"outbound": True} if c.get("writes") else {}),
                      "claude_code": code}
+    off_claude = _off_claude(spec)
+    if off_claude:
+        out["model_calls"] = {"roles": ["lead", *off_claude], "summary": "One call to the role's or flow's assigned "
+                              "model at another provider, with no tools: `crewkit model run <provider/model>`.",
+                              "claude_code": {"tools": ["Bash"], "allow": ["Bash(crewkit model run *)"]}}
     for act, a in (spec.get("approvals") or {}).items():
         tools = sorted({r.split("(")[0] for r in a["rules"]})
         out[f"approve_{act}"] = {"roles": ["lead"], "outbound": True, "summary": a["description"],
                                  "claude_code": {"tools": tools, "ask": list(a["rules"])}}
+    return out
+
+
+def _off_claude(spec: dict) -> list[str]:
+    """The roles whose model, or one of whose flows' models, is at a provider other than Anthropic."""
+    from crewkit import models
+
+    cfg = models_config(spec)
+    out = []
+    for role, r in spec["roles"].items():
+        base = models.resolve(cfg, r.get("model") or r["tier"])
+        refs = [base] + [models.resolve(cfg, spec["flows"][f]["model"], base.provider)
+                         for f in r.get("flows") or [] if spec["flows"][f].get("model")]
+        if any(c.provider != "anthropic" for c in refs):
+            out.append(role)
     return out
 
 
@@ -187,12 +265,12 @@ def config(spec: dict) -> dict:
     agents = {"lead": {"role": "Lead", "goal": f"Run /{spec['skill']} for the owner: {_line(spec['purpose'])}",
                        "backstory": "The main session. It briefs each role, reads what comes back, asks the owner "
                                     "every question, and decides what runs next.", "tier": "deep"}}
-    agents |= {r: {"role": v["title"], "goal": _line(v["goal"]), "backstory": _line(v["backstory"]), "tier": v["tier"]}
-               for r, v in roles.items()}
+    agents |= {r: {"role": v["title"], "goal": _line(v["goal"]), "backstory": _line(v["backstory"]), "tier": v["tier"],
+                   **({"model": v["model"]} if v.get("model") else {})} for r, v in roles.items()}
     flows = spec["flows"]
     run_by = {f: r for r, v in roles.items() for f in v.get("flows") or []}
     tasks = {f: {"description": _line(v["description"]), "expected_output": "The paths written and a short report.",
-                 "agent": run_by[f]} for f, v in flows.items()}
+                 "agent": run_by[f], **({"model": v["model"]} if v.get("model") else {})} for f, v in flows.items()}
     crew_roles: dict = {"lead": {"knowledge": []}}
     for r, v in roles.items():
         names = ", ".join(flows[f]["title"] for f in v.get("flows") or [])
@@ -207,10 +285,7 @@ def config(spec: dict) -> dict:
         crew["schedules"] = [dict(s) for s in spec["schedules"]]
     tools = {"capabilities": capabilities(spec),
              "never": {"claude_code": {"deny": _merge(NEVER, spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
-    models = {"tiers": {"deep": "the Lead's judgment, and roles that must be careful", "standard": "most work",
-                        "light": "reading and sorting at volume"},
-              "providers": {"anthropic": {t: m for t, (m, _) in TIERS.items()}},
-              "runtimes": {"claude_code": {"provider": "anthropic", "aliases": {t: a for t, (_, a) in TIERS.items()}}}}
+    models = models_config(spec)
     outputs = spec.get("outputs") or {}
     layout = {"paths": {"agents": "AGENTS.md", "state": "state/state.md", "journal": "journal", "evidence": "evidence"},
               "map": [{"path": "state/state.md", "holds": "What is true now, and what is next."},
@@ -233,8 +308,19 @@ def flow_file(spec: dict, flow: str, caps: dict) -> str:
 def skill_file(spec: dict) -> str:
     s, roles, flows = spec["skill"], spec["roles"], spec["flows"]
     prefix = f"{s}-"
-    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {v.get('parallel', 1)} | "
-                     f"{_line(flows[f]['description'])} |" for r, v in roles.items() for f in v.get("flows") or [])
+    from crewkit import models
+
+    by_role, by_flow = choices(spec)
+    cfg = models_config(spec)
+
+    def model_cell(r, f):
+        c = by_flow[f]
+        alias = models.claude_code(cfg, c)
+        return f"`{alias}`" if alias else f"`{c.text}`, through `crewkit model run`"
+
+    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {model_cell(r, f)} | "
+                     f"{v.get('parallel', 1)} | {_line(flows[f]['description'])} |"
+                     for r, v in roles.items() for f in v.get("flows") or [])
     approvals = "\n".join(f"- {_line(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
     scheds = "\n".join(f"- `{x['cron']}`: {flows[x['flow']]['title']} ({x['name']})"
                        for x in spec.get("schedules") or [])
@@ -256,11 +342,13 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 1. In a folder with no `state/state.md`, copy `<crew>/templates/workspace/` into it, then ask the owner what to do.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
 3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
-   `<crew>/skills/{s}/flows/<flow>.md` before you brief it. Ask the owner every question yourself.
+   `<crew>/skills/{s}/flows/<flow>.md` before you brief it. Pass the table's model as the Agent tool's `model` when
+   it is a Claude alias; a model at another provider is the role's to call, and its brief says how. On an agent
+   other than Claude Code, run the role yourself and make the same calls. Ask the owner every question yourself.
 4. Journal what ran in `<ws>/journal/<date>.md`, and update `<ws>/state/state.md`.
 
-| Flow | Role | At once | What it does |
-|---|---|---|---|
+| Flow | Role | Model | At once | What it does |
+|---|---|---|---|---|
 {rows}
 
 ## Acts that wait for the owner

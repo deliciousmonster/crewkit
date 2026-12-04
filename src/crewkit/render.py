@@ -132,16 +132,32 @@ def standard(config: dict, *, prog: str, skill: str, prefix: str, workspace: str
     pointer in .claude/agents/<prefix><role>.md; then .claude/roles.json. `config` is crewkit.schema.load's."""
     agents, crew, tools, models = (config[n] for n in ("agents", "crew", "tools", "models"))
     note, command, briefs = notice(f"{prog} render", sources), f"{prog} render", f"skills/{skill}/roles"
+    from crewkit import models as model_refs
+
+    tasks = config.get("tasks") or {}
     roles = {prefix + kit.kebab(r): r for r, spec in (crew.get("roles") or {}).items() if (spec or {}).get("claude_code")}
     files = {}
     for name, role in roles.items():
         code = crew["roles"][role]["claude_code"]
-        flows = "\n".join(f"- `<crew>/skills/{skill}/flows/{f}.md`" for f in code.get("flows") or []) or "None."
+        choice = model_refs.for_role(models, agents, role)
+
+        def flow_line(f, role=role, choice=choice):
+            line = f"- `<crew>/skills/{skill}/flows/{f}.md`"
+            if f in tasks and tasks[f].get("agent") == role:
+                c = model_refs.for_task(models, agents, tasks, f)
+                if c.text != choice.text:
+                    line += (f" (on `{c.text}`: the Lead briefs you at that model)" if c.provider == "anthropic" else
+                             f" (on `{c.text}`: hand its drafting and judging to `{prog} model run {c.text}`, as "
+                             "Your model says)")
+            return line
+
+        flows = "\n".join(flow_line(f) for f in code.get("flows") or []) or "None."
+        bridge = ["", model_refs.bridge(choice, "crewkit")] if choice.provider != "anthropic" else []
         files[f"{briefs}/{kit.kebab(role)}.md"] = "\n".join([
-            *opening(note, agents[role], collapse), "", "## Your flows", "", flows, "",
+            *opening(note, agents[role], collapse), "", "## Your flows", "", flows, *bridge, "",
             *capabilities_section(tools, role, collapse), "", SUBAGENT_RULES.replace("{prog}", prog), ""])
-        files[f".claude/agents/{name}.md"] = pointer(name, collapse(code["description"]),
-                                                     kit.model(models, agents[role]["tier"]),
+        claude = choice.model if choice.provider == "anthropic" else kit.model(models, agents[role]["tier"])
+        files[f".claude/agents/{name}.md"] = pointer(name, collapse(code["description"]), claude,
                                                      f"{{crew_path}}/{briefs}/{kit.kebab(role)}.md", note)
     parallel = {r: ((s or {}).get("claude_code") or {}).get("parallel", {}).get("max", 0)
                 for r, s in (crew.get("roles") or {}).items()}

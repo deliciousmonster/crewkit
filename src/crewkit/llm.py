@@ -40,12 +40,27 @@ def backend(key_file: Path | None = None) -> str:
 
 
 def model_id(models: dict, tier: str) -> str:
-    runtime = models["runtimes"]["crewai"]
-    return models["providers"][runtime["provider"]][tier]
+    """The model id a tier or model reference names for the crewai runtime (crewkit.models)."""
+    from crewkit import models as refs
+
+    return refs.resolve(models, tier, models["runtimes"]["crewai"]["provider"]).model
 
 
 def llm(models: dict, tier: str, key_file: Path | None = None):
-    model = model_id(models, tier)
+    """The CrewAI LLM for a tier or a model reference. A Claude model bills the backend (plan through `claude -p`, or
+    the Anthropic key); a model at another provider bills that provider's key, through LiteLLM."""
+    from crewkit import models as refs
+
+    runtime = models["runtimes"]["crewai"]
+    choice = refs.resolve(models, tier, runtime["provider"])
+    if choice.provider != "anthropic":
+        from crewai import LLM
+
+        provider = refs.PROVIDERS[choice.provider]
+        if not os.environ.get(provider.key_env):
+            raise SystemExit(f"{choice.text} runs headless on its API key; set {provider.key_env}")
+        return LLM(model=provider.litellm + choice.model)
+    model = choice.model
     if backend(key_file) == "plan":
         from crewkit.plan_llm import ClaudePlanLLM
 
@@ -57,4 +72,4 @@ def llm(models: dict, tier: str, key_file: Path | None = None):
             raise SystemExit(f"the api backend needs ANTHROPIC_API_KEY or {key_file}")
         # Read at the point of use, handed over in the environment, never printed.
         os.environ["ANTHROPIC_API_KEY"] = key_file.read_text().strip()
-    return LLM(model=models["runtimes"]["crewai"].get("prefix", "") + model)
+    return LLM(model=runtime.get("prefix", "") + model)
