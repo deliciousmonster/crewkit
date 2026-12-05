@@ -1,3 +1,4 @@
+# Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
 lead:
   role: Lead
   goal: 'Run /example for the owner: A research desk for one owner: it reads the sources the owner names on a topic,

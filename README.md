@@ -102,10 +102,15 @@ folder it should work in: `/employ ~/JobSearch`, `/developer ~/src/app`.
 The agent interviews you in rounds: the work and what a good week of it produces, the repeatable flows, the roles
 (and how careful each must be), the model each role and flow runs on and at which provider, what each connects to
 (web, files, mail, an MCP server, a CLI), the acts that need your approval, what it writes, and what runs on a
-schedule. Your answers become a `crew.spec.yaml` you review in plain
-terms. On your approval crewkit generates the crew as a new git repository in the crews folder that passes its own
-tests, offers to install it, and separately offers to create a private GitHub repository for it. Once that exists,
-anyone can install it the way step 2 does.
+schedule. The interview is crewkit's own (`crewkit interview`): it asks in the order the answers depend on each other,
+checks each one, and drafts the flows, connections and roles for you to accept, edit or redo. Your answers become a
+`crew.spec.yaml` you review in plain terms. On your approval crewkit generates the crew as a new git repository in
+the crews folder that passes its own tests, offers to install it, and separately offers to create a private GitHub
+repository for it. Once that exists, anyone can install it the way step 2 does.
+
+The crew's `crew.spec.yaml` stays its source: its config, `main.py`, guard entry, `[tool.crewkit]` tables and
+contract test are generated from it by `crewkit spec generate`, the same bytes every time, and `--check` (and the
+contract test) fail when a file drifts. `crewkit spec extract <crew>` writes the spec for a crew built by hand.
 
 ### Managing crews
 
@@ -350,7 +355,9 @@ The rest of this page documents each module.
 | `crewkit.worktrees` | Worktrees beside their repository, in `<repo>.worktrees/`: add, list (what removing each would lose), prune, move, and Claude Code's `WorktreeCreate`/`WorktreeRemove` hooks |
 | `crewkit.models` | Model references (tier, provider:tier, provider/model) per role and task, the providers and how each bills (`plan` through its CLI, `api` through its key), and `crewkit model run` and `show` |
 | `crewkit.home` | Where crewkit and its crews live, the owner's saved choices (`~/.config/crewkit/config.json`: crews folder, agent, backend), and the home repository: `init`, `sync` (each crew a pinned submodule) and `restore` |
-| `crewkit.crewspec` | The crew spec the `/crewkit new` interview writes: `check(spec)`, and `files(spec)`, the config, skill and flows it generates |
+| `crewkit.crewspec` | The compact crew spec the `/crewkit new` interview writes: `check(spec)`, `config(spec)` and `files(spec)`, the config, skill and flows it generates |
+| `crewkit.generate` | The version-2 crew spec, a crew's one source: `extract(root)` from a crew's config (comments kept), `files(text)` and `generate(root, check)`, the config, `main.py`, guard entry, install tables and contract test |
+| `crewkit.interview` | An interview as data: questions whose options, default or answer are a literal, a registered function or an inference (`crewkit model run`), each answer checked and recorded with its source; `run` (a terminal), `next`/`answer` (JSON, for an agent), `Replay` for recorded inference |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
 
 `CREW_LLM_BACKEND` is `api` (CrewAI's Anthropic provider and `ANTHROPIC_API_KEY`), `plan` (`claude -p`,

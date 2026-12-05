@@ -1,104 +1,193 @@
+# examplecrew's crew spec: the one source of its config and its frame. Edit it, then `crewkit spec generate`,
+# which writes src/examplecrew/config/, main.py, guard.py and the install tables from it; `crewkit spec generate
+# --check` (and the crew's contract test) fail when they differ.
+version: 2
 name: examplecrew
 skill: example
-purpose: 'A research desk for one owner: it reads the sources the owner names on a topic, writes a sourced brief,
-  has it checked, and drafts the email that sends it.
+purpose: 'A research desk for one owner: it reads the sources the owner names on a topic, writes a sourced brief, has
+  it checked, and drafts the email that sends it.'
+install: |
+  [tool.crewkit]
+  name = "examplecrew"
+  skills = ["example"]
+  bin = ["examplecrew"]
+  agents_dir = ".claude/agents"
 
-  '
-roles:
-  researcher:
-    title: Researcher
-    goal: Find and read what the named sources say on the topic, and keep what was read.
-    backstory: Reads widely and quotes exactly; records the address and date of every page it relies on.
-    tier: light
-    flows:
-    - research
+  [tool.crewkit.flows]
+  tools = "src/examplecrew/config/tools.yaml"
+  crew = "src/examplecrew/config/crew.yaml"
+  path = "skills/example/flows/{flow}.md"
+
+  [[tool.crewkit.hooks]]
+  event = "PreToolUse"
+  matcher = "Bash|Monitor|mcp__.*|Agent|Task|Edit|Write|WebFetch|WebSearch"
+  command = "{crew_path}/.venv/bin/python {crew_path}/src/examplecrew/guard.py"
+
+  [[tool.crewkit.hooks]]
+  event = "Stop"
+  command = "{crew_path}/.venv/bin/python -I -m crewkit.stopline example || true"
+config:
+  agents:
+    lead:
+      role: Lead
+      goal: 'Run /example for the owner: A research desk for one owner: it reads the sources the owner names on a topic,
+        writes a sourced brief, has it checked, and drafts the email that sends it.'
+      backstory: The main session. It briefs each role, reads what comes back, asks the owner every question, and decides
+        what runs next.
+      tier: deep
+    researcher:
+      role: Researcher
+      goal: Find and read what the named sources say on the topic, and keep what was read.
+      backstory: Reads widely and quotes exactly; records the address and date of every page it relies on.
+      tier: light
+    writer:
+      role: Writer
+      goal: Turn the research into a brief the owner can send.
+      backstory: Writes plainly and cites the evidence file behind each claim; marks what the sources did not settle.
+      tier: standard
+    reviewer:
+      role: Reviewer
+      goal: Check every claim in a brief against the evidence before it goes out.
+      backstory: Assumes each claim is wrong until a source in evidence/ supports it.
+      tier: deep
+  tasks:
+    research:
+      description: read the sources on one topic and keep what they say
+      expected_output: The paths written and a short report.
+      agent: researcher
+    draft:
+      description: write the brief from the research
+      expected_output: The paths written and a short report.
+      agent: writer
+    review:
+      description: check a brief's claims against the evidence
+      expected_output: The paths written and a short report.
+      agent: reviewer
+  crew:
+    process: hierarchical
+    manager: lead
+    inputs:
+    - workspace
+    roles:
+      lead:
+        knowledge: []
+      researcher:
+        knowledge: []
+        claude_code:
+          description: 'Use for /example''s Research flow: Find and read what the named sources say on the topic, and
+            keep what was read.'
+          flows:
+          - research
+          parallel:
+            max: 3
+            split: one item each
+      writer:
+        knowledge: []
+        claude_code:
+          description: 'Use for /example''s Draft flow: Turn the research into a brief the owner can send.'
+          flows:
+          - draft
+      reviewer:
+        knowledge: []
+        claude_code:
+          description: 'Use for /example''s Review flow: Check every claim in a brief against the evidence before it
+            goes out.'
+          flows:
+          - review
+    schedules:
+    - name: monday-brief
+      cron: 7 8 * * 1
+      flow: research
+  tools:
     capabilities:
-    - read
-    - web
-    - write
-    parallel: 3
-  writer:
-    title: Writer
-    goal: Turn the research into a brief the owner can send.
-    backstory: Writes plainly and cites the evidence file behind each claim; marks what the sources did not settle.
-    tier: standard
-    flows:
-    - draft
-    capabilities:
-    - read
-    - write
-  reviewer:
-    title: Reviewer
-    goal: Check every claim in a brief against the evidence before it goes out.
-    backstory: Assumes each claim is wrong until a source in evidence/ supports it.
-    tier: deep
-    flows:
-    - review
-    capabilities:
-    - read
-flows:
-  research:
-    title: Research
-    description: read the sources on one topic and keep what they say
-    starts: The owner names a topic and the sources to read.
-    steps:
-    - Read each source the brief names, and search for what it misses.
-    - Save each page read to evidence/<date>/, with its address and the date read.
-    - 'Report: the sources read, the five findings that matter most, and what no source answered.'
-    outputs:
-    - evidence/
-  draft:
-    title: Draft
-    description: write the brief from the research
-    starts: A research run has finished.
-    steps:
-    - Read the research report and every evidence file it names, whole.
-    - Write briefs/<date>-<topic>.md, citing the evidence file behind each claim.
-    - 'Report: the path, and anything the evidence did not settle.'
-    outputs:
-    - briefs/
-  review:
-    title: Review
-    description: check a brief's claims against the evidence
-    starts: A draft is written.
-    steps:
-    - Check each claim in the brief against the evidence file it cites.
-    - 'Report: each claim that fails, with why, or that the brief holds.'
-capabilities:
-  read:
-    summary: Read and search the workspace and the crew's files.
-    tools:
-    - Read
-    - Grep
-    - Glob
-  write:
-    summary: Write files in the workspace.
-    tools:
-    - Write
-    - Edit
-  web:
-    summary: Search the web and read pages.
-    tools:
-    - WebSearch
-    - WebFetch
-connections:
-  mail:
-    kind: mcp
-    server: claude_ai_Gmail
-    tools:
-    - create_draft
-    summary: Leave the brief as a draft email in the owner's mail.
-    writes: true
-approvals:
-  send:
-    description: Leave the brief as a draft email to the recipients the owner names.
-    rules:
-    - mcp__claude_ai_Gmail__create_draft
-never:
-- mcp__claude_ai_Gmail__send_message
-outputs:
-  briefs/: The briefs, one file each, by date and topic.
-schedules:
-- name: monday-brief
-  cron: 7 8 * * 1
-  flow: research
+      read:
+        roles:
+        - lead
+        - researcher
+        - writer
+        - reviewer
+        summary: Read and search the workspace and the crew's files.
+        claude_code:
+          tools:
+          - Read
+          - Grep
+          - Glob
+      write:
+        roles:
+        - lead
+        - researcher
+        - writer
+        summary: Write files in the workspace.
+        claude_code:
+          tools:
+          - Write
+          - Edit
+      web:
+        roles:
+        - lead
+        - researcher
+        summary: Search the web and read pages.
+        claude_code:
+          tools:
+          - WebSearch
+          - WebFetch
+      mail:
+        roles:
+        - lead
+        summary: Leave the brief as a draft email in the owner's mail.
+        outbound: true
+        claude_code:
+          tools:
+          - mcp__claude_ai_Gmail__create_draft
+      approve_send:
+        roles:
+        - lead
+        outbound: true
+        summary: Leave the brief as a draft email to the recipients the owner names.
+        claude_code:
+          tools:
+          - mcp__claude_ai_Gmail__create_draft
+          ask:
+          - mcp__claude_ai_Gmail__create_draft
+    never:
+      claude_code:
+        deny:
+        - Bash(rm -rf *)
+        - Bash(git push --force *)
+        - Bash(git reset --hard *)
+        - mcp__claude_ai_Gmail__send_message
+      subagents:
+      - Bash(git commit *)
+      - Bash(git push *)
+  models:
+    tiers:
+      deep: the Lead's judgment, and roles that must be careful
+      standard: most work
+      light: reading and sorting at volume
+    providers:
+      anthropic:
+        deep: claude-opus-5-5
+        standard: claude-sonnet-5-5
+        light: claude-haiku-5-5
+    runtimes:
+      claude_code:
+        provider: anthropic
+        aliases:
+          deep: opus
+          standard: sonnet
+          light: haiku
+  layout:
+    paths:
+      agents: AGENTS.md
+      state: state/state.md
+      journal: journal
+      evidence: evidence
+    map:
+    - path: state/state.md
+      holds: What is true now, and what is next.
+    - path: journal/
+      holds: 'One file a day: what ran and what it showed.'
+    - path: evidence/
+      holds: What each run read, by date.
+    - path: briefs/
+      holds: The briefs, one file each, by date and topic.

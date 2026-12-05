@@ -1,11 +1,17 @@
-# `examplecrew <command>`: crewkit's installer, `sdlc` and `wake`, then this crew's own commands (crewkit.app).
+# Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
+# `examplecrew <command>`: crewkit's installer, `sdlc`, `wake` and `console`, then this crew's commands
+# (crewkit.app).
 import sys
 from pathlib import Path
 
 from crewkit import app
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMANDS = {"render": "examplecrew.render:main", "path": "examplecrew.main:path"}
+INSTALLER = app.INSTALLER
+COMMANDS = {
+    "render": "examplecrew.render:main",
+    "path": "examplecrew.main:path",
+}
 
 
 def path(argv=None) -> int:
@@ -16,3 +22,7 @@ def path(argv=None) -> int:
 
 def main(argv=None):
     sys.exit(app.main("examplecrew", ROOT, COMMANDS, argv))
+
+
+if __name__ == "__main__":
+    main()

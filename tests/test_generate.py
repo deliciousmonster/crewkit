@@ -17,6 +17,8 @@ class Generate(unittest.TestCase):
         shutil.copytree(EXAMPLE, self.crew, ignore=shutil.ignore_patterns(".venv", "__pycache__"))
         (self.crew / "crew.spec.yaml").unlink()
         cfg = self.crew / "src" / "examplecrew" / "config"
+        for f in cfg.glob("*.yaml"):  # as a crew written by hand has them: no generated header
+            f.write_text(f.read_text().removeprefix(generate.HEADER))
         (cfg / "agents.yaml").write_text("# The agents.\n# Two lines of comment.\n\n"
                                          + (cfg / "agents.yaml").read_text() + "\n\n")
         self.before = {p.name: p.read_text() for p in cfg.glob("*.yaml")}

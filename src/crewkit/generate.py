@@ -70,6 +70,37 @@ def _scalar(key: str, value: str) -> str:
     return yaml.safe_dump({key: value}, sort_keys=False, allow_unicode=True, width=116).rstrip("\n")
 
 
+def _head(name: str, pkg: str) -> list[str]:
+    return [f"# {name}'s crew spec: the one source of its config and its frame. Edit it, then `crewkit spec generate`,",
+            f"# which writes src/{pkg}/config/, main.py, guard.py and the install tables from it; `crewkit spec generate",
+            "# --check` (and the crew's contract test) fail when they differ.", "version: 2"]
+
+
+def _install_lines(install: str | None) -> list[str]:
+    if not install:
+        return []
+    return ["install: |", *[("  " + line) if line.strip() else "" for line in install.rstrip("\n").split("\n")]]
+
+
+def _section_lines(section: str, text: str) -> list[str]:
+    return [f"  {section}:", *[(" " * INDENT + line) if line.strip() else "" for line in text.rstrip("\n").split("\n")]]
+
+
+def from_compact(spec: dict, install: str | None = None) -> str:
+    """The text of a version-2 spec for a compact (version-1) spec, the interview's: its config as crewspec makes it."""
+    problems = crewspec.check(spec)
+    if problems:
+        raise SpecError("; ".join(problems))
+    pkg = spec["name"].replace("-", "_")
+    lines = [*_head(spec["name"], pkg), _scalar("name", spec["name"]), _scalar("skill", spec["skill"]),
+             _scalar("purpose", " ".join(str(spec["purpose"]).split())), *_install_lines(install), "config:"]
+    for section, data in crewspec.config(spec).items():
+        lines += _section_lines(section, yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110))
+    out = "\n".join(lines) + "\n"
+    check_text(out)
+    return out
+
+
 def extract(root: Path) -> str:
     """The text of a version-2 spec for the crew at `root`, from its pyproject and config folder."""
     root = Path(root).resolve()
@@ -78,9 +109,7 @@ def extract(root: Path) -> str:
     name = kit.get("name") or project.get("name") or root.name
     skills = kit.get("skills") or [crewspec_skill(name)]
     pkg = package_of(root, name)
-    lines = [f"# {name}'s crew spec: the one source of its config. Edit it, then `crewkit spec generate`, which writes",
-             f"# src/{pkg}/config/ from it; `crewkit spec generate --check` (and the crew's tests) fail when they differ.",
-             "version: 2",
+    lines = [*_head(name, pkg),
              _scalar("name", name),
              _scalar("skill", skills[0])]
     if pkg != name.replace("-", "_"):
@@ -89,10 +118,7 @@ def extract(root: Path) -> str:
     if command != name:
         lines.append(_scalar("command", command))
     lines.append(_scalar("purpose", project.get("description") or name))
-    install = install_region(root / "pyproject.toml")
-    if install:
-        lines.append("install: |")
-        lines += [("  " + line) if line.strip() else "" for line in install.rstrip("\n").split("\n")]
+    lines += _install_lines(install_region(root / "pyproject.toml"))
     lines.append("config:")
     folder = root / "src" / pkg / "config"
     for section in SECTIONS:
@@ -104,8 +130,7 @@ def extract(root: Path) -> str:
             text = text[len(HEADER):]
         if "\t" in text:
             raise SpecError(f"{path}: a tab; YAML config is indented with spaces")
-        lines.append(f"  {section}:")
-        lines += [(" " * INDENT + line) if line.strip() else "" for line in text.rstrip("\n").split("\n")]
+        lines += _section_lines(section, text)
     out = "\n".join(lines) + "\n"
     check_text(out)
     return out
@@ -169,13 +194,15 @@ def expand(spec: dict) -> dict:
             "config": crewspec.config(spec)}
 
 
-def files(text: str, root: Path | None = None) -> dict[str, str]:
-    """{path relative to the crew's root: text} for every file the spec generates. `root`, when given, is the crew
-    whose pyproject.toml the install tables are spliced into."""
+def files(text: str, root: Path | None = None, pyproject: str | None = None) -> dict[str, str]:
+    """{path relative to the crew's root: text} for every file the spec generates. The install tables are spliced
+    into `pyproject` (the text of the crew's pyproject.toml), or into `root`'s when that is given."""
     spec = check_text(text)
     spec = expand(spec)
     pkg = str(spec.get("package") or spec["name"].replace("-", "_"))
-    out = frame(spec, pkg, root)
+    if pyproject is None and root is not None and (Path(root) / "pyproject.toml").is_file():
+        pyproject = (Path(root) / "pyproject.toml").read_text(encoding="utf-8")
+    out = frame(spec, pkg, pyproject)
     for section, data in (spec.get("config") or {}).items():
         if section not in SECTIONS:
             raise SpecError(f"config.{section}: not one of crewkit's config files ({', '.join(SECTIONS)})")
@@ -277,7 +304,7 @@ def contract_py(spec: dict, pkg: str) -> str:
     check = (spec.get("render_check") or ["--check"]) if render_kind(spec) == "command" else ["--check"]
     return "\n".join([
         PY_HEADER + "# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, and its",
-        "# rendered files are current.", "import io", "import unittest", "from contextlib import redirect_stdout",
+        "# rendered files are current, and its guard denies its never-list.", "import io", "import json", "import re", "import unittest", "from contextlib import redirect_stdout",
         "from pathlib import Path", "", "from crewkit import app, generate, schema", "",
         f"from {pkg}.main import COMMANDS", "", "ROOT = Path(__file__).resolve().parents[1]", "", "",
         "class Contract(unittest.TestCase):", "    def test_the_spec_generates_the_crew(self):",
@@ -286,7 +313,20 @@ def contract_py(spec: dict, pkg: str) -> str:
         f'        self.assertEqual(schema.check(schema.load(ROOT / "src" / "{pkg}" / "config")), [])', "",
         "    def test_the_rendered_files_are_current(self):", "        out = io.StringIO()", "        with redirect_stdout(out):",
         f'            code = app.run("{prog}", "render", COMMANDS["render"], {check!r})',
-        "        self.assertEqual(code, 0, out.getvalue())", "", "",
+        "        self.assertEqual(code, 0, out.getvalue())", "",
+        "    def test_the_guard_denies_every_rule_on_the_never_list(self):",
+        f"        from {pkg} import guard", "",
+        "        policy = json.loads(guard.ROLES.read_text())",
+        '        agent = next(iter(policy["agents"]))',
+        f'        deny = (schema.load(ROOT / "src" / "{pkg}" / "config")["tools"].get("never") or {{}}).get("claude_code") or {{}}',
+        '        for rule in deny.get("deny") or []:',
+        "            if re.search(r\"\\bgit (-C|-c|--git-dir|--work-tree) \\*\", rule):",
+        "                continue  # settings.json's form: the guard reads past `git -C <dir>` and matches the plain rule",
+        '            if rule.startswith("Bash("):',
+        '                event = {"tool_name": "Bash", "tool_input": {"command": rule[5:-1].replace("*", "x")}}',
+        "            else:",
+        '                event = {"tool_name": rule, "tool_input": {}}',
+        '            self.assertIsNotNone(guard.pre(event | {"agent_type": agent}, policy), rule)', "", "",
         'if __name__ == "__main__":', "    unittest.main()", ""])
 
 
@@ -323,9 +363,12 @@ def _region(lines: list[str]) -> tuple[int, int] | None:
 
 
 def install_region(pyproject: Path) -> str | None:
-    if not pyproject.is_file():
-        return None
-    lines = pyproject.read_text(encoding="utf-8").split("\n")
+    return install_text(pyproject.read_text(encoding="utf-8")) if pyproject.is_file() else None
+
+
+def install_text(pyproject: str) -> str | None:
+    """The [tool.crewkit*] tables of a pyproject.toml's text, or None."""
+    lines = pyproject.split("\n")
     r = _region(lines)
     return "\n".join(lines[r[0]:r[1]]) + "\n" if r else None
 
@@ -339,13 +382,13 @@ def splice(pyproject_text: str, install: str) -> str:
     return "\n".join([*lines[:r[0]], *body, *lines[r[1]:]])
 
 
-def frame(spec: dict, pkg: str, root: Path | None) -> dict[str, str]:
+def frame(spec: dict, pkg: str, pyproject: str | None) -> dict[str, str]:
     out = {f"src/{pkg}/main.py": main_py(spec, pkg), f"src/{pkg}/guard.py": guard_py(spec, pkg),
            "tests/test_contract.py": contract_py(spec, pkg)}
     if render_kind(spec) == "standard":
         out[f"src/{pkg}/render.py"] = render_py(spec, pkg)
-    if spec.get("install") and root is not None and (root / "pyproject.toml").is_file():
-        out["pyproject.toml"] = splice((root / "pyproject.toml").read_text(encoding="utf-8"), spec["install"])
+    if spec.get("install") and pyproject is not None:
+        out["pyproject.toml"] = splice(pyproject, spec["install"])
     return out
 
 

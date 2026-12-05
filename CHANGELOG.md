@@ -4,6 +4,26 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.30.0 (2026-12-04)
+
+- `crewkit interview run|next|answer|status|check`: an interview is a YAML file of questions, each with a type, the
+  path its answer fills, what it needs answered first and when to ask it. Its `options`, `default` or `answer` is a
+  literal, a registered function or an inference (one call through `crewkit model run`, seeing only the answers and
+  declared inputs), checked by a function and confirmed by the owner when it asks for that. The record beside the
+  output keeps each answer's source (answered, default, derived, inferred, edited, agent); the same answers and
+  recorded replies (`--replies`) give the same bytes. `--agent` hands each inference to the agent as a draft.
+- The crew interview is the first: `/crewkit new` runs it instead of interviewing from the skill's prose.
+- A crew spec at version 2 is a crew's one source: name, skill, purpose, its commands (`cli:`), the headless run, its
+  guard checks, its install tables (`install:`), and each config file whole under `config:`, comments kept.
+  `crewkit spec extract <crew>` writes it for a crew built by hand; `crewkit spec generate [--check]` writes the
+  config, `src/<pkg>/main.py`, `src/<pkg>/guard.py`, `render.py` (standard briefs), the `[tool.crewkit]` tables and
+  `tests/test_contract.py` from it.
+- `crewkit new` writes a version-2 spec and generates its frame from it; the scaffold no longer carries `main.py`,
+  `guard.py`, `render.py` or `tests/test_crew.py`.
+
+Consumers: optional. A crew adopts the spec with `crewkit spec extract`, then names its commands, headless run and
+guard checks in it and runs `crewkit spec generate`; its hand-written `main.py` and guard entry are replaced.
+
 ## 0.29.0 (2026-12-04)
 
 - An action can name a `status:` provider, which prints `{"set": true|false, "summary": ...}`, and an `undo:

@@ -55,11 +55,17 @@ def example(name: str = "examplecrew", skill: str | None = None) -> dict:
 
 
 def plan(spec: dict) -> dict:
-    """{relative path: text} for every file the crew starts with, before the rendered ones."""
+    """{relative path: text} for every file the crew starts with, before the rendered ones: the scaffold, the skill
+    and flows the compact spec writes (the owner's from then on), the version-2 spec, and what it generates."""
+    from crewkit import generate
+
     vals = values(spec["name"], spec["skill"])
     out = {fill(str(f.relative_to(TEMPLATE)), vals): fill(f.read_text(), vals)
            for f in sorted(TEMPLATE.rglob("*")) if f.is_file() and "__pycache__" not in f.parts}
-    return out | crewspec.files(spec)
+    out |= {k: v for k, v in crewspec.files(spec).items() if k.startswith("skills/")}
+    text = generate.from_compact(spec, generate.install_text(out["pyproject.toml"]))
+    out["crew.spec.yaml"] = text
+    return out | generate.files(text, pyproject=out["pyproject.toml"])
 
 
 def create(target: Path, spec: dict) -> list[str]:
