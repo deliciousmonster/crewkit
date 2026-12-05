@@ -18,7 +18,7 @@ from crewkit.commands import dispatch
 INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "uninstall": "Remove what install added.",
              "doctor": "Check the prerequisites.", "update": "Report a clone or crewkit pin that is behind; change nothing.",
              "lint": "Check every flow's **Tools:** line, and the crew's config against crewkit's schema."}
-CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console"}
+CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console", "workspace": "crewkit.rebuild"}
 
 
 def table(commands: dict) -> dict:
@@ -65,6 +65,10 @@ def main(prog: str, root: Path, commands: dict, argv: list | None = None, defaul
         from crewkit import console
 
         return console.main(argv[1:], root=root, prog=prog)
+    if word == "workspace" and "workspace" not in commands:  # crewkit's rebuild over the crew's layout and template
+        from crewkit import rebuild
+
+        return rebuild.crew_main(argv[1:], root=root, prog=prog)
     rows = table(commands)
     if word in rows:
         return run(prog, word, rows[word], argv[1:])

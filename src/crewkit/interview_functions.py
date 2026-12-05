@@ -115,3 +115,61 @@ def spec_block(ctx: Ctx, key: str, ignore: list[str] | None = None) -> list[str]
 @function("env")
 def env(ctx: Ctx, name: str) -> str:
     return os.environ.get(name, "")
+
+
+@function("from_file")
+def from_file(ctx: Ctx, path: str, field: str):
+    """A value already in a workspace file, offered as the default: args `path` (relative to the output's folder, so
+    `../facts/facts.yaml` from state/onboard.yaml) and `field` (dotted); None when the file or the field is empty."""
+    import yaml
+
+    from crewkit.onboard import UNSET, get as field_of
+
+    f = ctx.folder / path
+    doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+    value = field_of(doc, field, None)
+    return None if value is UNSET or value in ("", [], {}) else value
+
+
+@function("answer_of")
+def answer_of(ctx: Ctx, field: str):
+    """An earlier answer, offered as this one's default: args `field` (dotted)."""
+    return get(ctx.doc, field)
+
+
+def _crew_spec(ctx: Ctx) -> dict:
+    import yaml
+
+    f = ctx.folder / "crew.spec.yaml"
+    return (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+
+
+@function("tool_name")
+def tool_name(ctx: Ctx) -> list[str]:
+    """A command word no command of the crew's (crewkit's or its own) already is."""
+    import re
+
+    from crewkit.tool import commands
+
+    name = str(ctx.value or "")
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
+        return ["lowercase letters, digits and dashes, starting with a letter"]
+    return [f"`{name}` is already a command"] if name in commands(_crew_spec(ctx)) else []
+
+
+@function("skill_files")
+def skill_files(ctx: Ctx) -> list[dict]:
+    """The crew's skill files, each a choice: SKILL.md first, then its flows and modes."""
+    root = ctx.folder
+    files = sorted((root / "skills").rglob("*.md"), key=lambda f: (f.name != "SKILL.md", str(f)))
+    return [{"value": str(f.relative_to(root)), "label": str(f.relative_to(root))} for f in files
+            if "/roles/" not in str(f)]
+
+
+@function("tool_usage")
+def tool_usage(ctx: Ctx) -> str:
+    spec = _crew_spec(ctx)
+    prog = str(spec.get("command") or spec.get("name") or "<crew>")
+    return (f"`{prog} {get(ctx.doc, 'name')} --ws <ws>` {str(get(ctx.doc, 'purpose') or '').rstrip('.')[:1].lower()}"
+            f"{str(get(ctx.doc, 'purpose') or '').rstrip('.')[1:]}. With `--check` it says what it would do and "
+            "changes nothing.")

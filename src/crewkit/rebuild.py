@@ -1,0 +1,406 @@
+# Rebuild a crew's workspace from what its flows wrote. The crew's config/layout.yaml accounts for every file a
+# workspace can hold:
+#
+#   generate: [module:function, ...]   each returns {path: text or bytes} computed from the workspace: the derived
+#                                      files (the map in AGENTS.md, a table rebuilt from a log, a resume rendered
+#                                      from the record). `map` names crewkit's own: the layout's map, rewritten.
+#   files: [{path: <glob>, kind: source | template | junk, by: <who writes it>}, ...]
+#                                      every other file, first match wins. `source` is what a flow wrote (`by` names
+#                                      the flow); `junk` is dropped. A file the crew's templates/workspace/ holds is
+#                                      kind template without a rule: the template starts it, a flow or the owner may
+#                                      edit it. `*` stays in one folder, `**` crosses them; junk rules match first.
+#
+# `build` copies the sources into a new folder, adds the template files the workspace lacks, runs the generators in
+# order and writes the build record; a file no rule names stops a rebuild. `verify` builds twice into a scratch folder
+# (the sources linked, not copied) and passes when the second build changes nothing: the rebuild is a fixed point.
+import argparse
+import hashlib
+import importlib
+import os
+import re
+import shutil
+import sys
+import tempfile
+from collections import Counter
+from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version as dist_version
+from pathlib import Path
+
+import yaml
+
+from crewkit.layout import WorkspaceLayout
+from crewkit.workspace import skeleton, vcs_of
+
+KINDS = ("source", "template", "junk")
+SKIP_DIRS = {".git"}
+KEEP = ("kept", "current")  # what a second build may report
+
+
+def glob_rx(pattern: str) -> re.Pattern:
+    """A path glob as a regex: `**/` any folders (or none), `**` anything, `*` and `?` within one name; a trailing `/`
+    means everything below."""
+    if pattern.endswith("/"):
+        pattern += "**"
+    out, i = "", 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif pattern[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile(out + r"\Z")
+
+
+@dataclass(frozen=True)
+class Rule:
+    path: str
+    kind: str
+    by: str = ""
+
+    def matches(self, rel: str) -> bool:
+        return bool(glob_rx(self.path).match(rel))
+
+
+@dataclass
+class Spec:
+    """What a crew's workspace is made of: its layout (with `generate:` and `files:`), its template, its name."""
+    layout: WorkspaceLayout
+    template: Path
+    crew: str
+    version: str = ""
+    root: Path | None = None  # the crew's clone; default the folder above templates/
+    rules: list[Rule] = field(init=False)
+    generate: list[str] = field(init=False)
+
+    def __post_init__(self):
+        self.rules = [Rule(r["path"], r["kind"], r.get("by", "")) for r in self.layout.data.get("files") or []]
+        bad = [r.path for r in self.rules if r.kind not in KINDS]
+        if bad:
+            raise ValueError(f"layout files: unknown kind for {', '.join(bad)} (one of {', '.join(KINDS)})")
+        self.generate = list(self.layout.data.get("generate") or [])
+        self.root = Path(self.root) if self.root else Path(self.template).parents[1]
+        self.onboard = self.layout.data.get("onboard") or {}
+        self._rx = [(glob_rx(r.path), r) for r in self.rules]
+        if not self.version:
+            try:
+                self.version = dist_version(self.crew)
+            except PackageNotFoundError:
+                self.version = "unknown"
+
+    @property
+    def record(self) -> str:
+        return str(self.layout.paths.get("build", "state/build.yaml"))
+
+    @property
+    def template_files(self) -> set[str]:
+        if not hasattr(self, "_template"):
+            self._template = {str(f.relative_to(self.template)) for f in self.template.rglob("*") if f.is_file()}
+        return self._template
+
+    def classify(self, rel: str) -> Rule | None:
+        """The junk rules first, then a file the template holds (kind template), then the first rule that matches."""
+        junk = next((r for rx, r in self._rx if r.kind == "junk" and rx.match(rel)), None)
+        if junk:
+            return junk
+        if rel in self.template_files:
+            return Rule(rel, "template", "templates/workspace")
+        return next((r for rx, r in self._rx if r.kind != "junk" and rx.match(rel)), None)
+
+
+@dataclass
+class Ctx:
+    """What a generator reads: `ws`, the folder being built (sources and every earlier generator's output)."""
+    ws: Path
+    spec: Spec
+
+
+def walk(ws: Path) -> list[str]:
+    out = []
+    for d, dirs, files in os.walk(ws):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
+        out += [os.path.relpath(os.path.join(d, f), ws) for f in files]
+    return sorted(out)
+
+
+def resolve(ref: str):
+    if ref == "map":
+        return map_file
+    mod, _, attr = ref.partition(":")
+    return getattr(importlib.import_module(mod), attr or "files")
+
+
+def map_file(ctx: Ctx) -> dict:
+    """The layout's map, rendered afresh between its markers in the map file."""
+    lay = ctx.spec.layout
+    if lay.map_key not in lay.paths:
+        return {}
+    rel = str(lay.paths[lay.map_key])
+    f = ctx.ws / rel
+    return {rel: lay.map_text(f.read_text())} if f.is_file() else {}
+
+
+def _bytes(data) -> bytes:
+    return data if isinstance(data, bytes) else data.encode()
+
+
+def _place(src: Path, dst: Path, link: bool):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if link:
+        os.symlink(os.path.realpath(src), dst)
+    elif src.is_symlink():
+        os.symlink(os.readlink(src), dst)
+    else:
+        shutil.copy2(src, dst)
+
+
+def _write(dst: Path, data: bytes):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.is_symlink() or dst.exists():
+        dst.unlink()  # never through a link: in a verify build the link is the owner's file
+    dst.write_bytes(data)
+
+
+def _same(path: Path, data: bytes) -> bool:
+    try:
+        return path.is_file() and path.read_bytes() == data
+    except OSError:
+        return False
+
+
+def record_text(spec: Spec) -> str:
+    return ("# Written by the crew's `workspace rebuild`: the crew and release this folder was last built by, and the\n"
+            "# functions that regenerate its derived files. Regenerated, never edited.\n"
+            + yaml.safe_dump({"crew": spec.crew, "version": spec.version, "generate": spec.generate},
+                             sort_keys=False, allow_unicode=True))
+
+
+def build(source: Path, out: Path, spec: Spec, *, link: bool = False, strict: bool = True) -> dict:
+    """Build `out` from `source`; {path: (status, rule)}, status one of kept, current, refreshed, added, dropped,
+    unclassified. With `strict`, an unclassified file stops the build before anything is written."""
+    source, out = Path(source), Path(out)
+    files = walk(source)
+    report: dict[str, tuple[str, Rule | None]] = {}
+    for rel in files:
+        rule = spec.classify(rel)
+        report[rel] = ("unclassified", None) if rule is None else ("dropped" if rule.kind == "junk" else "kept", rule)
+    loose = [r for r, (s, _) in report.items() if s == "unclassified"]
+    if strict and loose:
+        raise ValueError(f"{len(loose)} file(s) no layout rule names, first {loose[0]}; run `workspace files` on it")
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError(f"{out} is not empty")
+    for rel, (status, _) in report.items():
+        if status != "dropped":
+            _place(source / rel, out / rel, link)
+    present = set(files)
+    for rel, text in skeleton(spec.template, vcs_of(source)).items():
+        if rel not in present and (spec.classify(rel) or Rule(rel, "template")).kind != "junk":
+            _write(out / rel, text.encode())
+            report[rel] = ("added", Rule(rel, "template", "templates/workspace"))
+    ctx = Ctx(out, spec)
+    for ref in spec.generate:
+        for rel, data in resolve(ref)(ctx).items():
+            data = _bytes(data)
+            was = report.get(rel, ("absent",))[0]
+            status = ("current" if _same(source / rel, data) else "refreshed") if rel in present else "added"
+            if was == "added" and status == "added":
+                status = "added"
+            _write(out / rel, data)
+            report[rel] = (status, Rule(rel, "derived", ref))
+    data = record_text(spec).encode()
+    status = ("current" if _same(source / spec.record, data) else "refreshed") if spec.record in present else "added"
+    _write(out / spec.record, data)
+    report[spec.record] = (status, Rule(spec.record, "derived", "crewkit.rebuild:record_text"))
+    return report
+
+
+def verify(source: Path, spec: Spec) -> tuple[dict, dict]:
+    """Build twice in a scratch folder, sources linked: (first report, second report). The workspace rebuilds
+    deterministically when the second report holds only kept and current files."""
+    with tempfile.TemporaryDirectory(prefix="crewkit-rebuild-") as t:
+        a, b = Path(t, "a"), Path(t, "b")
+        first = build(source, a, spec, link=True, strict=False)
+        second = build(a, b, spec, link=True, strict=False)
+    return first, second
+
+
+def restart(source: Path, spec: Spec) -> list[str]:
+    """Start a fresh workspace from the template and the answers `source` holds; the fields that come out different
+    (none, when onboarding regenerates what this workspace was started with)."""
+    from crewkit import onboard
+
+    if not onboard.writes(spec.layout.data):
+        return []
+    answers = onboard.extract(source, spec.layout.data)
+    with tempfile.TemporaryDirectory(prefix="crewkit-onboard-") as t:
+        for rel, text in skeleton(spec.template, vcs_of(source)).items():
+            _write(Path(t, rel), text.encode())
+        onboard.apply(Path(t), spec.layout.data, answers)
+        again = onboard.extract(Path(t), spec.layout.data)
+    return [f"{k}: {answers.get(k)!r} -> {again.get(k)!r}" for k in sorted(set(answers) | set(again))
+            if answers.get(k) != again.get(k)]
+
+
+def apply(source: Path, spec: Spec) -> list[str]:
+    """Rebuild in place: write each derived and template file that differs or is missing; sources and junk stay."""
+    with tempfile.TemporaryDirectory(prefix="crewkit-rebuild-") as t:
+        out = Path(t, "a")
+        first = build(source, out, spec, link=True, strict=False)
+        done = []
+        for rel, (status, _) in sorted(first.items()):
+            if status in ("refreshed", "added"):
+                _write(Path(source) / rel, (out / rel).read_bytes())
+                done.append(f"{status} {rel}")
+    return done
+
+
+def digest(ws: Path) -> str:
+    """One hash over every file's path and bytes, links followed: two folders with the same digest hold the same."""
+    h = hashlib.sha256()
+    for rel in walk(ws):
+        h.update(rel.encode() + b"\0" + (Path(ws) / rel).read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def summary(report: dict, limit: int = 12) -> str:
+    counts = Counter(s for s, _ in report.values())
+    by_rule = Counter((r.kind, r.path) for s, r in report.values() if r is not None and s != "dropped")
+    lines = [", ".join(f"{counts[s]} {s}" for s in
+                       ("kept", "current", "refreshed", "added", "dropped", "unclassified") if counts[s])]
+    for status in ("refreshed", "added", "dropped", "unclassified"):
+        paths = sorted(p for p, (s, _) in report.items() if s == status)
+        for p in paths[:limit]:
+            rule = report[p][1]
+            lines.append(f"  {status:12} {p}" + (f"  ({rule.kind}: {rule.by})" if rule and rule.by else ""))
+        if len(paths) > limit:
+            lines.append(f"  {status:12} ... and {len(paths) - limit} more")
+    lines.append("by rule:")
+    lines += [f"  {n:6} {kind:8} {path}" for (kind, path), n in sorted(by_rule.items(), key=lambda kv: -kv[1])]
+    return "\n".join(lines)
+
+
+COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract")  # a crew's own `init` stays its own
+
+
+def interview(argv: list[str], spec: Spec, ws: Path) -> int:
+    """`<crew> workspace interview <ws> next|answer|status ...`: the onboarding interview, its output in the workspace."""
+    from crewkit import interview as iv
+
+    if not spec.onboard.get("interview"):
+        print(f"{spec.crew} has no onboarding interview (layout onboard.interview)", file=sys.stderr)
+        return 2
+    cmd, rest = (argv[0], argv[1:]) if argv else ("next", [])
+    agent = [] if cmd == "run" else ["--agent"]
+    return iv.main([cmd, str(spec.root / spec.onboard["interview"]), "--out", str(ws / spec.onboard["answers"]),
+                    *agent, *rest])
+
+
+def main(argv: list[str], spec: Spec, ws_of=None) -> int:
+    """`<crew> workspace files|verify|rebuild|apply|interview|onboard|extract`: account for, prove, copy or refresh a
+    workspace, and onboard it from an interview's answers."""
+    if argv[:1] == ["interview"]:
+        rest = argv[1:]
+        where = rest.pop(0) if rest and rest[0] not in ("next", "answer", "status", "run") else None
+        return interview(rest, spec, Path(ws_of(where) if ws_of else (where or ".")).expanduser().resolve())
+    ap = argparse.ArgumentParser(prog=f"{spec.crew} workspace", description=main.__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, doc in (("files", "each file's rule; the files no rule names"),
+                      ("verify", "rebuild twice in a scratch folder; passes when the second rebuild changes nothing"),
+                      ("rebuild", "write the rebuilt workspace to a new folder"),
+                      ("apply", "refresh the derived and template files in place; sources are never touched"),
+                      ("onboard", "write the onboarding interview's answers into the workspace's files"),
+                      ("extract", "the answers the workspace holds, as the onboarding interview's output")):
+        p = sub.add_parser(name, help=doc)
+        p.add_argument("ws", nargs="?", help="the workspace (default: found from the current folder)")
+        if name == "rebuild":
+            p.add_argument("out", type=Path, help="a new folder")
+        if name in ("files", "verify"):
+            p.add_argument("--all", action="store_true", help="list every path, not the first few of each status")
+        if name == "extract":
+            p.add_argument("--write", action="store_true", help="write them to the interview's output in the workspace")
+        if name == "onboard":
+            p.add_argument("--answers", type=Path, help="an answers document (default: the interview's output)")
+    a = ap.parse_args(argv)
+    ws = Path(ws_of(a.ws) if ws_of else (a.ws or ".")).expanduser().resolve()
+    if a.cmd in ("onboard", "extract"):
+        from crewkit import onboard
+
+        data = spec.layout.data
+        if not onboard.writes(data):
+            print(f"{spec.crew} names no onboarding fields (layout onboard.writes)", file=sys.stderr)
+            return 2
+        if a.cmd == "extract":
+            text = yaml.safe_dump(onboard.extract(ws, data), sort_keys=False, allow_unicode=True)
+            if a.write:
+                out = ws / spec.onboard["answers"]
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text(text)
+                print(f"wrote {out}")
+            else:
+                print(text, end="")
+            return 0
+        src = a.answers or ws / spec.onboard["answers"]
+        if not Path(src).is_file():
+            print(f"no answers at {src}: run `{spec.crew} workspace interview {ws} next` first", file=sys.stderr)
+            return 2
+        changed = onboard.apply(ws, data, yaml.safe_load(Path(src).read_text()) or {})
+        print("\n".join(f"wrote {c}" for c in changed) or "every answer was already in place")
+        return 0
+    if a.cmd == "files":
+        report = {rel: (("unclassified", None) if (r := spec.classify(rel)) is None else (r.kind, r)) for rel in walk(ws)}
+        loose = [p for p, (s, _) in report.items() if s == "unclassified"]
+        print(summary({p: (("dropped" if s == "junk" else "kept") if s != "unclassified" else s, r)
+                       for p, (s, r) in report.items()}, 10**9 if a.all else 12))
+        return 1 if loose else 0
+    if a.cmd == "verify":
+        first, second = verify(ws, spec)
+        print(f"{ws}\nfirst rebuild:  " + summary(first, 10**9 if a.all else 12))
+        moved = {p: v for p, v in second.items() if v[0] not in KEEP}
+        print("second rebuild: " + ("nothing changed: the rebuild is a fixed point" if not moved else summary(moved)))
+        lost = restart(ws, spec)
+        if spec.onboard.get("writes"):
+            print("onboarding: " + ("its answers start a fresh workspace with the same fields" if not lost
+                                    else "these fields do not survive a fresh start:\n  " + "\n  ".join(lost)))
+        return 0 if not moved and not lost and not any(s == "unclassified" for s, _ in first.values()) else 1
+    if a.cmd == "rebuild":
+        report = build(ws, a.out.expanduser().resolve(), spec)
+        print(f"{a.out}\n" + summary(report) + f"\ndigest {digest(a.out)}")
+        return 0
+    for line in apply(ws, spec) or ["nothing to refresh"]:
+        print(line)
+    return 0
+
+
+def crew_spec(root: Path, prog: str | None = None) -> Spec:
+    """The spec of the crew cloned at `root`: its package's config/layout.yaml and its templates/workspace/."""
+    layouts = sorted(Path(root, "src").glob("*/config/layout.yaml"))
+    if not layouts:
+        raise FileNotFoundError(f"{root}: no src/<package>/config/layout.yaml")
+    crew = layouts[0].parts[-3]
+    paths = (yaml.safe_load(layouts[0].read_text()) or {}).get("paths") or {}
+    key = next((k for k, v in paths.items() if v == "AGENTS.md"), "map")
+    return Spec(WorkspaceLayout.load(layouts[0], by=f"{prog or crew} workspace init", map_key=key),
+                Path(root, "templates", "workspace"), crew, root=Path(root))
+
+
+def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    """`<crew> workspace init|files|verify|rebuild|apply|interview|onboard|extract` for a crew with no workspace
+    command of its own: `init` copies the template into a folder and leaves nothing for a rebuild to change."""
+    spec = crew_spec(root, prog)
+    if argv[:1] == ["init"]:
+        from crewkit import workspace
+
+        ws = Path(argv[1] if len(argv) > 1 else ".").expanduser().resolve()
+        written = workspace.init(ws, ws, spec.template, sdlc=True)
+        done = apply(ws, spec)
+        print(f"init: {ws}: wrote {len(written)} files" + (f"; {len(done)} derived" if done else ""))
+        return 0
+    return main(argv, spec)
+
+
+if __name__ == "__main__":
+    sys.exit("crewkit.rebuild runs through a crew: `<crew> workspace files|verify|rebuild|apply`")

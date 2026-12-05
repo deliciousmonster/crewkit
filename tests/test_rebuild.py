@@ -1,0 +1,97 @@
+"""crewkit.rebuild over the example crew: rules classify, the rebuild is a fixed point, sources copy byte for byte,
+derived files regenerate, junk drops, an unclassified file stops a rebuild, and `apply` refreshes in place."""
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from crewkit import rebuild, workspace
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
+
+
+def fresh(spec, t: Path) -> Path:
+    ws = t / "ws"
+    for rel, text in workspace.skeleton(spec.template, "none").items():
+        (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ws / rel).write_text(text)
+    return ws
+
+
+class Globs(unittest.TestCase):
+    def test_glob_semantics(self):
+        rx = rebuild.glob_rx
+        self.assertTrue(rx("journal/").match("journal/2026-01-01.md"))
+        self.assertTrue(rx("**/.DS_Store").match(".DS_Store"))
+        self.assertTrue(rx("**/.DS_Store").match("a/b/.DS_Store"))
+        self.assertTrue(rx("applications/*/").match("applications/2026 Acme/x/y.md"))
+        self.assertFalse(rx("*.md").match("a/b.md"))
+        self.assertFalse(rx("state/*.yaml").match("state/x/y.yaml"))
+
+
+class Rebuild(unittest.TestCase):
+    def setUp(self):
+        self.spec = rebuild.crew_spec(EXAMPLE, "examplecrew")
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_the_template_has_rules_and_a_rule_for_each_output(self):
+        self.assertEqual(self.spec.generate, ["map"])
+        self.assertEqual(self.spec.classify("briefs/2026-01-01-x.md").kind, "source")
+        self.assertEqual(self.spec.classify("AGENTS.md").kind, "template")
+        self.assertEqual(self.spec.classify("x/.DS_Store").kind, "junk")
+        self.assertIsNone(self.spec.classify("stray.bin"))
+
+    def test_a_lived_in_workspace_is_a_fixed_point_with_sources_kept(self):
+        ws = fresh(self.spec, self.t)
+        (ws / "journal").mkdir()
+        (ws / "journal/2026-01-01.md").write_text("ran\n")
+        (ws / "briefs").mkdir()
+        (ws / "briefs/b.md").write_bytes(b"\xff\x00binary-ish")
+        (ws / ".DS_Store").write_bytes(b"\0")
+        (ws / "AGENTS.md").write_text((ws / "AGENTS.md").read_text().replace("What is true now", "What was true"))
+        first, second = rebuild.verify(ws, self.spec)
+        self.assertEqual(first["AGENTS.md"][0], "refreshed")
+        self.assertEqual(first[".DS_Store"][0], "dropped")
+        self.assertEqual(first["state/build.yaml"][0], "added")
+        self.assertEqual({p: s for p, (s, _) in second.items() if s not in rebuild.KEEP}, {})
+        a, b = self.t / "a", self.t / "b"
+        rebuild.build(ws, a, self.spec)
+        rebuild.build(a, b, self.spec)
+        self.assertEqual(rebuild.digest(a), rebuild.digest(b))
+        self.assertEqual((a / "briefs/b.md").read_bytes(), b"\xff\x00binary-ish")
+        self.assertFalse((a / ".DS_Store").exists())
+        self.assertIn("What is true now", (a / "AGENTS.md").read_text())
+        self.assertIn("What was true", (ws / "AGENTS.md").read_text(), "a verify never writes through to the owner")
+
+    def test_an_unclassified_file_stops_a_rebuild_and_fails_verify(self):
+        ws = fresh(self.spec, self.t)
+        (ws / "stray.bin").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "stray.bin"):
+            rebuild.build(ws, self.t / "out", self.spec)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.main(["verify", str(ws)], self.spec), 1)
+        self.assertIn("unclassified stray.bin", out.getvalue())
+
+    def test_apply_refreshes_derived_files_and_leaves_sources(self):
+        ws = fresh(self.spec, self.t)
+        (ws / "journal").mkdir()
+        (ws / "journal/j.md").write_text("mine\n")
+        done = rebuild.apply(ws, self.spec)
+        self.assertIn("added state/build.yaml", done)
+        self.assertEqual((ws / "journal/j.md").read_text(), "mine\n")
+        self.assertEqual(rebuild.apply(ws, self.spec), [])
+        record = (ws / "state/build.yaml").read_text()
+        self.assertIn("crew: examplecrew", record)
+
+    def test_a_crew_without_a_workspace_command_gets_crewkits(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.crew_main(["init", str(self.t / "new")], EXAMPLE, "examplecrew"), 0)
+            self.assertEqual(rebuild.crew_main(["verify", str(self.t / "new")], EXAMPLE, "examplecrew"), 0)
+        self.assertIn("fixed point", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,22 @@
 # crewkit as a factory
 
-Status: design, 2026-12-04. Three projects, in the order they depend on each other.
+Status, 2026-12-05: the three projects have landed as below; the move of employmentcrew's generic tools into crewkit
+and the fact bank as an inference slot are still open.
+
+- **0.30.0**, project 1: the interview engine, the crew interview, the version-2 spec; employmentcrew and
+  developercrew are generated from their specs, their config byte for byte.
+- **0.31.0**, projects 2 and 3: `crewkit tool add` and `tool check` (in every contract test); the workspace rebuild
+  (`generate:` and `files:` in the layout, `<crew> workspace verify|rebuild|apply`); onboarding as an interview
+  (`onboard:` in the layout, `workspace interview|onboard|extract`). Every workspace either crew had made on the
+  author's machine, two of employmentcrew's and three of developercrew's, verifies: each file has a rule naming who
+  writes it, the second rebuild changes nothing, and the onboarding answers extracted from each start a fresh
+  workspace with the same fields.
+
+What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
+LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these
+releases (a fact bank, a tailored letter, a journal) has no recorded reply to replay, so the rebuild carries it as a
+source, named by the rule for the flow that wrote it. From 0.31.0 on, the onboarding answers are recorded as they are
+given, and replay to the same files.
 
 ## Where this ends up
 

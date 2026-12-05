@@ -65,13 +65,15 @@ class WorkspaceLayout:
         if not f.exists():
             return False
         text = f.read_text()
-        m = re.search(re.escape(self.map_open.split(":")[0]) + r".*?" + re.escape(MAP_CLOSE), text, re.S)
-        if not m:
-            return False
-        new = text[:m.start()] + self.render_map() + text[m.end():]
+        new = self.map_text(text)
         if new != text:
             f.write_text(new)
         return new != text
+
+    def map_text(self, text: str) -> str:
+        """`text` with the map between its markers rendered afresh; unchanged when it has no markers."""
+        m = re.search(re.escape(self.map_open.split(":")[0]) + r".*?" + re.escape(MAP_CLOSE), text, re.S)
+        return text if not m else text[:m.start()] + self.render_map() + text[m.end():]
 
     def layouts(self) -> list[dict]:
         """Each layout's record folder, state file and settings file, relative to the working folder, this one

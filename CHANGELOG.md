@@ -4,6 +4,31 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.31.0 (2026-12-05)
+
+- A workspace is rebuildable. A crew's layout names the functions that compute its derived files (`generate:`; `map`
+  is crewkit's, the map between `AGENTS.md`'s markers) and who writes every other file (`files:`, globs of kind
+  `source`, `template` or `junk`, each with the flow that writes it; a file the template holds needs no rule).
+  `<crew> workspace verify <ws>` builds it twice in a scratch folder with the sources linked, never copied, and
+  passes when every file has a rule and the second build changes nothing; `rebuild <ws> <new>` writes the copy,
+  `apply` refreshes the derived files in place, and each build writes `state/build.yaml`, the crew and release that
+  made it. A crew with no `workspace` command of its own gets crewkit's, `init` included.
+- Onboarding is an interview. The layout's `onboard:` names a crew's `interviews/onboard.yaml`, where its answers
+  live in the workspace, and `writes:`, each answer's field in each starting file. `<crew> workspace interview <ws>
+  next|answer` relays it, `onboard` writes the answers into the files with every comment kept, `extract` reads them
+  back out of any workspace, and `verify` checks that the answers a workspace holds start a fresh one with the same
+  fields. New interview functions: `from_file`, `answer_of`.
+- `crewkit tool add <crew> --answers <file>` adds a tool from the tool interview (`crewkit/interviews/tool.yaml`):
+  the module and its test, the spec's `cli.commands` entry and the regenerated `main.py`, a teaching paragraph in the
+  skill file that runs it, and a `files:` rule for what it writes. It checks the new spec generates before it writes
+  anything. `crewkit tool check <crew>` fails on a command no skill teaches, or a taught `<crew> <word>` that is no
+  command.
+- The generated contract test gains two tests: every command is taught, and a fresh workspace rebuilds to a fixed
+  point. `crewkit new` writes `generate:` and `files:` into a new crew's layout.
+
+Consumers: optional. A crew adds `generate:` and `files:` (and `onboard:`) to its layout in `crew.spec.yaml`, runs
+`crewkit spec generate`, and then `<crew> workspace verify` on each of its workspaces until no file is unclassified.
+
 ## 0.30.0 (2026-12-04)
 
 - `crewkit interview run|next|answer|status|check`: an interview is a YAML file of questions, each with a type, the

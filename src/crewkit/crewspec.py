@@ -291,7 +291,17 @@ def config(spec: dict) -> dict:
               "map": [{"path": "state/state.md", "holds": "What is true now, and what is next."},
                       {"path": "journal/", "holds": "One file a day: what ran and what it showed."},
                       {"path": "evidence/", "holds": "What each run read, by date."},
-                      *[{"path": p, "holds": _line(h)} for p, h in outputs.items()]]}
+                      *[{"path": p, "holds": _line(h)} for p, h in outputs.items()]],
+              # crewkit.rebuild: what regenerates a workspace (the map), and who writes every other file
+              "generate": ["map"],
+              "files": [{"path": "**/.DS_Store", "kind": "junk", "by": "macOS Finder"},
+                        *[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
+                        {"path": "*.md", "kind": "source", "by": "crewkit sdlc: the owner's deliverables"},
+                        {"path": "design/", "kind": "source", "by": "crewkit sdlc: the design deliverable"},
+                        {"path": "projects/", "kind": "source", "by": "crewkit sdlc: each project's deliverables"},
+                        {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
+                        {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
+                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}]}
     return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
 
 

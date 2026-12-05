@@ -37,7 +37,7 @@ class New(unittest.TestCase):
         run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=d, env=env,
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("Ran 4 tests", run.stderr)
+        self.assertIn("Ran 6 tests", run.stderr)
 
     def test_names_and_a_non_empty_folder_are_refused(self):
         with contextlib.redirect_stderr(io.StringIO()):

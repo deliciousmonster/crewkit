@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.30.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.31.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.30.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.31.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -358,6 +358,9 @@ The rest of this page documents each module.
 | `crewkit.crewspec` | The compact crew spec the `/crewkit new` interview writes: `check(spec)`, `config(spec)` and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.generate` | The version-2 crew spec, a crew's one source: `extract(root)` from a crew's config (comments kept), `files(text)` and `generate(root, check)`, the config, `main.py`, guard entry, install tables and contract test |
 | `crewkit.interview` | An interview as data: questions whose options, default or answer are a literal, a registered function or an inference (`crewkit model run`), each answer checked and recorded with its source; `run` (a terminal), `next`/`answer` (JSON, for an agent), `Replay` for recorded inference |
+| `crewkit.rebuild` | A workspace rebuilt from what made it: the layout's `generate:` (functions returning derived files; `map` is crewkit's) and `files:` (glob, kind source, template or junk, and who writes it). `build`, `verify` (two builds in a scratch folder, sources linked; a fixed point passes), `apply` (refresh derived files in place), `restart` (the onboarding round trip), `crew_main` for `<crew> workspace init|files|verify|rebuild|apply|interview|onboard|extract` |
+| `crewkit.onboard` | Onboarding answers to and from a workspace's YAML, comments kept: `set_text(text, dotted, value)`, `apply(ws, layout, answers)` through the layout's `onboard.writes`, `extract(ws, layout)` |
+| `crewkit.tool` | `crewkit tool add` (the tool interview's answers to a module, its test, the spec's `cli:` entry, the teaching paragraph and the layout rule) and `crewkit tool check` (every command taught, every taught command real) |
 | `crewkit.denylist` | `check(root)`, `assert_clean(test, root)` and `crewkit denylist [--dir]`: a repository's tracked files against a private-terms list kept outside it, plus a structural check for home-directory paths and real email addresses (see "Private terms") |
 
 `CREW_LLM_BACKEND` is `api` (CrewAI's Anthropic provider and `ANTHROPIC_API_KEY`), `plan` (`claude -p`,
@@ -574,7 +577,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.30.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.31.0" }
 ```
 
 ## Flow tool declarations

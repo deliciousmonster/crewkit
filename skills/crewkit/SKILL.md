@@ -1,6 +1,6 @@
 ---
 name: crewkit
-description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], list, upgrade <crew>, uninstall <crew> or doctor, or asks to install a crew, build a new crew, or set crewkit up."
+description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], tool <crew>, workspace <crew> <folder>, list, upgrade <crew>, uninstall <crew> or doctor, or asks to install a crew, build a new crew, add a tool to a crew, rebuild a crew's workspace, or set crewkit up."
 ---
 
 # /crewkit
@@ -69,6 +69,30 @@ parts that need judgment (the flows, the connections, the roles) for the owner t
 From then on `crew.spec.yaml` is the crew's source: edit it and run `crewkit spec generate` in the crew, never the
 generated config, `main.py`, `guard.py` or `[tool.crewkit]` tables. `crewkit spec extract <crew>` writes a spec for a
 crew that has none, from its config and pyproject.
+
+## /crewkit tool <crew>
+
+Add a tool to a crew with crewkit's tool interview, in the crew's clone (`crewkit list` names its folder):
+
+1. `crewkit interview next tool --out <scratch>/tool.yaml --agent`, run from the crew's folder, prints the first
+   question. Relay each as in **/crewkit new**: its name (a command word the crew doesn't have), what it does, the
+   skill file that teaches it, the paragraph that teaches it, and the workspace files it writes, if any.
+2. `crewkit tool add <crew folder> --answers <scratch>/tool.yaml --check` lists what it would write; on the owner's
+   yes, run it without `--check`. It writes the module and its test, adds the command to `crew.spec.yaml`'s `cli:`
+   and regenerates `main.py`, appends the paragraph to the skill file, and adds a layout `files:` rule for anything
+   it writes. Then fill the module's `run` and its test, and run the crew's tests.
+
+`crewkit tool check <crew folder>`, and every crew's contract test, fail when a command no skill teaches, or a skill
+teaches `<crew> <word>` that is no command.
+
+## /crewkit workspace <crew> <folder>
+
+A crew's workspace is a rebuildable thing: the layout's `generate:` names the functions that compute its derived
+files, and its `files:` names who writes every other file. `<crew> workspace verify <folder>` rebuilds it twice in a
+scratch folder and passes when the second rebuild changes nothing and every file has a rule; report what it lists
+as refreshed, added and dropped. `<crew> workspace rebuild <folder> <new folder>` writes the rebuilt copy, `apply`
+refreshes the derived files in place on the owner's yes, and `extract` prints the onboarding answers a workspace
+holds, which `onboard` writes into a fresh one. Never touch an owner's sources: the rebuild copies them.
 
 ## Models
 

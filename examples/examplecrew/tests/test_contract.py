@@ -1,14 +1,16 @@
 # Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
-# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, and its
-# rendered files are current, and its guard denies its never-list.
+# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its
+# rendered files are current, its guard denies its never-list, its skills teach every command it has, and a
+# workspace it starts rebuilds to a fixed point (crewkit.rebuild).
 import io
 import json
 import re
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from crewkit import app, generate, schema
+from crewkit import app, generate, rebuild, schema, tool, workspace
 
 from examplecrew.main import COMMANDS
 
@@ -43,6 +45,19 @@ class Contract(unittest.TestCase):
             else:
                 event = {"tool_name": rule, "tool_input": {}}
             self.assertIsNotNone(guard.pre(event | {"agent_type": agent}, policy), rule)
+
+    def test_every_command_is_taught_and_every_taught_command_exists(self):
+        self.assertEqual(tool.check(ROOT), [])
+
+    def test_a_fresh_workspace_rebuilds_to_a_fixed_point(self):
+        spec = rebuild.crew_spec(ROOT)
+        with tempfile.TemporaryDirectory() as t:
+            for rel, text in workspace.skeleton(spec.template, "none").items():
+                (Path(t) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(t) / rel).write_text(text)
+            first, second = rebuild.verify(Path(t), spec)
+        self.assertEqual([p for p, (s, _) in first.items() if s == "unclassified"], [])
+        self.assertEqual({p: s for p, (s, _) in second.items() if s not in rebuild.KEEP}, {})
 
 
 if __name__ == "__main__":
