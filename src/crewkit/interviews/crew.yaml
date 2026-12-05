@@ -1,0 +1,88 @@
+# The crew interview: what `crewkit new` needs to generate a crew, asked in the order the answers depend on each
+# other. It writes a crew spec (crewkit.crewspec); `crewkit new <name> --spec <it>` generates the crew from it.
+# Run it with `crewkit interview run crew --out crew.spec.yaml`, or through an agent with `next` and `answer`.
+interview: crew
+questions:
+  - id: purpose
+    fills: purpose
+    ask: What work should the crew do, for whom, and what does a good week of it produce?
+    why: It opens the crew's skill, and every role's goal is drawn from it.
+
+  - id: name
+    fills: name
+    needs: [purpose]
+    ask: What is the crew called? It becomes its repository and its command.
+    default: {infer: light, prompt: "A short lowercase name for this crew, one word ending in 'crew' (like researchcrew), for: {purpose}"}
+    check: {fn: crew_name}
+
+  - id: skill
+    fills: skill
+    needs: [name]
+    ask: Its slash command, without the slash?
+    default: {fn: default_skill}
+    check: {fn: slug}
+
+  - id: flows
+    fills: flows
+    type: yaml
+    needs: [purpose]
+    why: Each flow is a repeatable job; one role runs each.
+    answer: {infer: deep, prompt: prompts/crew-flows.md}
+    check: {fn: spec_block, args: {key: flows, ignore: ["no role runs it", "run by"]}}
+    confirm: true
+
+  - id: capabilities
+    fills: capabilities
+    type: yaml
+    answer: {fn: standard_capabilities}
+
+  - id: connections
+    fills: connections
+    type: yaml
+    needs: [flows]
+    why: What the crew reaches beyond the workspace and the web; each is a capability a role may hold.
+    inputs: [{fn: machine, title: what this machine has}]
+    answer: {infer: standard, prompt: prompts/crew-connections.md}
+    check: {fn: spec_block, args: {key: connections}}
+    confirm: true
+
+  - id: roles
+    fills: roles
+    type: yaml
+    needs: [flows, capabilities, connections]
+    why: A role per distinct skill or context; fewer is better.
+    answer: {infer: deep, prompt: prompts/crew-roles.md}
+    check: {fn: spec_block, args: {key: roles}}
+    confirm: true
+
+  - id: approvals
+    fills: approvals
+    type: yaml
+    needs: [connections]
+    why: Every act that leaves the machine or can't be undone; the crew stops and asks before each one.
+    answer: {fn: approvals_for}
+    check: {fn: spec_block, args: {key: approvals}}
+    confirm: true
+
+  - id: never
+    fills: never
+    type: list
+    needs: [connections]
+    ask: Any tool no one in the crew may ever run (a permission rule, like mcp__claude_ai_Gmail__send_message)?
+    default: []
+
+  - id: outputs
+    fills: outputs
+    type: yaml
+    needs: [flows]
+    answer: {fn: outputs_from_flows}
+    check: {fn: spec_block, args: {key: outputs}}
+    confirm: true
+
+  - id: schedules
+    fills: schedules
+    type: yaml
+    needs: [flows]
+    ask: Anything that should run on its own while a session is open? A list of {name, cron, flow}, or [] for none.
+    default: []
+    check: {fn: spec_block, args: {key: schedules}}
