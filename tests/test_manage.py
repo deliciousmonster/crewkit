@@ -24,6 +24,9 @@ class Sandbox(unittest.TestCase):
                                                        "CLAUDECODE": "1"}))
         for k in ("CREW_LLM_BACKEND", "GEMINI_CLI", "CLAUDE_CODE_ENTRYPOINT", "CODEX_HOME", "CODEX_SANDBOX", "CODEX_MANAGED_BY_NPM"):
             os.environ.pop(k, None)
+        # The crews folder defaults to the one beside the crewkit clone running the tests, the developer's own crewkit
+        # home; an install here would commit to it (home.sync). The sandbox's is its own.
+        self.enterContext(mock.patch.object(home, "default_crews", return_value=self.home / "crews"))
 
     def crewkit(self, *argv):
         out, err = io.StringIO(), io.StringIO()
