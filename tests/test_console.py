@@ -417,12 +417,12 @@ class Registry(unittest.TestCase):
 
     def test_a_workspace_is_one_entry_however_often_it_is_added_and_names_make_unique_slugs(self):
         data = console.read_registry()
-        console.register(data, "Kim", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
-        console.register(data, "Kim", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "b")
-        console.register(data, "Kim Wiley", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
-        self.assertEqual([w["name"] for w in data["workspaces"]], ["Kim Wiley", "Kim"])
+        console.register(data, "Pat", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
+        console.register(data, "Pat", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "b")
+        console.register(data, "Pat Doe", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
+        self.assertEqual([w["name"] for w in data["workspaces"]], ["Pat Doe", "Pat"])
         console.register(data, "", "developercrew", self.tmp, "developercrew", self.tmp / "c")
-        self.assertEqual(console.slugs(data), ["kim-wiley", "kim", "c"])
+        self.assertEqual(console.slugs(data), ["pat-doe", "pat", "c"])
 
     def test_the_file_is_the_owners_alone_and_keeps_its_token(self):
         data = console.read_registry()
@@ -494,12 +494,12 @@ class Main(unittest.TestCase):
             root = self.crew(tmp, UI)
             (tmp / "ws").mkdir()
             (tmp / "ws" / "facts.yaml").write_text("x: 1\n")
-            code, out, _ = self.main("add", "--ws", str(tmp / "ws"), "--name", "Kim", root=root)
-            self.assertEqual((code, out), (0, f"console: Kim ({(tmp / 'ws').resolve()}) is on the list; `crewkit console` serves it\n"))
+            code, out, _ = self.main("add", "--ws", str(tmp / "ws"), "--name", "Pat", root=root)
+            self.assertEqual((code, out), (0, f"console: Pat ({(tmp / 'ws').resolve()}) is on the list; `crewkit console` serves it\n"))
             code, out, _ = self.main("list", root=root)
-            self.assertTrue(out.startswith(f"kim: Kim (democrew) {(tmp / 'ws').resolve()}\n1 workspace(s) in "))
+            self.assertTrue(out.startswith(f"pat: Pat (democrew) {(tmp / 'ws').resolve()}\n1 workspace(s) in "))
             self.assertEqual(self.main("remove", "nobody", root=root)[0], 1)
-            self.assertEqual(self.main("remove", "kim", root=root)[0], 0)
+            self.assertEqual(self.main("remove", "pat", root=root)[0], 0)
             self.assertEqual(console.read_registry()["workspaces"], [])
             self.assertTrue((tmp / "ws" / "facts.yaml").is_file())
 
