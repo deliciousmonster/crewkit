@@ -19,6 +19,9 @@ Status, 2026-12-05: every phase below has landed.
   own words on them (`workspace migrate`, `facts check`, `mail pull|check`) come in through the layout's `commands:`,
   so its tools directory holds only the job search's code. The Project 2 acceptance runs in employmentcrew's
   `tests/test_grow.py` on pangram, mail having become crewkit's.
+- **0.34.0**: developercrew's `usage` and `workspace` are crewkit's too (developercrew 0.7.0): per-ticket usage moved
+  into crewkit.usage, and its `resolve` (a folder, or a repository to clone), `init` and `migrate` are its words on
+  crewkit's `workspace`. Every command either crew runs that a third crew could use is crewkit's.
 
 What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
 LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these

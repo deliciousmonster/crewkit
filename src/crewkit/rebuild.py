@@ -435,6 +435,9 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             p.add_argument("--write", action="store_true", help="write them to the interview's output in the workspace")
         if name == "onboard":
             p.add_argument("--answers", type=Path, help="an answers document (default: the interview's output)")
+    for name in own:  # listed in the help; they ran above
+        if name not in sub.choices:
+            sub.add_parser(name, help=f"the crew's own ({spec.settings['commands'][name]})")
     a = ap.parse_args(argv)
     ws = Path(a.ws).expanduser().resolve() if a.cmd == "init" and a.ws else Path(ws_of(a.ws)).expanduser().resolve()
     if a.cmd in ("resolve", "init"):

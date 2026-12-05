@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.33.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.34.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.33.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.34.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -581,7 +581,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.33.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.34.0" }
 ```
 
 ## Flow tool declarations
@@ -651,7 +651,9 @@ cache reads, output; fast mode doubled). `report(session, turn, command=, budget
 turn, every turn, or the cycle since a command such as `/example`; `line(rep)` is the cycle's closing
 line, `Tokens this cycle: 54.1k · API price: $0.02`; `by_key([rep, ...])` totals the subagents whose
 label names a key, a Linear ticket by default (`Build: ABC-123`). The price is what the calls would
-cost on the API, not what a Claude plan bills.
+cost on the API, not what a Claude plan bills. Through a crew's command, `<crew> usage` prints the last turn, the
+cycle (`--line`), every key's row and the total (`--keys`, or a bare call when the spec's `usage.default` is `keys`)
+or one key's line (`--ticket ABC-123`).
 
 A report selects every agent its window spawned at any depth: one named by an `Agent` call or result in
 the window, and one whose `parentAgentId` names a selected agent. One set of call ids spans the whole

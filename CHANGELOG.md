@@ -4,6 +4,17 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.34.0 (2026-12-05)
+
+- `<crew> usage` reports per key: `--keys` totals every agent whose label names a key (a ticket, `Build: ABC-123`)
+  across the folder's sessions, `--ticket <KEY>` prints one key's line, with `--key <pattern>` and `--since`; the
+  spec's `usage.key` sets the pattern and `usage.default: keys` makes it what a bare call prints. `--dir` is `--ws`'s
+  other name, sessions are found from the nearest folder Claude Code ran in, and `--line` alone means the cycle.
+- A crew's own `workspace` word can stand in for one of crewkit's (developercrew's `resolve` and `init`), and its
+  words are listed in `<crew> workspace --help`.
+
+Consumers: developercrew 0.7.0 drops its own `usage` and `workspace` commands for crewkit's.
+
 ## 0.33.0 (2026-12-05)
 
 - A crew adds its own words to crewkit's commands instead of keeping a command module of its own: a layout block's

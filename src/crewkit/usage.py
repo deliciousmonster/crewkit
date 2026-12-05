@@ -346,13 +346,59 @@ def text(rep: dict, label: str = "this cycle") -> str:
 
 # ---- `<crew> usage`: the same report for any crew, its command and budgets from its spec -----------------------------
 
-CREW_USAGE = """Usage: {prog} usage [--ws <path>] [--session <id>] [--turn last|all|cycle|<n>] [--top N] [--save] [--json] [--line]
+def folder_of(start: Path) -> Path:
+    """The folder whose sessions to read: the first of start and its parents that Claude Code ran in, since a session
+    is keyed by the folder it started in (a repository, not the agents/ record inside it)."""
+    start = Path(start).expanduser().resolve()
+    for d in (start, *start.parents):
+        if sessions(d):
+            return d
+    return start
+
+
+def keyed(folder: Path, since=None, key: str = TICKET) -> dict:
+    """Per-key rows (a ticket, by the labels of the agents spawned for it) and the totals across a folder's sessions."""
+    from datetime import date as _date
+
+    found = [s for s in sessions(folder) if not since or _date.fromtimestamp(s.stat().st_mtime) >= since]
+    reps = [report(s, "all", top=0) for s in found]
+    rows = by_key(reps, pattern=key)
+    every = {"tokens": sum(r["total"]["tokens"] for r in reps), "nanos": sum(r["total"]["nanos"] for r in reps),
+             "unpriced": sum(r["total"]["unpriced"] for r in reps)}
+    keys = {"tokens": sum(r["tokens"] for r in rows.values()), "nanos": sum(r["nanos"] for r in rows.values()),
+            "agents": sum(r["agents"] for r in rows.values())}
+    for t in (every, keys):  # summed in nano-dollars, so the total's cents match its rows' and the cycle line's
+        t["usd"] = cycle_usd(t["nanos"])
+    return {"folder": str(folder), "sessions": len(reps), "tickets": rows, "total": keys, "all": every}
+
+
+def key_line(key: str, row: dict | None) -> str:
+    row = row or {"tokens": 0, "usd": 0.0}
+    return f"{key}: {tokens_text(row['tokens'])} tokens · API price: {usd_text(row['usd'])}"
+
+
+def key_table(data: dict) -> str:
+    out = ["| Ticket | Agents | Tokens | API price |", "|---|---|---|---|"]
+    out += [f"| {k} | {r['agents']} | {tokens_text(r['tokens'])} | {usd_text(r['usd'])} |"
+            for k, r in data["tickets"].items()]
+    t, a = data["total"], data["all"]
+    out.append(f"| Total | {t['agents']} | {tokens_text(t['tokens'])} | {usd_text(t['usd'])} |")
+    note = f", {a['unpriced']} calls unpriced" if a["unpriced"] else ""
+    out += ["", f"All {data['sessions']} sessions of {data['folder']}, the Lead and unticketed agents included: "
+                f"{tokens_text(a['tokens'])} tokens · API price: {usd_text(a['usd'])}{note}"]
+    return "\n".join(out)
+
+
+CREW_USAGE = """Usage: {prog} usage [--ws|--dir <path>] [--session <id>] [--turn last|all|cycle|<n>] [--top N] [--save] [--json] [--line]
+       {prog} usage --keys | --ticket <KEY> [--key <pattern>] [--since YYYY-MM-DD] [--ws|--dir <path>] [--json]
 
 How much context a run of the crew used, read from Claude Code's own transcripts: for the Lead's turns and each
 subagent spawned in them, the context held at the first, last and largest call, the calls made, the tool results
 that added the most, every token processed and its API list price. `--turn cycle` covers everything since the last
-prompt that ran {command}; `--line` prints only the totals; `--save` appends the report to
-<ws>/evidence/<date>/usage.jsonl. The crew spec's `usage:` block names the command and each role's budget."""
+prompt that ran {command}; `--line` prints only the cycle's totals; `--save` appends the report to
+<ws>/evidence/<date>/usage.jsonl. `--keys` totals every agent whose label names a key (a ticket, `Build: ABC-123`)
+across the folder's sessions, and `--ticket` prints one key's line. The crew spec's `usage:` block names the command,
+each role's budget, the key pattern (`key:`) and what a bare call prints (`default: keys`, or the last turn)."""
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
@@ -369,13 +415,26 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
         print(CREW_USAGE.format(prog=prog, command=command))
         return 0
     opt = lambda k, d=None: argv[argv.index(k) + 1] if k in argv and argv.index(k) + 1 < len(argv) else d
+    where = opt("--ws") or opt("--dir")
+    if opt("--ticket") or "--keys" in argv or opt("--key") or opt("--since") or (
+            cfg.get("default") == "keys" and not ({"--line", "--turn", "--session", "--save"} & set(argv))):
+        from datetime import datetime as _dt
+
+        since = _dt.strptime(opt("--since"), "%Y-%m-%d").date() if opt("--since") else None
+        data = keyed(folder_of(Path(where or ".")), since, str(opt("--key") or cfg.get("key") or TICKET))
+        if opt("--ticket"):
+            row = data["tickets"].get(opt("--ticket"))
+            print(_json.dumps({opt("--ticket"): row}, indent=1) if "--json" in argv else key_line(opt("--ticket"), row))
+        else:
+            print(_json.dumps(data, indent=1) if "--json" in argv else key_table(data))
+        return 0
     from crewkit import rebuild
 
     try:
-        ws = rebuild.crew_spec(root, prog).root_of(opt("--ws"))
+        ws = rebuild.crew_spec(root, prog).root_of(where)
     except (FileNotFoundError, NotADirectoryError):
-        ws = Path(opt("--ws") or ".").expanduser().resolve()
-    pdir = project_dir(Path(opt("--ws")).expanduser().resolve() if opt("--ws") else Path.cwd())
+        ws = Path(where or ".").expanduser().resolve()
+    pdir = project_dir(folder_of(Path(where or ".")))
     if not pdir.exists():
         pdir = project_dir(ws)
     found = sorted(pdir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
@@ -386,7 +445,7 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
         found = [named]
     if not found or not found[-1].exists():
         raise SystemExit(f"no Claude Code transcript under {pdir}")
-    rep = report(found[-1], opt("--turn", "last"), int(opt("--top", 5)), command=command,
+    rep = report(found[-1], opt("--turn", "cycle" if "--line" in argv else "last"), int(opt("--top", 5)), command=command,
                  budgets={str(k): int(v) for k, v in (cfg.get("budgets") or {}).items()})
     if "--save" in argv:
         out = ws / "evidence" / f"{_date.today():%Y-%m-%d}" / "usage.jsonl"
