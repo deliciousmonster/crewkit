@@ -115,7 +115,10 @@ class Spec:
         return self.path(str(m)) if m else None
 
     def root_of(self, where=None) -> Path:
-        """The workspace a path names: the nearest folder at or above it holding the marker, else the folder."""
+        """The workspace a path names: the layout's `workspace.root_of` function's answer when it names one, else the
+        nearest folder at or above it holding the marker, else the folder."""
+        if self.settings.get("root_of"):
+            return Path(resolve(str(self.settings["root_of"]))(where))
         p = Path(where).expanduser().resolve() if where else Path.cwd()
         p = p.parent if p.is_file() else p
         if self.marker:
@@ -167,6 +170,12 @@ def walk(ws: Path) -> list[str]:
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
         out += [os.path.relpath(os.path.join(d, f), ws) for f in files]
     return sorted(out)
+
+
+def commands_of(block: dict | None) -> dict:
+    """A layout block's `commands: {word: "module:function"}`, each resolved: the words a crew adds to one of
+    crewkit's commands (`workspace`, `questions`, `mail`) for its own code."""
+    return {str(k): resolve(str(v)) for k, v in ((block or {}).get("commands") or {}).items()}
 
 
 def resolve(ref: str):
@@ -398,6 +407,9 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
     """`<crew> workspace files|verify|rebuild|apply|interview|onboard|extract`: account for, prove, copy or refresh a
     workspace, and onboard it from an interview's answers."""
     ws_of = ws_of or spec.root_of
+    own = commands_of(spec.settings)
+    if argv[:1] and argv[0] in own:  # a crew's own `workspace <word>`, from the layout's `workspace.commands`
+        return own[argv[0]](argv[1:], ws_of) or 0
     if argv[:1] == ["interview"]:
         rest = argv[1:]
         where = rest.pop(0) if rest and rest[0] not in ("next", "answer", "status", "run") else None

@@ -40,6 +40,47 @@ class Crew(unittest.TestCase):
         return json.loads(out)
 
 
+def own_word(argv, ws_of) -> int:
+    """A crew's own word on one of crewkit's commands, as a layout's `commands:` names it."""
+    print("own", *argv, ws_of(argv[-1]) if argv else "")
+    return 3
+
+
+OWN_MAIL = (lambda p: p.add_argument("--n", type=int), lambda m, ws, a: print("mailed", a.n) or 0)
+
+
+class Words(Crew):
+    """A crew adds its own words to crewkit's `workspace`, `questions` and `mail` through the layout's `commands:`, so
+    the command stays crewkit's and only the crew's own code is the crew's."""
+
+    def setUp(self):
+        super().setUp()
+        text = (self.crew / "crew.spec.yaml").read_text()
+        text = onboard.set_text(text, "config.layout.workspace.commands", {"own": "test_factory:own_word"})
+        text = onboard.set_text(text, "config.layout.questions", {"store": "settings", "commands": {"own": "test_factory:own_word"}})
+        text = onboard.set_text(text, "config.layout.mail", {"commands": {"own": "test_factory:OWN_MAIL"}})
+        (self.crew / "crew.spec.yaml").write_text(text)
+        self.assertEqual(generate.generate(self.crew)[0], 0)
+        self.run_crew("workspace", "init", str(self.ws))
+
+    def run_crew(self, *argv) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = app.main("examplecrew", self.crew, {"mail": "crewkit.mail"}, list(argv))  # mail is no default
+        return code, out.getvalue()
+
+    def test_the_layouts_words_run_beside_crewkits(self):
+        code, out = self.run_crew("workspace", "own", str(self.ws))
+        self.assertEqual((code, out.split()), (3, ["own", str(self.ws), str(self.ws)]))
+        code, out = self.run_crew("questions", "own", "--ws", str(self.ws))
+        self.assertEqual((code, out.split()[0]), (3, "own"))
+        code, out = self.run_crew("questions", "list", "--ws", str(self.ws))  # --ws after the word, as flows write it
+        self.assertEqual((code, json.loads(out)), (0, {"questions": []}))
+        code, out = self.run_crew("mail", "--help")
+        self.assertIn("own", out)
+        self.assertEqual(self.run_crew("mail", "own", "--ws", str(self.ws), "--n", "2"), (1, ""))  # no account: refused
+
+
 class Commands(Crew):
     def test_crewkits_tools_answer_through_the_crews_command(self):
         code, out = self.run_crew("flow", "research")

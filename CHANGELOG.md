@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.33.0 (2026-12-05)
+
+- A crew adds its own words to crewkit's commands instead of keeping a command module of its own: a layout block's
+  `commands: {word: "module:function"}` (under `workspace:`, `questions:` and the new `mail:`) runs the crew's function
+  for that word, and everything else stays crewkit's. A `workspace` or `questions` word is `function(argv, ws_of)`;
+  a `mail` word is a pair `(add_arguments(parser), run(m, ws, args))` over the connected mailbox. The layout's
+  `workspace.root_of` names a crew's own way to find a workspace from a path.
+- `<crew> questions` and `<crew> mail` take `--ws` after the command word as well as before it, as a crew's flows
+  write it (`facts ask --about ... --ws <ws>`); 0.32.0 refused it there.
+- A crewkit command's usage line names the crew's word for it (`employmentcrew facts`, not `questions`).
+
+Consumers: employmentcrew 0.9.0 moves `workspace`, `facts` and `mail` to crewkit's. Any crew on 0.32.0 whose flows
+put `--ws` after a `questions` or `mail` word should move.
+
 ## 0.32.0 (2026-12-05)
 
 - The generic tools a crew needs move into crewkit, each answering through the crew's own command and configured by

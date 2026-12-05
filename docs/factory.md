@@ -9,12 +9,16 @@ Status, 2026-12-05: every phase below has landed.
   interview (`onboard:` in the layout, `workspace interview|onboard|extract`). Every workspace either crew had made on
   the author's machine verifies.
 - **0.32.0**, the rest of project 3: the generic tools are crewkit's (flow, upload, usage, questions, mail;
-  employmentcrew 0.8.0 keeps only the job search's code and thin layers over them; its `render.py` stays its own,
+  employmentcrew 0.8.0 keeps thin layers over them; its `render.py` stays its own,
   since its briefs have a shape of their own and the spec's `render: command` selects it); a workspace resolves, starts and
   upgrades across releases from the layout (`workspace:`, `upgrades:`); employmentcrew's onboarding is one interview
   from the resume to the settings, the bank an inference slot checked by `facts check`'s rules and confirmed by the
   owner, its draft recorded so the same resume and answers onboard to the same bytes; a generated crew starts its
   workspaces the same way; and `crewkit flow add` and `crewkit onboard add` grow a crew beside `tool add`.
+- **0.33.0**: employmentcrew's `workspace`, `facts` and `mail` are crewkit's commands too (employmentcrew 0.9.0); its
+  own words on them (`workspace migrate`, `facts check`, `mail pull|check`) come in through the layout's `commands:`,
+  so its tools directory holds only the job search's code. The Project 2 acceptance runs in employmentcrew's
+  `tests/test_grow.py` on pangram, mail having become crewkit's.
 
 What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
 LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these

@@ -42,7 +42,9 @@ def run(prog: str, name: str, target: str, args: list, root: Path | None = None)
         mod = importlib.import_module(target)
         if hasattr(mod, "crew_main"):
             try:
-                return mod.crew_main(list(args), root=root, prog=prog) or 0
+                import inspect
+                word = {"word": name} if "word" in inspect.signature(mod.crew_main).parameters else {}
+                return mod.crew_main(list(args), root=root, prog=prog, **word) or 0
             except SystemExit as e:
                 if isinstance(e.code, str):
                     print(e.code, file=sys.stderr)

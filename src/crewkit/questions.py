@@ -256,6 +256,8 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
     p = sub.add_parser("withdraw")
     p.add_argument("id")
     p.add_argument("--why", default="")
+    for p in sub.choices.values():  # `--ws` after the command word too, as a flow writes it
+        p.add_argument("--ws", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     try:
         store = store_of(a.ws)
@@ -276,8 +278,16 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
     return 0
 
 
-def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | None = None) -> int:
+    """`<crew> <word>`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
+    each `function(argv, ws_of) -> int` (employmentcrew's `facts check`)."""
     from crewkit import rebuild
 
     spec = rebuild.crew_spec(root, prog)
-    return main(argv, lambda ws: Store.of(spec.root_of(ws), spec.layout.data), f"{prog or spec.crew} questions")
+    own = rebuild.commands_of(spec.layout.data.get("questions"))
+    words = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] != "--ws")]
+    if words[:1] and words[0] in own:
+        rest = list(argv)
+        rest.remove(words[0])
+        return own[words[0]](rest, spec.root_of) or 0
+    return main(argv, lambda ws: Store.of(spec.root_of(ws), spec.layout.data), f"{prog or spec.crew} {word or 'questions'}")

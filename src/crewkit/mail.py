@@ -301,6 +301,8 @@ def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | 
     sub.add_parser("forget")
     sub.add_parser("status")
     sub.add_parser("disconnect")
+    for sp in sub.choices.values():  # `--ws` after the command word too, as a flow writes it
+        sp.add_argument("--ws", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     ws = (ws_of or (lambda w: Path(w or ".").expanduser().resolve()))(a.ws)
     m = None
@@ -357,13 +359,19 @@ def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | 
                 pass
 
 
-def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | None = None) -> int:
+    """`<crew> <word>`: the mailbox, with the layout's `mail.commands` added, each naming a pair
+    `(add_arguments(parser), run(m, ws, args) -> int)` (employmentcrew's `pull` and `check` over its inbox matcher)."""
     from crewkit import rebuild
     from crewkit.home import crew_name
 
     spec = rebuild.crew_spec(root, prog)
     configure(crew_name(Path(root)) or spec.crew, spec.layout.paths.get("settings"))
-    return main(argv, spec.root_of, prog=f"{prog or spec.crew} mail")
+    try:
+        return main(argv, spec.root_of, rebuild.commands_of(spec.layout.data.get("mail")),
+                    prog=f"{prog or spec.crew} {word or 'mail'}")
+    except MailError as e:
+        raise SystemExit(f"mail: {e}")
 
 
 if __name__ == "__main__":
