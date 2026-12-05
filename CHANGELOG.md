@@ -4,6 +4,16 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.35.0 (2026-12-05)
+
+- Onboarding writes documents. A `writes` field `.` is the whole file (a resume, a voice file), a path's `{dotted}`
+  parts are answers (`resumes/base/{base.slug}.md`), and the layout's `onboard.after` names functions
+  `function(ws, answers)` that `workspace onboard` runs once the answers are written. `extract` reads a document back
+  unless it is still the template's copy.
+
+Consumers: employmentcrew 0.10.0 makes the rest of onboarding an interview: the base resume, the voice and the
+letters' key phrase are drafted and confirmed in it, and the record is built after.
+
 ## 0.34.0 (2026-12-05)
 
 - `<crew> usage` reports per key: `--keys` totals every agent whose label names a key (a ticket, `Build: ABC-123`)

@@ -69,3 +69,29 @@ class ApplyExtract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def built(ws, answers):  # an `onboard.after` step
+    (Path(ws) / "built.txt").write_text(answers["doc"]["slug"])
+    return ["built built.txt"]
+
+
+class Documents(unittest.TestCase):
+    """A `writes` field `.` holds a whole text file; a path's `{dotted}` parts are answers; `after` runs last."""
+    LAYOUT = {"onboard": {"writes": {"notes/{doc.slug}.md": {".": "doc.text"}, "state/s.yaml": {"slug": "doc.slug"}},
+                          "after": ["test_onboard:built"]}}
+
+    def test_a_document_is_written_whole_under_a_path_its_answers_name_and_read_back(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ws, tpl = Path(d) / "ws", Path(d) / "tpl"
+            answers = {"doc": {"slug": "field-cto", "text": "FIELD CTO\n\nSUMMARY\n"}}
+            self.assertEqual(onboard.apply(ws, self.LAYOUT, answers), ["notes/field-cto.md", "state/s.yaml"])
+            self.assertEqual((ws / "notes/field-cto.md").read_text(), "FIELD CTO\n\nSUMMARY\n")
+            self.assertEqual(onboard.extract(ws, self.LAYOUT), answers)
+            self.assertEqual(onboard.apply(ws, self.LAYOUT, {"doc": {"text": "x"}}), [])  # no slug: no path, nothing written
+            (tpl / "notes").mkdir(parents=True)
+            (tpl / "notes/field-cto.md").write_text("FIELD CTO\n\nSUMMARY\n")  # still the template's copy: no answer
+            self.assertEqual(onboard.extract(ws, self.LAYOUT, tpl), {"doc": {"slug": "field-cto"}})
+            self.assertEqual(onboard.after(ws, self.LAYOUT, answers), ["built built.txt"])
+            self.assertEqual((ws / "built.txt").read_text(), "field-cto")

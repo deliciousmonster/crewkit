@@ -22,6 +22,9 @@ Status, 2026-12-05: every phase below has landed.
 - **0.34.0**: developercrew's `usage` and `workspace` are crewkit's too (developercrew 0.7.0): per-ticket usage moved
   into crewkit.usage, and its `resolve` (a folder, or a repository to clone), `init` and `migrate` are its words on
   crewkit's `workspace`. Every command either crew runs that a third crew could use is crewkit's.
+- **0.35.0**: onboarding writes whole documents and runs after-steps, so employmentcrew 0.10.0's `onboard.md` is the
+  interview and three prompts (the bank, the base resume, the voice and key phrase), each draft checked and
+  confirmed; the Lead relays questions, hands off the password and LinkedIn to the owner, and closes.
 
 What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
 LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these

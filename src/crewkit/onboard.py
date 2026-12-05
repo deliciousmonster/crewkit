@@ -123,17 +123,34 @@ def writes(layout: dict) -> dict[str, dict[str, str]]:
     return ((layout.get("onboard") or {}).get("writes")) or {}
 
 
+PLACE = re.compile(r"\{([\w.]+)\}")
+WHOLE = "."  # a `writes` field that stands for the whole file: a text document an answer holds entire
+
+
+def place(rel: str, answers: dict) -> str | None:
+    """A `writes` path with `{dotted}` answers filled in (`resumes/base/{base.slug}.md`); None while one is unset."""
+    values = {m: get(answers, m) for m in PLACE.findall(rel)}
+    if any(v is UNSET or v in (None, "") for v in values.values()):
+        return None
+    return PLACE.sub(lambda m: str(values[m.group(1)]), rel)
+
+
 def apply(ws: Path, layout: dict, answers: dict) -> list[str]:
-    """Write each answer the table names into its file; the files changed."""
+    """Write each answer the table names into its file; the files changed. A field `.` writes the answer as the whole
+    file (a text document); a path's `{dotted}` parts are answers too."""
     changed = []
-    for rel, fields in writes(layout).items():
+    for pattern, fields in writes(layout).items():
+        rel = place(pattern, answers)
+        if rel is None:
+            continue
         f = Path(ws) / rel
         text = f.read_text() if f.exists() else ""
         new = text
         for field, source in fields.items():
             value = get(answers, source)
-            if value is not UNSET:
-                new = set_text(new, field, value)
+            if value is UNSET:
+                continue
+            new = (str(value).rstrip("\n") + "\n") if field == WHOLE else set_text(new, field, value)
         if new != text:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(new)
@@ -141,17 +158,40 @@ def apply(ws: Path, layout: dict, answers: dict) -> list[str]:
     return changed
 
 
-def extract(ws: Path, layout: dict) -> dict:
-    """The answers a workspace holds: each field the table names, read back from its file; unset fields are left out."""
+def extract(ws: Path, layout: dict, template: Path | None = None) -> dict:
+    """The answers a workspace holds: each field the table names, read back from its file; unset fields are left out.
+    Paths with `{dotted}` parts are read once the answers they name are. A whole-file answer is no answer while the
+    file is still the template's copy."""
     answers: dict = {}
-    for rel, fields in writes(layout).items():
+    table = writes(layout)
+    for pattern in sorted(table, key=lambda r: bool(PLACE.search(r))):
+        rel = place(pattern, answers)
+        if rel is None or not (Path(ws) / rel).is_file():
+            continue
         f = Path(ws) / rel
-        doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
-        for field, source in fields.items():
-            value = get(doc, field)
+        text = f.read_text()
+        doc = None
+        for field, source in table[pattern].items():
+            if field == WHOLE:
+                same = template is not None and (Path(template) / rel).is_file() and (Path(template) / rel).read_text() == text
+                value = text if text.strip() and not same else UNSET
+            else:
+                doc = (yaml.safe_load(text) or {}) if doc is None else doc
+                value = get(doc, field)
             if value is not UNSET and value not in (None, "", [], {}):
                 put(answers, source, value)
     return answers
+
+
+def after(ws: Path, layout: dict, answers: dict) -> list[str]:
+    """The layout's `onboard.after` functions, run once the answers are written: each `function(ws, answers)` returns
+    the lines to print (what it built from them, such as employmentcrew's record from the base resume)."""
+    from crewkit.rebuild import resolve
+
+    out: list[str] = []
+    for ref in (layout.get("onboard") or {}).get("after") or []:
+        out += list(resolve(str(ref))(Path(ws), answers) or [])
+    return out
 
 
 # ---- growing a crew's onboarding: `crewkit onboard add` --------------------------------------------------------------

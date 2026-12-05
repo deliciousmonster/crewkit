@@ -286,12 +286,12 @@ def restart(source: Path, spec: Spec) -> list[str]:
 
     if not onboard.writes(spec.layout.data):
         return []
-    answers = onboard.extract(source, spec.layout.data)
+    answers = onboard.extract(source, spec.layout.data, spec.template)
     with tempfile.TemporaryDirectory(prefix="crewkit-onboard-") as t:
         for rel, text in skeleton(spec.template, vcs_of(source)).items():
             _write(Path(t, rel), text.encode())
         onboard.apply(Path(t), spec.layout.data, answers)
-        again = onboard.extract(Path(t), spec.layout.data)
+        again = onboard.extract(Path(t), spec.layout.data, spec.template)
     return [f"{k}: {answers.get(k)!r} -> {again.get(k)!r}" for k in sorted(set(answers) | set(again))
             if answers.get(k) != again.get(k)]
 
@@ -458,7 +458,7 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             print(f"{spec.crew} names no onboarding fields (layout onboard.writes)", file=sys.stderr)
             return 2
         if a.cmd == "extract":
-            text = yaml.safe_dump(onboard.extract(ws, data), sort_keys=False, allow_unicode=True)
+            text = yaml.safe_dump(onboard.extract(ws, data, spec.template), sort_keys=False, allow_unicode=True)
             if a.write:
                 out = ws / spec.onboard["answers"]
                 out.parent.mkdir(parents=True, exist_ok=True)
@@ -471,8 +471,10 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if not Path(src).is_file():
             print(f"no answers at {src}: run `{spec.crew} workspace interview {ws} next` first", file=sys.stderr)
             return 2
-        changed = onboard.apply(ws, data, yaml.safe_load(Path(src).read_text()) or {})
-        print("\n".join(f"wrote {c}" for c in changed) or "every answer was already in place")
+        answers = yaml.safe_load(Path(src).read_text()) or {}
+        changed = onboard.apply(ws, data, answers)
+        print("\n".join([f"wrote {c}" for c in changed] + onboard.after(ws, data, answers))
+              or "every answer was already in place")
         return 0
     if a.cmd == "files":
         report = {rel: (("unclassified", None) if (r := spec.classify(rel)) is None else (r.kind, r)) for rel in walk(ws)}
