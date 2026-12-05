@@ -55,6 +55,8 @@ parts that need judgment (the flows, the connections, the roles) for the owner t
      `answer <id> -` with the edited YAML; to try again, `answer <id> --redo "<what to change>"`.
    - `kind: draft`: crewkit hands you the drafting. Read its `prompt`, write the value it asks for (YAML for a
      mapping), and `answer <id> -` with it; the same check holds it, and the owner confirms it next.
+   - `default_prompt`: the default is yours to propose (the terminal asks its model). Write what the prompt asks,
+     offer it to the owner as the first option, marked (Recommended), and answer with what they choose.
    - `errors`: say what was wrong and ask again. Never answer for the owner.
 3. When it's done, show the owner the spec plainly: the roles and what each does, the model each runs on and who
    pays for it, what it connects to, what it writes, when it runs, and the acts it will always stop and ask about.

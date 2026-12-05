@@ -476,7 +476,8 @@ class Interview:
         if "default" in q:
             try:
                 d, prov = self.resolve(q, q["default"], doc)
-            except NeedsAgent:  # a suggested default is not worth a round trip to the agent
+            except NeedsAgent as need:  # the agent proposes it: the prompt goes out beside the question
+                pend["default_prompt"], pend["default_model"] = need.prompt, need.model
                 return pend
             if prov["source"] == "inferred":
                 d, errs = parse(q, d, pend.get("options"))
@@ -511,7 +512,7 @@ class Interview:
                      "progress": f"{done + 1} of {max(total, done + 1)}"}
         if q.get("why"):
             out["why"] = interpolate(q["why"], doc)
-        for k in ("options", "default", "draft", "errors", "prompt", "model"):
+        for k in ("options", "default", "draft", "errors", "prompt", "model", "default_prompt", "default_model"):
             if k in pend:
                 out[k] = pend[k]
         if pend.get("agent"):

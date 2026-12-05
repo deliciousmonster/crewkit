@@ -333,6 +333,46 @@ class CrewInterview(Base):
         for key in ("flows", "roles", "connections", "capabilities", "never", "schedules"):
             self.assertEqual(spec[key], example[key], key)
 
+    def test_through_an_agent_it_writes_the_same_spec_as_from_a_terminal(self):
+        """The factory's Project 1 acceptance: the agent writes each draft the terminal's model would, and the spec
+        comes out byte for byte the same."""
+        from crewkit import new
+
+        example = new.example("deskcrew", "desk")
+
+        def model(prompt):
+            if prompt.startswith("A short lowercase name"):
+                return "deskcrew"
+            for key in ("flows", "connections", "roles"):
+                if f"designing the {key}" in prompt or f"assigning the {key}" in prompt or (
+                        key == "connections" and "connects to" in prompt):
+                    return yaml.safe_dump(example[key])
+            raise AssertionError(prompt[:80])
+
+        given = {"purpose": example["purpose"], "never": ["mcp__claude_ai_Gmail__send_message"],
+                 "schedules": example["schedules"]}
+
+        def run(folder: Path, agent: bool) -> bytes:
+            folder.mkdir()
+            it = iv.Interview(iv.find("crew"), folder / "crew.spec.yaml", agent=agent, today="2026-12-04",
+                              infer=None if agent else (lambda ref, prompt: model(prompt)))
+            v = it.step()
+            while v is not None:
+                if v.get("kind") == "draft":  # the agent's turn: it writes what the prompt asks
+                    v = it.answer(v["id"], yaml.safe_load(model(v["prompt"])) if v.get("type") == "yaml" else model(v["prompt"]).strip())["next"]
+                elif v.get("kind") == "confirm":
+                    v = it.answer(v["id"], accept=True)["next"]
+                elif "default_prompt" in v:  # the agent proposes the default the terminal's model would, and the owner takes it
+                    got = it.answer(v["id"], model(v["default_prompt"]))
+                    v = got["next"]
+                else:
+                    got = it.answer(v["id"], given[v["id"]]) if v["id"] in given else it.answer(v["id"])
+                    self.assertIn("next", got, (v["id"], got))
+                    v = got["next"]
+            return (folder / "crew.spec.yaml").read_bytes()
+
+        self.assertEqual(run(self.tmp / "agent", True), run(self.tmp / "terminal", False))
+
     def test_a_flows_draft_that_breaks_crewspec_is_refused(self):
         def infer(ref, prompt):
             return "deskcrew" if prompt.startswith("A short") else "research: {title: R}"

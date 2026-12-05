@@ -4,6 +4,14 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.36.0 (2026-12-05)
+
+- In agent mode, a question whose default a model would suggest carries `default_prompt` and `default_model`: the
+  agent proposes it as the terminal's model would, so the crew interview gives the same spec through an agent as from
+  a terminal (a test holds the two byte for byte).
+
+Consumers: no change needed; a crew relaying an interview through an agent sees the new fields.
+
 ## 0.35.0 (2026-12-05)
 
 - Onboarding writes documents. A `writes` field `.` is the whole file (a resume, a voice file), a path's `{dotted}`

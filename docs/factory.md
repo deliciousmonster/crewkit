@@ -25,6 +25,8 @@ Status, 2026-12-05: every phase below has landed.
 - **0.35.0**: onboarding writes whole documents and runs after-steps, so employmentcrew 0.10.0's `onboard.md` is the
   interview and three prompts (the bank, the base resume, the voice and key phrase), each draft checked and
   confirmed; the Lead relays questions, hands off the password and LinkedIn to the owner, and closes.
+- **0.36.0**: the crew interview gives the same spec through an agent as from a terminal, byte for byte: an inferred
+  default goes to the agent as `default_prompt`, the last of Project 1's criteria.
 
 What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
 LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these
