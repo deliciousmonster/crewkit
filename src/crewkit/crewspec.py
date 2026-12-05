@@ -287,7 +287,8 @@ def config(spec: dict) -> dict:
              "never": {"claude_code": {"deny": _merge(NEVER, spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
     models = models_config(spec)
     outputs = spec.get("outputs") or {}
-    layout = {"paths": {"agents": "AGENTS.md", "state": "state/state.md", "journal": "journal", "evidence": "evidence"},
+    layout = {"paths": {"agents": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
+                        "journal": "journal", "evidence": "evidence"},
               "map": [{"path": "state/state.md", "holds": "What is true now, and what is next."},
                       {"path": "journal/", "holds": "One file a day: what ran and what it showed."},
                       {"path": "evidence/", "holds": "What each run read, by date."},
@@ -301,7 +302,12 @@ def config(spec: dict) -> dict:
                         {"path": "projects/", "kind": "source", "by": "crewkit sdlc: each project's deliverables"},
                         {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
                         {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
-                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}]}
+                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}],
+              # crewkit.rebuild: a folder is a started workspace once it holds its settings; resolve reads these
+              "workspace": {"marker": "settings", "resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
+              # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
+              "onboard": {"interview": "interviews/onboard.yaml", "answers": "state/onboard.yaml",
+                          "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal"}}}}
     return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
 
 
@@ -349,7 +355,12 @@ description: "{_line(spec['purpose']).replace('"', "'")} Use when the user types
 This session is the Lead of {spec['name']}. `<crew>` is this crew's clone (`{spec['name']} path` prints it); `<ws>`
 is the workspace, the current folder unless the owner names one. Its `AGENTS.md` maps it.
 
-1. In a folder with no `state/state.md`, copy `<crew>/templates/workspace/` into it, then ask the owner what to do.
+1. Run `{spec['name']} workspace resolve [<ws>]`. When `exists` is false, start it: `{spec['name']} workspace init <ws>`,
+   then relay the onboarding interview: `{spec['name']} workspace interview <ws> next` prints the next question as
+   JSON; ask it with AskUserQuestion (its default first, marked "(Recommended)"), then `{spec['name']} workspace
+   interview <ws> answer <id> "<answer>"` until `next` prints `done`, and `{spec['name']} workspace onboard <ws>`
+   writes the answers into the workspace. When `built` is older than `version`, run `{spec['name']} workspace upgrade
+   <ws>` first.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
 3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
    `<crew>/skills/{s}/flows/<flow>.md` before you brief it. Pass the table's model as the Agent tool's `model` when

@@ -10,6 +10,15 @@
 #                                      kind template without a rule: the template starts it, a flow or the owner may
 #                                      edit it. `*` stays in one folder, `**` crosses them; junk rules match first.
 #
+#   workspace: {marker: <path name or path>, resolve: {field: "<path name or path>:<dotted key>"},
+#               describe: module:function}
+#                                      `marker` is the file whose presence makes a folder a started workspace (and
+#                                      finds it from any folder inside); `resolve` names the fields `workspace
+#                                      resolve` reads out of it; `describe(ws, info)` adds a crew's own.
+#   upgrades: {<version>: module:function, ...}
+#                                      what `workspace upgrade` runs, in version order, on a workspace last built by
+#                                      an older release, before refreshing its derived and template files.
+#
 # `build` copies the sources into a new folder, adds the template files the workspace lacks, runs the generators in
 # order and writes the build record; a file no rule names stops a rebuild. `verify` builds twice into a scratch folder
 # (the sources linked, not copied) and passes when the second build changes nothing: the rebuild is a fixed point.
@@ -91,6 +100,39 @@ class Spec:
                 self.version = dist_version(self.crew)
             except PackageNotFoundError:
                 self.version = "unknown"
+
+    @property
+    def settings(self) -> dict:
+        return self.layout.data.get("workspace") or {}
+
+    def path(self, name: str) -> str:
+        """A layout path name's path, or `name` itself when it names none."""
+        return str(self.layout.paths.get(name, name))
+
+    @property
+    def marker(self) -> str | None:
+        m = self.settings.get("marker")
+        return self.path(str(m)) if m else None
+
+    def root_of(self, where=None) -> Path:
+        """The workspace a path names: the nearest folder at or above it holding the marker, else the folder."""
+        p = Path(where).expanduser().resolve() if where else Path.cwd()
+        p = p.parent if p.is_file() else p
+        if self.marker:
+            for d in [p, *p.parents]:
+                if (d / self.marker).is_file():
+                    return d
+        if not p.is_dir():
+            raise NotADirectoryError(p)
+        return p
+
+    def built(self, ws: Path) -> str | None:
+        """The crew release that last built `ws`, from its build record."""
+        f = Path(ws) / self.record
+        try:
+            return str((yaml.safe_load(f.read_text()) or {}).get("version") or "") or None
+        except (OSError, yaml.YAMLError):
+            return None
 
     @property
     def record(self) -> str:
@@ -258,6 +300,57 @@ def apply(source: Path, spec: Spec) -> list[str]:
     return done
 
 
+def describe(ws: Path, spec: Spec) -> dict:
+    """What `workspace resolve` prints: the folder, whether it is started (its marker), how it is versioned, the
+    release that last built it, the fields the layout's `workspace.resolve` names, and the crew's own additions."""
+    from crewkit import onboard, workspace
+
+    ws = Path(ws)
+    info: dict = {"workdir": str(ws), "ws": str(ws), "exists": bool(spec.marker and (ws / spec.marker).is_file()),
+                  "crew": spec.crew, "version": spec.version, "built": spec.built(ws)}
+    for name, ref in (spec.settings.get("resolve") or {}).items():
+        file, _, field_ = str(ref).partition(":")
+        f = ws / spec.path(file)
+        doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+        value = onboard.get(doc, field_) if field_ else doc
+        info[name] = None if value is onboard.UNSET else value
+    settings = ws / spec.path("settings") if "settings" in spec.layout.paths else ws / "state" / "workspace.yaml"
+    info["vcs"] = workspace.policy(ws, settings.parent)
+    if spec.settings.get("describe"):
+        info.update(resolve(str(spec.settings["describe"]))(ws, info) or {})
+    return info
+
+
+def init(ws: Path, spec: Spec) -> dict:
+    """Start `ws` from the template, never overwriting (a folder not yet started gets the SDLC deliverables too),
+    then refresh its derived files: a rebuild right after changes nothing."""
+    from crewkit import workspace
+
+    ws = Path(ws)
+    started = bool(spec.marker and (ws / spec.marker).is_file())
+    written = workspace.init(ws, ws, spec.template, sdlc=not started)
+    done = apply(ws, spec)
+    return {**describe(ws, spec), "wrote": written, "derived": done}
+
+
+def _key(version: str) -> tuple:
+    """A release's sort key: its leading numbers (0.7.0 < 0.10.0); anything else sorts as 0."""
+    return tuple(int(x) for x in re.findall(r"\d+", str(version).split("+")[0])[:3]) or (0,)
+
+
+def upgrade(ws: Path, spec: Spec) -> list[str]:
+    """Bring a workspace an older release built up to this one: each `upgrades:` step newer than the release that
+    built it, in order, then the derived and template files refreshed and the build record rewritten."""
+    ws = Path(ws)
+    was = spec.built(ws)
+    done = []
+    for v, ref in sorted((spec.layout.data.get("upgrades") or {}).items(), key=lambda kv: _key(str(kv[0]))):
+        if (was is None or _key(str(v)) > _key(was)) and _key(str(v)) <= _key(spec.version or "0"):
+            done += [f"{v}: {line}" for line in resolve(str(ref))(ws) or []] or [f"{v}: ran {ref}"]
+    done += apply(ws, spec)
+    return [f"built by {was or 'no recorded release'}; now {spec.crew} {spec.version}", *done]
+
+
 def digest(ws: Path) -> str:
     """One hash over every file's path and bytes, links followed: two folders with the same digest hold the same."""
     h = hashlib.sha256()
@@ -283,7 +376,7 @@ def summary(report: dict, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract")  # a crew's own `init` stays its own
+COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract", "resolve", "init", "upgrade")
 
 
 def interview(argv: list[str], spec: Spec, ws: Path) -> int:
@@ -295,13 +388,16 @@ def interview(argv: list[str], spec: Spec, ws: Path) -> int:
         return 2
     cmd, rest = (argv[0], argv[1:]) if argv else ("next", [])
     agent = [] if cmd == "run" else ["--agent"]
-    return iv.main([cmd, str(spec.root / spec.onboard["interview"]), "--out", str(ws / spec.onboard["answers"]),
-                    *agent, *rest])
+    out = ws / spec.onboard["answers"]
+    replies = ws / spec.onboard.get("replies", str(Path(spec.onboard["answers"]).with_suffix("")) + ".replies.yaml")
+    return iv.main([cmd, str(spec.root / spec.onboard["interview"]), "--out", str(out), *agent,
+                    *(["--replies", str(replies)] if cmd != "status" else []), *rest])
 
 
 def main(argv: list[str], spec: Spec, ws_of=None) -> int:
     """`<crew> workspace files|verify|rebuild|apply|interview|onboard|extract`: account for, prove, copy or refresh a
     workspace, and onboard it from an interview's answers."""
+    ws_of = ws_of or spec.root_of
     if argv[:1] == ["interview"]:
         rest = argv[1:]
         where = rest.pop(0) if rest and rest[0] not in ("next", "answer", "status", "run") else None
@@ -313,7 +409,10 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
                       ("rebuild", "write the rebuilt workspace to a new folder"),
                       ("apply", "refresh the derived and template files in place; sources are never touched"),
                       ("onboard", "write the onboarding interview's answers into the workspace's files"),
-                      ("extract", "the answers the workspace holds, as the onboarding interview's output")):
+                      ("extract", "the answers the workspace holds, as the onboarding interview's output"),
+                      ("resolve", "the workspace a path names, as JSON: started or not, its release, its fields"),
+                      ("init", "start a workspace from the template; refresh what is derived"),
+                      ("upgrade", "bring a workspace an older release built up to this one")):
         p = sub.add_parser(name, help=doc)
         p.add_argument("ws", nargs="?", help="the workspace (default: found from the current folder)")
         if name == "rebuild":
@@ -325,7 +424,17 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if name == "onboard":
             p.add_argument("--answers", type=Path, help="an answers document (default: the interview's output)")
     a = ap.parse_args(argv)
-    ws = Path(ws_of(a.ws) if ws_of else (a.ws or ".")).expanduser().resolve()
+    ws = Path(a.ws).expanduser().resolve() if a.cmd == "init" and a.ws else Path(ws_of(a.ws)).expanduser().resolve()
+    if a.cmd in ("resolve", "init"):
+        import json
+
+        if a.cmd == "init":
+            ws.mkdir(parents=True, exist_ok=True)
+        print(json.dumps(describe(ws, spec) if a.cmd == "resolve" else init(ws, spec), indent=2, default=str))
+        return 0
+    if a.cmd == "upgrade":
+        print("\n".join(upgrade(ws, spec)))
+        return 0
     if a.cmd in ("onboard", "extract"):
         from crewkit import onboard
 
@@ -383,23 +492,19 @@ def crew_spec(root: Path, prog: str | None = None) -> Spec:
     crew = layouts[0].parts[-3]
     paths = (yaml.safe_load(layouts[0].read_text()) or {}).get("paths") or {}
     key = next((k for k, v in paths.items() if v == "AGENTS.md"), "map")
+    try:
+        import tomllib
+
+        release = str(tomllib.loads(Path(root, "pyproject.toml").read_text())["project"]["version"])
+    except (OSError, KeyError, ValueError):
+        release = ""
     return Spec(WorkspaceLayout.load(layouts[0], by=f"{prog or crew} workspace init", map_key=key),
-                Path(root, "templates", "workspace"), crew, root=Path(root))
+                Path(root, "templates", "workspace"), crew, version=release, root=Path(root))
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    """`<crew> workspace init|files|verify|rebuild|apply|interview|onboard|extract` for a crew with no workspace
-    command of its own: `init` copies the template into a folder and leaves nothing for a rebuild to change."""
-    spec = crew_spec(root, prog)
-    if argv[:1] == ["init"]:
-        from crewkit import workspace
-
-        ws = Path(argv[1] if len(argv) > 1 else ".").expanduser().resolve()
-        written = workspace.init(ws, ws, spec.template, sdlc=True)
-        done = apply(ws, spec)
-        print(f"init: {ws}: wrote {len(written)} files" + (f"; {len(done)} derived" if done else ""))
-        return 0
-    return main(argv, spec)
+    """`<crew> workspace <command>` (COMMANDS) for a crew with no workspace command of its own."""
+    return main(argv, crew_spec(root, prog))
 
 
 if __name__ == "__main__":

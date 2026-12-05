@@ -302,9 +302,14 @@ class Replay:
         if self.strict or self.infer is None:
             raise InterviewError(f"no recorded reply for prompt {key} ({ref})")
         reply = self.infer(ref, prompt)
-        self.replies[key] = {"model": ref, "reply": reply}
-        self.path.write_text(yaml.safe_dump(self.replies, sort_keys=True, allow_unicode=True))
+        self.keep(prompt, ref, reply)
         return reply
+
+    def keep(self, prompt: str, ref: str, reply: str) -> None:
+        """Record `reply` as the answer to `prompt`, whoever wrote it (a model, or the agent relaying a draft)."""
+        self.replies[sha(prompt)] = {"model": ref, "reply": reply}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(yaml.safe_dump(self.replies, sort_keys=True, allow_unicode=True))
 
 
 def sha(text: str) -> str:
@@ -353,7 +358,8 @@ class Interview:
             return self.call(value, q, doc), {"source": "derived", "fn": value["fn"]}
         if isinstance(value, dict) and "infer" in value:
             prompt = self.prompt(q, value, doc, note)
-            if self.agent:
+            replayed = isinstance(self.infer, Replay) and sha(prompt) in self.infer.replies
+            if self.agent and not replayed:  # an agent drafts it, unless the reply to this very prompt is on record
                 raise NeedsAgent(prompt, str(value["infer"]))
             return self.infer(str(value["infer"]), prompt), {"source": "inferred", "model": str(value["infer"]),
                                                             "prompt": sha(prompt)}
@@ -563,6 +569,9 @@ class Interview:
             return {"errors": errors}
         if view.get("kind") == "draft":
             prov = {"source": "agent", "model": view.get("model"), "prompt": sha(view.get("prompt") or "")}
+            if isinstance(self.infer, Replay):  # kept as the reply to that prompt, so a rerun replays it
+                self.infer.keep(view.get("prompt") or "", str(view.get("model")),
+                                value if isinstance(value, str) else yaml.safe_dump(parsed, sort_keys=False, allow_unicode=True))
             if q.get("confirm"):
                 self.record["pending"][qid] = {**pend, "draft": parsed, "prov": prov}
                 self.write()

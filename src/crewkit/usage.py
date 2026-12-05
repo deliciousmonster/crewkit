@@ -342,3 +342,57 @@ def text(rep: dict, label: str = "this cycle") -> str:
             for x in a["top"]:
                 out.append(f"      {x['chars']:>8,} chars  {x['tool']}")
     return "\n".join(out + ["", line(rep, label)])
+
+
+# ---- `<crew> usage`: the same report for any crew, its command and budgets from its spec -----------------------------
+
+CREW_USAGE = """Usage: {prog} usage [--ws <path>] [--session <id>] [--turn last|all|cycle|<n>] [--top N] [--save] [--json] [--line]
+
+How much context a run of the crew used, read from Claude Code's own transcripts: for the Lead's turns and each
+subagent spawned in them, the context held at the first, last and largest call, the calls made, the tool results
+that added the most, every token processed and its API list price. `--turn cycle` covers everything since the last
+prompt that ran {command}; `--line` prints only the totals; `--save` appends the report to
+<ws>/evidence/<date>/usage.jsonl. The crew spec's `usage:` block names the command and each role's budget."""
+
+
+def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    import json as _json
+    from datetime import date as _date
+
+    import yaml
+
+    spec = yaml.safe_load((Path(root) / "crew.spec.yaml").read_text()) or {}
+    cfg = spec.get("usage") or {}
+    command = str(cfg.get("command") or f"/{spec.get('skill') or spec.get('name')}")
+    prog = prog or str(spec.get("command") or spec.get("name"))
+    if {"-h", "--help"} & set(argv):
+        print(CREW_USAGE.format(prog=prog, command=command))
+        return 0
+    opt = lambda k, d=None: argv[argv.index(k) + 1] if k in argv and argv.index(k) + 1 < len(argv) else d
+    from crewkit import rebuild
+
+    try:
+        ws = rebuild.crew_spec(root, prog).root_of(opt("--ws"))
+    except (FileNotFoundError, NotADirectoryError):
+        ws = Path(opt("--ws") or ".").expanduser().resolve()
+    pdir = project_dir(Path(opt("--ws")).expanduser().resolve() if opt("--ws") else Path.cwd())
+    if not pdir.exists():
+        pdir = project_dir(ws)
+    found = sorted(pdir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
+    if opt("--session"):
+        named = session_path(opt("--session"))
+        if named is None:
+            raise SystemExit(f"no Claude Code transcript for session {opt('--session')}")
+        found = [named]
+    if not found or not found[-1].exists():
+        raise SystemExit(f"no Claude Code transcript under {pdir}")
+    rep = report(found[-1], opt("--turn", "last"), int(opt("--top", 5)), command=command,
+                 budgets={str(k): int(v) for k, v in (cfg.get("budgets") or {}).items()})
+    if "--save" in argv:
+        out = ws / "evidence" / f"{_date.today():%Y-%m-%d}" / "usage.jsonl"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("a", encoding="utf-8") as f:
+            for t in rep["turns"]:
+                f.write(_json.dumps({"session": rep["session"], **t}, ensure_ascii=False) + "\n")
+    print(_json.dumps(rep, indent=1) if "--json" in argv else line(rep) if "--line" in argv else text(rep))
+    return 0

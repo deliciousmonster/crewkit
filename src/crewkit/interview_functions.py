@@ -173,3 +173,61 @@ def tool_usage(ctx: Ctx) -> str:
     return (f"`{prog} {get(ctx.doc, 'name')} --ws <ws>` {str(get(ctx.doc, 'purpose') or '').rstrip('.')[:1].lower()}"
             f"{str(get(ctx.doc, 'purpose') or '').rstrip('.')[1:]}. With `--check` it says what it would do and "
             "changes nothing.")
+
+
+@function("answer_or_file")
+def answer_or_file(ctx: Ctx, answer: str, path: str, field: str):
+    """An earlier answer when there is one (a drafted document's field), else a value already in a workspace file."""
+    value = get(ctx.doc, answer)
+    return value if value not in (None, "", [], {}) else from_file(ctx, path, field)
+
+
+DOCUMENTS = (".pdf", ".docx", ".md", ".txt", ".rtf")
+
+
+@function("files_at")
+def files_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: list | None = None) -> list[dict]:
+    """The files at the top of a folder (relative to the output's folder; `..` is the workspace from state/), of the
+    given suffixes, newest first, each a choice whose value is its path from that folder."""
+    base = (ctx.folder / path).resolve()
+    kinds = {t.lower() for t in (types or DOCUMENTS)}
+    skip = set(exclude or ())
+    found = [f for f in base.iterdir() if f.is_file() and f.suffix.lower() in kinds and not f.name.startswith(".")
+             and f.name not in skip] if base.is_dir() else []
+    found.sort(key=lambda f: (-f.stat().st_mtime, f.name))
+    return [{"value": f.name, "label": f.name} for f in found]
+
+
+def document_text(f: Path) -> str:
+    """A document's text: pdftotext -layout for a PDF, the paragraphs of a .docx, the file itself otherwise."""
+    import re
+    import subprocess
+    import zipfile
+
+    if f.suffix.lower() == ".pdf":
+        done = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True, text=True)
+        if done.returncode != 0:
+            raise RuntimeError(f"pdftotext could not read {f.name}: {done.stderr.strip()}")
+        return done.stdout
+    if f.suffix.lower() == ".docx":
+        with zipfile.ZipFile(f) as z:
+            xml = z.read("word/document.xml").decode("utf-8", errors="replace")
+        paras = re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)
+        return "\n".join(re.sub(r"<[^>]+>", "", re.sub(r"<w:tab/>", "\t", p)) for p in paras)
+    return f.read_text(encoding="utf-8", errors="replace")
+
+
+@function("text_of")
+def text_of(ctx: Ctx, field: str, path: str = "..") -> str:
+    """The text of the document an earlier answer names (args `field`, its folder `path` from the output's folder)."""
+    name = get(ctx.doc, field)
+    if not name:
+        return ""
+    return document_text((ctx.folder / path / str(name)).resolve())
+
+
+@function("newest_at")
+def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: list | None = None):
+    """The newest of files_at's files, offered as the default; None when there is none."""
+    found = files_at(ctx, path, types, exclude)
+    return found[0]["value"] if found else None

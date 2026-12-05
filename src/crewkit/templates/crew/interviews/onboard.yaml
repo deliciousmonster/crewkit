@@ -1,0 +1,14 @@
+# __NAME__'s onboarding interview: what only the owner can say about a new workspace. Its output is the workspace's
+# state/onboard.yaml; `__NAME__ workspace onboard <ws>` writes each answer into its file through the layout's
+# `onboard.writes`. `crewkit onboard add` adds a question here and its row there.
+interview: onboard
+questions:
+  - id: owner
+    fills: owner.name
+    ask: Whose workspace is this? Their name, as the crew should write it.
+    why: The crew addresses its reports and drafts to them.
+
+  - id: goal
+    fills: goal
+    ask: What should the crew help with here, in a sentence?
+    why: The Lead reads it at the start of every run, before it picks a flow.

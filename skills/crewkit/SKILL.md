@@ -85,6 +85,16 @@ Add a tool to a crew with crewkit's tool interview, in the crew's clone (`crewki
 `crewkit tool check <crew folder>`, and every crew's contract test, fail when a command no skill teaches, or a skill
 teaches `<crew> <word>` that is no command.
 
+The crew grows the same way in two other places, each through `crew.spec.yaml` and checked before anything is written
+(`--check` lists the files; run it again without on the owner's yes):
+
+- `crewkit flow add <crew folder> <name> --title T --role R [--purpose ..] [--reads ..] [--tools ..]` writes a flow's
+  frame (title, **Reads:** and **Tools:** lines, a first step to replace) and gives it to the role; then write its
+  steps with the owner, and `<crew> lint` holds its **Tools:** line to what the role may use.
+- `crewkit onboard add <crew folder> --id I --ask Q --file F --field D [--type T] [--default V]` asks the owner one
+  more thing when a workspace starts: the question joins `interviews/onboard.yaml`, its row the layout's
+  `onboard.writes`, and the field the template's copy of the file.
+
 ## /crewkit workspace <crew> <folder>
 
 A crew's workspace is a rebuildable thing: the layout's `generate:` names the functions that compute its derived
@@ -92,7 +102,9 @@ files, and its `files:` names who writes every other file. `<crew> workspace ver
 scratch folder and passes when the second rebuild changes nothing and every file has a rule; report what it lists
 as refreshed, added and dropped. `<crew> workspace rebuild <folder> <new folder>` writes the rebuilt copy, `apply`
 refreshes the derived files in place on the owner's yes, and `extract` prints the onboarding answers a workspace
-holds, which `onboard` writes into a fresh one. Never touch an owner's sources: the rebuild copies them.
+holds, which `onboard` writes into a fresh one. `<crew> workspace resolve <folder>` says whether it is started and
+which release last built it; when that is older than the crew's, `<crew> workspace upgrade <folder>` runs the layout's
+`upgrades:` steps and refreshes it. Never touch an owner's sources: the rebuild copies them.
 
 ## Models
 

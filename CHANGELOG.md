@@ -4,6 +4,32 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.32.0 (2026-12-05)
+
+- The generic tools a crew needs move into crewkit, each answering through the crew's own command and configured by
+  its spec: `<crew> flow` (crewkit.flow: a flow's head and sections, or the skill's rules.md), `<crew> upload`
+  (crewkit.upload), `<crew> usage` (crewkit.usage, its command and role budgets from the spec's `usage:`),
+  `<crew> questions` (crewkit.questions: the owner's open questions in a workspace store, the layout's `questions:`
+  naming it) and crewkit.mail (IMAP, read-only, the app password in the Keychain; a crew adds commands over the
+  mailbox). A crewkit module with `crew_main(argv, root, prog)` is called with the crew's clone.
+- A workspace says what it is and what made it. The layout's `workspace:` names the marker that makes a folder a
+  started workspace and the fields `<crew> workspace resolve` reads; `describe` adds a crew's own. `<crew> workspace
+  init` starts one from the template; `upgrade` runs the layout's `upgrades:` steps newer than the release that last
+  built it (`state/build.yaml`), then refreshes it. A crew's release comes from its clone's pyproject.
+- Onboarding replays. A draft the relaying agent writes for an interview's inference slot is kept as the reply to that
+  prompt (`state/onboard.replies.yaml`), and a recorded reply is replayed instead of asked for again, so the same
+  inputs and the same answers onboard two folders to the same bytes. New interview functions: `files_at`,
+  `newest_at`, `text_of` (a PDF, .docx or text file's text) and `answer_or_file`. `set_text` writes lists as blocks
+  and takes a key list for a key that holds a dot.
+- A crew grows without hand edits: `crewkit flow add` (a flow's frame, given to a role in the spec) and `crewkit
+  onboard add` (one more onboarding question, its `writes` row and the template's field), beside `crewkit tool add`.
+- `crewkit new` gives a crew a settings file (`state/workspace.yaml`, its marker), an onboarding interview
+  (`interviews/onboard.yaml`: the owner and the goal) and a skill that starts a workspace through them.
+
+Consumers: optional. A crew can point `flow`, `upload` and `usage` at crewkit's and delete its own; one with a fact
+bank or mailbox of its own can build on crewkit.questions and crewkit.mail; `workspace resolve|init|upgrade` work once
+the layout names a `workspace:` marker.
+
 ## 0.31.0 (2026-12-05)
 
 - A workspace is rebuildable. A crew's layout names the functions that compute its derived files (`generate:`; `map`

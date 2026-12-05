@@ -180,6 +180,7 @@ config:
     paths:
       agents: AGENTS.md
       state: state/state.md
+      settings: state/workspace.yaml
       journal: journal
       evidence: evidence
     map:
@@ -218,3 +219,15 @@ config:
     - path: evidence/
       kind: source
       by: 'every flow: what each run read'
+    workspace:
+      marker: settings
+      resolve:
+        owner: settings:owner.name
+        goal: settings:goal
+    onboard:
+      interview: interviews/onboard.yaml
+      answers: state/onboard.yaml
+      writes:
+        state/workspace.yaml:
+          owner.name: owner.name
+          goal: goal

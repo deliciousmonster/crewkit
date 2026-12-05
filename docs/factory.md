@@ -1,16 +1,20 @@
 # crewkit as a factory
 
-Status, 2026-12-05: the three projects have landed as below; the move of employmentcrew's generic tools into crewkit
-and the fact bank as an inference slot are still open.
+Status, 2026-12-05: every phase below has landed.
 
 - **0.30.0**, project 1: the interview engine, the crew interview, the version-2 spec; employmentcrew and
   developercrew are generated from their specs, their config byte for byte.
 - **0.31.0**, projects 2 and 3: `crewkit tool add` and `tool check` (in every contract test); the workspace rebuild
-  (`generate:` and `files:` in the layout, `<crew> workspace verify|rebuild|apply`); onboarding as an interview
-  (`onboard:` in the layout, `workspace interview|onboard|extract`). Every workspace either crew had made on the
-  author's machine, two of employmentcrew's and three of developercrew's, verifies: each file has a rule naming who
-  writes it, the second rebuild changes nothing, and the onboarding answers extracted from each start a fresh
-  workspace with the same fields.
+  (`generate:` and `files:` in the layout, `<crew> workspace verify|rebuild|apply`); onboarding settings as an
+  interview (`onboard:` in the layout, `workspace interview|onboard|extract`). Every workspace either crew had made on
+  the author's machine verifies.
+- **0.32.0**, the rest of project 3: the generic tools are crewkit's (flow, upload, usage, questions, mail;
+  employmentcrew 0.8.0 keeps only the job search's code and thin layers over them; its `render.py` stays its own,
+  since its briefs have a shape of their own and the spec's `render: command` selects it); a workspace resolves, starts and
+  upgrades across releases from the layout (`workspace:`, `upgrades:`); employmentcrew's onboarding is one interview
+  from the resume to the settings, the bank an inference slot checked by `facts check`'s rules and confirmed by the
+  owner, its draft recorded so the same resume and answers onboard to the same bytes; a generated crew starts its
+  workspaces the same way; and `crewkit flow add` and `crewkit onboard add` grow a crew beside `tool add`.
 
 What a rebuild can and can't regenerate: the derived files (the map, the status table, the base resumes and
 LinkedIn rendered from the record) come out of functions, byte for byte. What a flow wrote by inference before these

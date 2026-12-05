@@ -16,7 +16,7 @@ build-backend = "hatchling.build"
 packages = ["src/examplecrew"]
 
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.31.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.32.0" }
 
 [tool.crewkit]
 name = "examplecrew"

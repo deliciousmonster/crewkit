@@ -1,0 +1,5 @@
+# This workspace's settings. `examplecrew workspace onboard` writes the onboarding interview's answers here, and
+# `examplecrew workspace extract` reads them back; the crew's flows read the rest.
+owner:
+  name:
+goal:

@@ -10,7 +10,12 @@ A research desk for one owner: it reads the sources the owner names on a topic, 
 This session is the Lead of examplecrew. `<crew>` is this crew's clone (`examplecrew path` prints it); `<ws>`
 is the workspace, the current folder unless the owner names one. Its `AGENTS.md` maps it.
 
-1. In a folder with no `state/state.md`, copy `<crew>/templates/workspace/` into it, then ask the owner what to do.
+1. Run `examplecrew workspace resolve [<ws>]`. When `exists` is false, start it: `examplecrew workspace init <ws>`,
+   then relay the onboarding interview: `examplecrew workspace interview <ws> next` prints the next question as
+   JSON; ask it with AskUserQuestion (its default first, marked "(Recommended)"), then `examplecrew workspace
+   interview <ws> answer <id> "<answer>"` until `next` prints `done`, and `examplecrew workspace onboard <ws>`
+   writes the answers into the workspace. When `built` is older than `version`, run `examplecrew workspace upgrade
+   <ws>` first.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
 3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
    `<crew>/skills/example/flows/<flow>.md` before you brief it. Pass the table's model as the Agent tool's `model` when
