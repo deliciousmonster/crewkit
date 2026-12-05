@@ -529,7 +529,7 @@ def lint(spec: Spec) -> int:
 
 
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
-             "interview": "crewkit.interview"}
+             "interview": "crewkit.interview", "spec": "crewkit.generate"}
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
