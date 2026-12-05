@@ -32,6 +32,12 @@ CREW = textwrap.dedent("""\
     elif cmd == "connect":  # keeps what it read on stdin, says only that it did
         (ws / "connected.json").write_text(sys.stdin.read())
         print("connected")
+    elif cmd == "linked":
+        f = ws / "connected.json"
+        print(json.dumps({"set": f.exists(), "summary": "Connected" if f.exists() else ""}))
+    elif cmd == "unlink":
+        (ws / "connected.json").unlink()
+        print("disconnected")
     elif cmd == "slow":
         time.sleep(float(sys.argv[2]))
     elif cmd == "qs":
@@ -56,7 +62,8 @@ UI = {
     "workspace": "facts.yaml",
     "providers": {"lanes": {"command": ["lanes", "--ws", "{ws}"], "watch": ["log"]},
                   "broken": {"command": ["fail"]}, "junk": {"command": ["junk"]},
-                  "qs": {"command": ["qs", "--ws", "{ws}"], "watch": ["qs"]}},
+                  "qs": {"command": ["qs", "--ws", "{ws}"], "watch": ["qs"]},
+                  "linked": {"command": ["linked", "--ws", "{ws}"], "watch": ["targets"]}},
     "views": [{"id": "pipeline", "title": "Pipeline", "kind": "board", "provider": "lanes"},
               {"id": "state", "kind": "markdown", "path": "state"},
               {"id": "out", "kind": "markdown", "path": "out"},
@@ -68,6 +75,7 @@ UI = {
                 {"id": "slow", "label": "Slow", "mode": "tool", "command": ["slow", "1"]},
                 {"id": "inbox", "label": "Inbox", "mode": "headless", "prompt": "/demo inbox"},
                 {"id": "connect", "label": "Connect mail", "mode": "tool", "command": ["connect", "--ws", "{ws}"],
+                 "status": "linked", "undo": {"label": "Disconnect", "command": ["unlink", "--ws", "{ws}"]},
                  "fields": [{"id": "address", "label": "Address"},
                             {"id": "password", "label": "App password", "kind": "secret", "hint": "From Google"},
                             {"id": "note", "label": "Note", "required": False}]}],
@@ -112,6 +120,9 @@ class UiSchema(unittest.TestCase):
             (lambda u: u["actions"][3]["fields"][1].update(kind="pin"), "ui.yaml: actions.connect.fields[1].kind: `pin` is not one of text, secret"),
             (lambda u: u["actions"][3]["fields"][1].update(id="address"), "ui.yaml: actions.connect.fields[1].id: `address` appears twice"),
             (lambda u: u["actions"][2].update(fields=[{"id": "a", "label": "A"}]), "ui.yaml: actions.inbox.fields: only a tool action takes fields"),
+            (lambda u: u["actions"][3].update(status="ghost"), "ui.yaml: actions.connect.status: `ghost` is not under providers"),
+            (lambda u: u["actions"][3]["undo"].pop("label"), "ui.yaml: actions.connect.undo.label: expected the words the owner reads"),
+            (lambda u: u["actions"][0].update(undo=["x"]), "ui.yaml: actions.rebuild.undo: expected {label, command} on a tool action"),
             (lambda u: u["config"][0].update(path="facts"), "ui.yaml: config.targets.path: `facts` is not a path name in layout.yaml"),
             (lambda u: u.update(views=[]), "ui.yaml: views: the console needs at least one view"),
             (lambda u: u["views"][5].pop("answer"), "ui.yaml: views.ask.answer: expected a list of words, the crew command's arguments"),
@@ -182,7 +193,7 @@ class Reading(Fixture):
         self.assertEqual(console.Console.changed(before, self.console.stamps()), ["pipeline"])
         before = self.console.stamps()
         (self.ws / "state" / "targets.yaml").write_text("titles: []\n")
-        self.assertEqual(console.Console.changed(before, self.console.stamps()), ["config:targets"])
+        self.assertEqual(console.Console.changed(before, self.console.stamps()), ["config:targets", "action:connect"])
 
 
 class Questions(Fixture):
@@ -244,6 +255,20 @@ class Actions(Fixture):
         described = next(a for a in self.console.describe()["actions"] if a["id"] == "connect")
         self.assertEqual([(f["id"], f["kind"], f["required"]) for f in described["fields"]],
                          [("address", "text", True), ("password", "secret", True), ("note", "text", False)])
+
+    def test_an_action_says_what_it_set_up_and_undo_takes_it_back(self):
+        self.assertEqual(self.console.action_status("connect"), {"set": False, "summary": ""})
+        self.wait(self.console.start("connect", {"address": "pat@example.com", "password": "p"})["id"])
+        self.assertEqual(self.console.action_status("connect"), {"set": True, "summary": "Connected"})
+        run = self.console.start("connect", undo=True)
+        self.assertEqual(run["action"], "connect:undo")
+        self.assertEqual(self.wait(run["id"])["lines"], ["disconnected"])
+        self.assertFalse(self.console.action_status("connect")["set"])
+        with self.assertRaises(console.ConsoleError):
+            self.console.start("rebuild", undo=True)
+        with self.assertRaises(console.ConsoleError):
+            self.console.action_status("rebuild")
+        self.assertIn("action:connect", self.console.watched())
 
     def test_field_values_are_checked_before_anything_runs(self):
         for values, why in (({"address": "a"}, "App password: this needs an answer"),

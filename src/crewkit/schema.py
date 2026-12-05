@@ -248,6 +248,16 @@ def check_ui(ui, paths: dict) -> list[str]:
             found.append(f"ui.yaml: {where}.confirm: expected true or false")
         if "fields" in action:
             _fields(found, f"ui.yaml: {where}.fields", action["fields"], mode)
+        if "status" in action and action["status"] not in providers:
+            found.append(f"ui.yaml: {where}.status: `{action['status']}` is not under providers")
+        if "undo" in action:
+            undo = action["undo"]
+            if mode != "tool" or not isinstance(undo, dict):
+                found.append(f"ui.yaml: {where}.undo: expected {{label, command}} on a tool action")
+            else:
+                if not isinstance(undo.get("label"), str) or not undo["label"].strip():
+                    found.append(f"ui.yaml: {where}.undo.label: expected the words the owner reads")
+                _command(found, f"ui.yaml: {where}.undo.command", undo.get("command"))
 
     for where, entry in entries("config", ("path",)):
         layout_name(f"{where}.path", entry["path"])

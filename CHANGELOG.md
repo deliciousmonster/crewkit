@@ -4,6 +4,14 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.29.0 (2026-12-04)
+
+- An action can name a `status:` provider, which prints `{"set": true|false, "summary": ...}`, and an `undo:
+  {label, command}`. Once its status is set, the page shows the summary with Change and the undo button (asked
+  once inline) instead of the form; the status refreshes when the provider's watched paths change.
+
+Consumers: none needed.
+
 ## 0.28.0 (2026-12-04)
 
 - One console serves every workspace added to it, of any crew, with a switcher in the page's header (each

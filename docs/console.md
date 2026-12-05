@@ -160,6 +160,10 @@ box once it sends. An agent working in the workspace never sees it, because it i
 reads. employmentcrew's Connect email is the first: an address and a Gmail app password, which its `mail setup
 --stdin` checks by logging in once and then keeps in the macOS Keychain.
 
+An action whose setup persists names a `status` provider and an `undo` command, so the page shows what is set up
+(Connected: the crew reads job mail at ...) with Change and Disconnect, instead of an empty form that looks as if
+nothing happened.
+
 ## More than one workspace
 
 One console serves every workspace its owner has added, of any crew, on port 3000, with a switcher in the page's
@@ -234,7 +238,8 @@ its folder), since its surveys are prose in `applications/scout/<date>.md` today
    above.
 5. crewkit 0.28.0 (released): one console over every registered workspace with a switcher, port 3000, and action
    `fields` with `secret` values on stdin (employmentcrew's Connect email).
-6. Next: `console install` (the login item and shortcuts) and the first-run checks.
+6. crewkit 0.29.0 (released): an action's `status` and `undo`, so a set-up action shows what it set up.
+7. Next: `console install` (the login item and shortcuts) and the first-run checks.
 
 ## Open questions
 

@@ -26,6 +26,8 @@
   form.fields .label { display: block; font-weight: 600; margin-bottom: 4px; }
   form.fields input { width: 100%; max-width: 420px; font: 14px var(--sans); color: var(--ink); background: var(--paper);
                       border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; }
+  .status-on { margin: 0; font-weight: 600; }
+  .status-on::before { content: "●"; color: var(--accent); margin-right: 8px; }
   form.fields .hint { display: block; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   header select { font: 600 14px var(--sans); color: var(--ink); background: var(--chip); border: 1px solid var(--rule);
                   border-radius: 7px; padding: 4px 8px; }
@@ -43,6 +45,7 @@
   nav button[aria-current="true"] { background: var(--ink); color: var(--paper); }
   nav button.action { color: var(--accent); }
   nav button.action:disabled { color: var(--muted); cursor: not-allowed; }
+  nav button.action[aria-current="true"], nav button.action[aria-current="true"] .mode { color: var(--paper); }
   nav button.action .mode { font: 10px var(--mono); color: var(--muted); margin-left: 6px; }
   main { overflow: auto; padding: 20px 24px 40px; }
   main h2.view { font-size: 20px; margin: 0 0 16px; }
@@ -90,10 +93,10 @@
   .q textarea { width: 100%; min-height: 110px; font: 14px/1.5 var(--sans); color: var(--ink); background: var(--paper);
                 border: 1px solid var(--rule); border-radius: 8px; padding: 10px; resize: vertical; }
   .q textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .q .row, form.fields .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
-  .q button, form.fields button { font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--rule);
+  .q .row, form.fields .row, .card.fields .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .q button, form.fields button, .card.fields button { font: inherit; border-radius: 7px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--rule);
               background: none; color: var(--ink); }
-  .q button.primary, form.fields button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .q button.primary, form.fields button.primary, .card.fields button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .q .note { font-size: 13px; color: var(--muted); }
   .q .note.err { color: var(--warn); }
   .q.done { background: transparent; }
@@ -292,31 +295,57 @@ async function show(key) {
 // ---- actions
 let polling = null;
 async function act(a) {
+  if (a.status) return statusCard(a);
   if (a.fields.length) return fieldsForm(a);
   if (a.confirm && !(await confirmInline(a))) return;
   sendAction(a, {});
 }
-async function sendAction(a, fields) {
+async function sendAction(a, fields, then = null) {
   try {
     const run = await api(`${base()}/action/${encodeURIComponent(a.id)}`, { method: "POST", body: JSON.stringify({ fields }) });
-    follow(a, run);
+    follow(a, run, then);
   } catch (e) { openRun(a.label, "refused", e.message); }
 }
-function fieldsForm(a) {  // the values go to the crew's command on stdin; the page keeps none of them
+async function statusCard(a, forceForm = false) {  // what the action has set up, from the crew; the form only on asking
   current = `action:${a.id}`;
-  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", false);
+  for (const b of document.querySelectorAll("nav button[data-key]")) b.setAttribute("aria-current", String(b.dataset.key === current));
+  let s;
+  try { s = await api(`${base()}/action/${encodeURIComponent(a.id)}/status`); } catch (e) {
+    $("main").replaceChildren(el("h1", { text: a.label }), el("div", { class: "error", text: e.message })); return;
+  }
+  if (current !== `action:${a.id}`) return;
+  if (!s.set || forceForm) return fieldsForm(a, s.set ? () => statusCard(a) : null);
+  const buttons = [el("button", { text: "Change", onclick: () => statusCard(a, true) })];
+  if (a.undo) {
+    const undo = el("button", { text: a.undo, onclick: () => {
+      const sure = el("div", { class: "row" }, el("span", { text: `${a.undo}?` }),
+        el("button", { class: "primary", text: "Yes", onclick: async () => {
+          try { follow({ label: a.undo }, await api(`${base()}/action/${encodeURIComponent(a.id)}/undo`, { method: "POST" }), () => statusCard(a)); }
+          catch (e) { openRun(a.undo, "refused", e.message); } } }),
+        el("button", { text: "Cancel", onclick: () => statusCard(a) }));
+      card.replaceChildren(summary, sure);
+    } });
+    buttons.push(undo);
+  }
+  const summary = el("p", { class: "status-on", text: s.summary || "Set up." });
+  const card = el("div", { class: "card fields" }, summary, el("div", { class: "row" }, ...buttons));
+  $("main").replaceChildren(el("h1", { text: a.label }), card);
+}
+function fieldsForm(a, cancel = null) {  // the values go to the crew's command on stdin; the page keeps none of them
+  current = `action:${a.id}`;
+  for (const b of document.querySelectorAll("nav button[data-key]")) b.setAttribute("aria-current", String(b.dataset.key === current));
   const inputs = a.fields.map((f) => el("input", {
     type: f.kind === "secret" ? "password" : "text", name: f.id, autocomplete: f.kind === "secret" ? "new-password" : "off",
     spellcheck: "false", "aria-label": f.label }));
   const form = el("form", { class: "card fields" }, ...a.fields.map((f, i) => el("label", {},
     el("span", { class: "label", text: f.label }), inputs[i], f.hint ? el("span", { class: "hint", text: f.hint }) : null)));
   const go = el("button", { class: "primary", type: "submit", text: a.label });
-  form.append(el("div", { class: "row" }, go));
+  form.append(el("div", { class: "row" }, go, cancel ? el("button", { type: "button", text: "Cancel", onclick: cancel }) : null));
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const fields = Object.fromEntries(a.fields.map((f, i) => [f.id, inputs[i].value]));
     for (const i of inputs) if (i.type === "password") i.value = "";
-    sendAction(a, fields);
+    sendAction(a, fields, a.status ? () => statusCard(a) : null);
   });
   $("main").replaceChildren(el("h1", { text: a.label }), form);
   inputs[0].focus();
@@ -334,7 +363,7 @@ function openRun(title, state, text) {
   $("run").classList.add("open"); $("run-title").textContent = title;
   $("run-state").textContent = state; $("run-out").textContent = text;
 }
-function follow(a, run) {
+function follow(a, run, then = null) {
   openRun(a.label, "running", "");
   let next = 0;
   clearInterval(polling);
@@ -343,7 +372,10 @@ function follow(a, run) {
       const r = await api(`${base()}/run/${run.id}?since=${next}`);
       if (r.lines.length) { $("run-out").textContent += r.lines.join("\n") + "\n"; $("run-out").scrollTop = 1e9; }
       next = r.next;
-      if (!r.running) { clearInterval(polling); $("run-state").textContent = r.code === 0 ? "done" : `exited ${r.code}`; }
+      if (!r.running) {
+        clearInterval(polling); $("run-state").textContent = r.code === 0 ? "done" : `exited ${r.code}`;
+        if (then && r.code === 0) then();
+      }
     } catch (e) { clearInterval(polling); $("run-state").textContent = e.message; }
   };
   polling = setInterval(tick, 700); tick();
@@ -358,6 +390,12 @@ function listen() {
   es.onerror = () => { $("live").className = "live off"; $("live").textContent = "reconnecting"; };
   es.addEventListener("changed", (ev) => {
     if (!current || !JSON.parse(ev.data).includes(current)) return;
+    if (current.startsWith("action:")) {  // never under her typing in its form
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      const a = ui.actions.find((x) => `action:${x.id}` === current);
+      if (a && a.status) statusCard(a);
+      return;
+    }
     if (document.activeElement && document.activeElement.tagName === "TEXTAREA") pendingRefresh = true;  // never under her typing
     else show(current);
   });
@@ -404,7 +442,7 @@ async function openWorkspace(next) {
   nav.append(el("h2", { text: "Views" }), ...ui.views.map((v) => el("button", { "data-key": v.id, onclick: () => show(v.id) },
     v.title, v.kind === "questions" ? el("span", { class: "badge", hidden: "" }) : null)));
   if (ui.actions.length) nav.append(el("h2", { text: "Actions" }), ...ui.actions.map((a) => {
-    const b = el("button", { class: "action", title: a.why || "", onclick: () => act(a) }, a.label, el("span", { class: "mode", text: a.mode }));
+    const b = el("button", { class: "action", "data-key": `action:${a.id}`, title: a.why || "", onclick: () => act(a) }, a.label, el("span", { class: "mode", text: a.mode }));
     if (!a.available) b.disabled = true;
     return b;
   }));

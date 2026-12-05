@@ -125,6 +125,8 @@ class Console:
             "views": [{"id": v["id"], "title": v.get("title") or v["id"], "kind": v["kind"]}
                       for v in self.ui.get("views") or []],
             "actions": [{"id": a["id"], "label": a["label"], "mode": a["mode"], "confirm": bool(a.get("confirm")),
+                         "status": bool(a.get("status")),
+                         "undo": (a.get("undo") or {}).get("label") or "",
                          "fields": [{"id": f["id"], "label": f["label"], "kind": f.get("kind", "text"),
                                      "required": bool(f.get("required", True)), "hint": str(f.get("hint") or "")}
                                     for f in a.get("fields") or []],
@@ -221,18 +223,32 @@ class Console:
                 raise ConsoleError(f"{f['label']}: this needs an answer", 400)
         return json.dumps({f["id"]: values.get(f["id"], "") for f in fields})
 
-    def start(self, ident: str, values: dict | None = None) -> dict:
+    def action_status(self, ident: str) -> dict:
+        """What an action with a `status` provider has set up: {"set": bool, "summary": str}."""
+        a = self._find("actions", ident)
+        if not a.get("status"):
+            raise ConsoleError(f"`{ident}` has no status", 404)
+        out = self.provide(a["status"])
+        if not isinstance(out, dict) or not isinstance(out.get("set"), bool):
+            raise ConsoleError(f"provider `{a['status']}` must print {{\"set\": true|false, \"summary\": ...}}", 502)
+        return {"set": out["set"], "summary": str(out.get("summary") or "")}
+
+    def start(self, ident: str, values: dict | None = None, undo: bool = False) -> dict:
         """Start action `ident` in the background and return its run; ConsoleError while another run holds the
         workspace, or for a mode this release doesn't run. An action's field values go to its command's stdin and
         nowhere else: not its argv, not the run record, not a file."""
         a = self._find("actions", ident)
         if a["mode"] != "tool":
             raise ConsoleError(f"`{ident}` is a {a['mode']} action; this crewkit runs tool actions only", 501)
-        stdin = self._values(a, values)
+        if undo and not a.get("undo"):
+            raise ConsoleError(f"`{ident}` has nothing to undo", 404)
+        stdin = None if undo else self._values(a, values)
         if not self._busy.acquire(blocking=False):
             running = next((r["action"] for r in self.runs.values() if r["code"] is None), "another action")
             raise ConsoleError(f"`{running}` is running in this workspace; wait for it to end", 409)
-        run: dict = {"id": uuid.uuid4().hex[:12], "action": ident, "argv": self.argv(a["command"]), "started": time.time(),
+        command = a["undo"]["command"] if undo else a["command"]
+        run: dict = {"id": uuid.uuid4().hex[:12], "action": f"{ident}:undo" if undo else ident,
+                     "argv": self.argv(command), "started": time.time(),
                "ended": None, "code": None, "output": []}
         with self._runs:
             self.runs[run["id"]] = run
@@ -293,6 +309,9 @@ class Console:
             out[v["id"]] = [self.path(n) for n in names]
         for c in self.ui.get("config") or []:
             out[f"config:{c['id']}"] = [self.path(c["path"])]
+        for a in self.ui.get("actions") or []:
+            if a.get("status"):
+                out[f"action:{a['id']}"] = [self.path(n) for n in (providers.get(a["status"]) or {}).get("watch") or []]
         return out
 
     def stamps(self) -> dict[str, tuple]:
@@ -477,6 +496,10 @@ def handler(target: Console | Hub) -> type[BaseHTTPRequestHandler]:
                 if method == "GET" and len(route) == 2 and route[0] == "run":
                     since = int((query.get("since") or ["0"])[0] or 0)
                     return self._json(200, console.run_state(route[1], since))
+                if method == "GET" and len(route) == 3 and route[0] == "action" and route[2] == "status":
+                    return self._json(200, console.action_status(route[1]))
+                if method == "POST" and len(route) == 3 and route[0] == "action" and route[2] == "undo":
+                    return self._json(202, console.start(route[1], undo=True))
                 if method == "POST" and len(route) == 2 and route[0] == "action":
                     return self._json(202, console.start(route[1], self._body().get("fields")))
                 if method == "POST" and len(route) == 3 and route[0] == "answer":
