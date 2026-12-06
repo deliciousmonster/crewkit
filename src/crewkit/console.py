@@ -608,8 +608,11 @@ def load(root: Path) -> tuple[dict, dict]:
         layout = yaml.safe_load((config / "layout.yaml").read_text()) if (config / "layout.yaml").is_file() else {}
     except yaml.YAMLError as e:
         raise ConsoleError(f"ui.yaml or layout.yaml does not parse: {e}")
-    paths = (layout or {}).get("paths") or {}
-    problems = schema.check_ui(ui, paths if isinstance(paths, dict) else {})
+    from crewkit.layout import based
+
+    raw = (layout or {}).get("paths") or {}
+    paths = based(layout if isinstance(layout, dict) else {})["paths"] if isinstance(raw, dict) else {}
+    problems = schema.check_ui(ui, paths)
     if problems:
         raise ConsoleError("ui.yaml breaks the console's schema:\n  " + "\n  ".join(problems))
     return ui, paths

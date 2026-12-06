@@ -33,7 +33,7 @@ class Tool(unittest.TestCase):
         layout = yaml.safe_load((self.crew / "src/examplecrew/config/layout.yaml").read_text())
         rules = [r["path"] for r in layout["files"]]
         self.assertLess(rules.index("digests/*.md"), rules.index("briefs/"))
-        self.assertEqual(rules[0], "**/.DS_Store", "after the junk rules")
+        self.assertEqual(rules[0], "digests/*.md")  # the junk rules are crewkit's (layout.BASE), matched first anyway
         self.assertEqual(generate.generate(self.crew, check=True)[0], 0)
         self.assertEqual(tool.check(self.crew), [])
 

@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.39.0 (2026-12-06)
+
+- A crew's layout is read over `crewkit.layout.BASE`: the paths every workspace has (the map file as `map`, state,
+  settings, decisions, journal, evidence, knowledge, archive and the SDLC deliverables), the junk rules (`.DS_Store`,
+  `Icon\r`, `__pycache__/`, `.venv/`, `node_modules/`), and the rules for `design/`, `archive/`, the deliverables and
+  `state/onboard*.yaml`, each after the crew's own. `crewkit lint` (the schema) names a path or rule that repeats it.
+- One map form: `map: {path: {holds, load_when?}}`. A list of `{path, holds}` is still read, and lint names it.
+  `WorkspaceLayout` drops the table style; every map renders as the rebuild renders it.
+- `crewkit new` writes only the crew's own layout entries.
+
+Consumers: take out of the layout what lint names, write the map as a mapping, and read paths through
+`WorkspaceLayout` (or `crewkit.rebuild.crew_spec(root).layout`), not the raw file, so BASE's are there.
+employmentcrew 0.13.0 (whose map file's name moves from `agents` to `map`) and developercrew 0.10.0 do this.
+
 ## 0.38.0 (2026-12-06)
 
 - A spec's `install:` may be a mapping that names only what is the crew's own (`repo`, `hook`, `permissions`, `flows`,

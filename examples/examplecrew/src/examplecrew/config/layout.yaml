@@ -1,34 +1,22 @@
 # Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
-paths:
-  agents: AGENTS.md
-  state: state/state.md
-  settings: state/workspace.yaml
-  journal: journal
-  evidence: evidence
 map:
-- path: state/state.md
-  holds: What is true now, and what is next.
-- path: journal/
-  holds: 'One file a day: what ran and what it showed.'
-- path: evidence/
-  holds: What each run read, by date.
-- path: briefs/
-  holds: The briefs, one file each, by date and topic.
+  state/state.md:
+    holds: What is true now, and what is next.
+  journal/:
+    holds: 'One file a day: what ran and what it showed.'
+  evidence/:
+    holds: What each run read, by date.
+  briefs/:
+    holds: The briefs, one file each, by date and topic.
 generate:
 - map
 files:
-- path: '**/.DS_Store'
-  kind: junk
-  by: macOS Finder
 - path: briefs/
   kind: source
   by: The briefs, one file each, by date and topic.
 - path: '*.md'
   kind: source
   by: 'crewkit sdlc: the owner''s deliverables'
-- path: design/
-  kind: source
-  by: 'crewkit sdlc: the design deliverable'
 - path: projects/
   kind: source
   by: 'crewkit sdlc: each project''s deliverables'

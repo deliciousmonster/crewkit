@@ -433,9 +433,11 @@ def _toml(value) -> str:
 def workspace_marker(spec: dict) -> str:
     """The file that marks a workspace, relative to the working folder: the layout's `workspace.marker` path, else
     its state file, under its `root`."""
+    from crewkit.layout import based
+
     lay = (spec.get("config") or {}).get("layout") or {}
-    paths = lay.get("paths") or {}
-    rel = str(paths.get((lay.get("workspace") or {}).get("marker") or "state") or "state/state.md")
+    paths = based(lay)["paths"]
+    rel = str(paths.get((lay.get("workspace") or {}).get("marker") or "state") or paths["state"])
     return f"{lay['root']}/{rel}" if lay.get("root") else rel
 
 

@@ -20,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from crewkit.layout import BASE
+
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
@@ -137,10 +139,17 @@ def check(config: dict) -> list[str]:
     paths = layout.get("paths") or {}
     if _mapping(found, "layout.yaml: paths", paths):
         found += [f"layout.yaml: paths.{k}: expected a path" for k, v in paths.items() if not isinstance(v, str)]
+        found += [f"layout.yaml: paths.{k}: crewkit's own (layout.BASE); take it out of the crew's layout"
+                  for k, v in paths.items() if BASE["paths"].get(k) == v]
+        paths = {**BASE["paths"], **paths}
     rows = layout.get("map")
+    if isinstance(rows, list):
+        found.append("layout.yaml: map: write it as {path: {holds, load_when?}}, one form for every crew")
     rows = rows if isinstance(rows, list) else [{"path": p, **(e or {})} for p, e in (rows or {}).items()]
     found += [f"layout.yaml: map: `{r.get('path', '?')}` says nothing under `holds`" for r in rows
               if not isinstance(r, dict) or not r.get("holds")]
+    found += [f"layout.yaml: files: `{r['path']}` repeats crewkit's own rule (layout.BASE); take it out of the crew's "
+              "layout" for r in layout.get("files") or [] if r in BASE["files"]]
     if "ui" in config:
         ui = config["ui"]
         found += ([f"ui.yaml: does not parse: {ui}"] if isinstance(ui, Exception)

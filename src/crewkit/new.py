@@ -89,7 +89,7 @@ def create(target: Path, spec: dict) -> list[str]:
                                workspace="state/state.md", sources=f"src/{vals['__PKG__']}/config/")
     render.sync(rendered, target, [".claude/agents", f"skills/{spec['skill']}/roles"], f"{spec['name']} render",
                 echo=lambda _: None)
-    WorkspaceLayout.load(config / "layout.yaml", by=f"{spec['name']} workspace init", map_key="agents").write_map(
+    WorkspaceLayout.load(config / "layout.yaml", by=f"{spec['name']} workspace init").write_map(
         target / "templates" / "workspace")
     return sorted([*files, *rendered])
 

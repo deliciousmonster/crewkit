@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit.layout import MAP_CLOSE, WorkspaceLayout
+from crewkit.layout import BASE, MAP_CLOSE, WorkspaceLayout, based
 from crewkit.sdlc import SDLC_MAP
 
 ROWS = {"root": "agents", "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml"},
@@ -21,11 +21,34 @@ class Layout(unittest.TestCase):
                                         "- `state/`: What is true now.\n"))
         self.assertTrue(text.endswith(MAP_CLOSE))
 
-    def test_a_list_map_renders_as_a_table(self):
-        lay = WorkspaceLayout({"paths": {"agents": "AGENTS.md"}, "map": [{"path": "facts/", "holds": "The bank."}]},
-                              style="table", map_key="agents")
-        self.assertIn("| Path | What it holds |\n|---|---|\n| `facts/` | The bank. |", lay.render_map())
+    def test_a_list_map_is_still_read_as_the_one_form(self):
+        lay = WorkspaceLayout({"map": [{"path": "facts/", "holds": "The bank."}]})
+        self.assertEqual(lay.map["facts/"], {"holds": "The bank."})
+        self.assertIn("- `facts/`: The bank.", lay.render_map())
         self.assertNotIn("load_when", lay.map["brief.md"])
+
+    def test_a_crews_layout_is_read_over_crewkits_base(self):
+        lay = WorkspaceLayout({"paths": {"state": "now.md", "facts": "facts.yaml"},
+                               "files": [{"path": "design/", "kind": "source", "by": "the crew"}]})
+        self.assertEqual((lay.paths["state"], lay.paths["facts"], lay.paths["journal"], lay.paths["map"]),
+                         (Path("now.md"), Path("facts.yaml"), Path("journal"), Path("AGENTS.md")))
+        rules = [r["path"] for r in lay.data["files"]]
+        self.assertEqual(rules[0], "design/")  # the crew's rule first, and BASE's for that path left out
+        self.assertEqual(rules.count("design/"), 1)
+        self.assertIn("**/.DS_Store", rules)
+        self.assertEqual(based(lay.data), lay.data)  # reading it again changes nothing
+
+    def test_the_schema_names_what_repeats_the_base_and_the_old_map_form(self):
+        from crewkit import schema
+
+        layout = {"paths": {"state": "state/state.md", "facts": "facts.yaml"}, "map": [{"path": "x/", "holds": "X."}],
+                  "files": [BASE["files"][0], {"path": "x/", "kind": "source", "by": "the crew"}]}
+        found = [f for f in schema.check({"agents": {}, "tasks": {}, "crew": {}, "tools": {}, "models": {},
+                                          "layout": layout}) if f.startswith("layout.yaml")]
+        self.assertEqual(found, [
+            "layout.yaml: paths.state: crewkit's own (layout.BASE); take it out of the crew's layout",
+            "layout.yaml: map: write it as {path: {holds, load_when?}}, one form for every crew",
+            "layout.yaml: files: `**/.DS_Store` repeats crewkit's own rule (layout.BASE); take it out of the crew's layout"])
 
     def test_write_map_rewrites_between_the_markers_only(self):
         lay = WorkspaceLayout(ROWS)

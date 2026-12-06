@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.38.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.39.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.38.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.39.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -345,7 +345,7 @@ The rest of this page documents each module.
 | `crewkit.render` | What every crew's renderer shares: `notice`, `opening`, `capabilities_section`, `pointer` (the thin agent file), `role_policy` (`.claude/roles.json`), `sync` (write or `--check`), and `standard(config, ...)`, every file a crew renders when it composes nothing of its own |
 | `crewkit.hook` | The PreToolUse guard every crew runs: `pre(event, policy, checks)` (workspace overrides, the shell reader, the never-lists, the role's tools, then the crew's own checks), `gate_stop` for a SubagentStop gate, and `main(roles, argv, checks, stop)`, which fails open |
 | `crewkit.shell` | Standard library only: `commands(text)`, every simple command a Bash line runs, through wrappers, `sh -c`, substitutions and heredocs, with short flags split, for the guard |
-| `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` as paths, the map its workspace `AGENTS.md` carries, the legacy layout and `record(cwd)` |
+| `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` read over `BASE` (the map file, state, settings, decisions, journal, evidence, knowledge, archive and the SDLC deliverables' paths; the junk rules; the rules for `design/`, `archive/`, the deliverables and `state/onboard*.yaml`), as paths, the map its workspace `AGENTS.md` carries (`map: {path: {holds, load_when?}}`), the legacy layout and `record(cwd)`; `crewkit lint` names a crew entry that repeats `BASE` and a map written as a list |
 | `crewkit.app` | `main(prog, root, commands, argv, default)`: a crew's console script, crewkit's installer words, `sdlc` and `wake`, then the crew's own command table |
 | `crewkit.schema` | `load(config_dir)` and `check(config)`: the crew contract, each file's shape and how they agree (roles, tiers, providers, permission rules) |
 | `crewkit.new` | `crewkit new <name> [--spec crew.spec.yaml]`: a crew on crewkit from a spec and `templates/crew/`, a new git repository, rendered and passing its own tests; `--guide` prints the spec format |
@@ -599,7 +599,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.38.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.39.0" }
 ```
 
 ## Flow tool declarations

@@ -92,7 +92,7 @@ class LintCommand(unittest.TestCase):
         (root / "config" / "agents.yaml").write_text(f"lead: {agent}\ntailor: {agent}\n")
         (root / "config" / "tasks.yaml").write_text("{}\n")
         (root / "config" / "models.yaml").write_text("providers: {a: {deep: m}}\nruntimes: {claude_code: {provider: a}}\n")
-        (root / "config" / "layout.yaml").write_text("paths: {}\nmap: []\n")
+        (root / "config" / "layout.yaml").write_text("paths: {}\nmap: {}\n")
         self.pyproject = ('[project]\nname = "democrew"\n[tool.crewkit]\nskills = ["demo"]\n'
                           '[tool.crewkit.flows]\ntools = "config/tools.yaml"\ncrew = "config/crew.yaml"\n'
                           'path = "skills/demo/flows/{flow}.md"\n')

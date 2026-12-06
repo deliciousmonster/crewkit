@@ -508,7 +508,7 @@ def crew_spec(root: Path, prog: str | None = None) -> Spec:
         raise FileNotFoundError(f"{root}: no src/<package>/config/layout.yaml")
     crew = layouts[0].parts[-3]
     paths = (yaml.safe_load(layouts[0].read_text()) or {}).get("paths") or {}
-    key = next((k for k, v in paths.items() if v == "AGENTS.md"), "map")
+    key = next((k for k, v in paths.items() if v == "AGENTS.md"), "map")  # BASE's `map`, unless the crew names its own
     try:
         import tomllib
 

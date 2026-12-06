@@ -287,18 +287,15 @@ def config(spec: dict) -> dict:
              "never": {"claude_code": {"deny": _merge(NEVER, spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
     models = models_config(spec)
     outputs = spec.get("outputs") or {}
-    layout = {"paths": {"agents": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
-                        "journal": "journal", "evidence": "evidence"},
-              "map": [{"path": "state/state.md", "holds": "What is true now, and what is next."},
-                      {"path": "journal/", "holds": "One file a day: what ran and what it showed."},
-                      {"path": "evidence/", "holds": "What each run read, by date."},
-                      *[{"path": p, "holds": _line(h)} for p, h in outputs.items()]],
+    # The paths (state, settings, journal, evidence, the map file) and the junk and SDLC rules are crewkit.layout's BASE.
+    layout = {"map": {"state/state.md": {"holds": "What is true now, and what is next."},
+                      "journal/": {"holds": "One file a day: what ran and what it showed."},
+                      "evidence/": {"holds": "What each run read, by date."},
+                      **{p: {"holds": _line(h)} for p, h in outputs.items()}},
               # crewkit.rebuild: what regenerates a workspace (the map), and who writes every other file
               "generate": ["map"],
-              "files": [{"path": "**/.DS_Store", "kind": "junk", "by": "macOS Finder"},
-                        *[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
+              "files": [*[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
                         {"path": "*.md", "kind": "source", "by": "crewkit sdlc: the owner's deliverables"},
-                        {"path": "design/", "kind": "source", "by": "crewkit sdlc: the design deliverable"},
                         {"path": "projects/", "kind": "source", "by": "crewkit sdlc: each project's deliverables"},
                         {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
                         {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},

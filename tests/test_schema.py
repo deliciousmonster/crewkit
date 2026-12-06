@@ -20,7 +20,7 @@ GOOD = {
                         "guarded": {"repo-create": {"description": "d", "rules": ["Bash(gh repo create *)"]}}}},
     "models": {"tiers": {"deep": "", "light": ""}, "providers": {"anthropic": {"deep": "opus", "light": "haiku"}},
                "runtimes": {"claude_code": {"provider": "anthropic"}}},
-    "layout": {"paths": {"state": "state/state.md"}, "map": [{"path": "state/", "holds": "What is true now."}]},
+    "layout": {"paths": {"facts": "facts.yaml"}, "map": {"state/": {"holds": "What is true now."}}},
 }
 
 
@@ -65,4 +65,4 @@ class Schema(unittest.TestCase):
         self.assertIn("tools.yaml: capabilities.read.outbound: expected true or false",
                       broken(lambda c: c["tools"]["capabilities"]["read"].update(outbound="yes")))
         self.assertIn("layout.yaml: map: `state/` says nothing under `holds`",
-                      broken(lambda c: c["layout"]["map"][0].pop("holds")))
+                      broken(lambda c: c["layout"]["map"]["state/"].pop("holds")))
