@@ -76,19 +76,33 @@ def _head(name: str, pkg: str) -> list[str]:
             "# --check` (and the crew's contract test) fail when they differ.", "version: 2"]
 
 
-def _install_lines(install: str | dict | None) -> list[str]:
-    if isinstance(install, dict):  # the crew's own install entries; crewkit writes the rest
-        return yaml.safe_dump({"install": install}, sort_keys=False, allow_unicode=True, width=116).rstrip("\n").split("\n")
-    if not install:
-        return []
-    return ["install: |", *[("  " + line) if line.strip() else "" for line in install.rstrip("\n").split("\n")]]
+def _install_lines(install: dict | None) -> list[str]:
+    """The spec's `install:` mapping: the crew's own install entries; crewkit writes the rest."""
+    return yaml.safe_dump({"install": install or {}}, sort_keys=False, allow_unicode=True,
+                          width=116).rstrip("\n").split("\n")
+
+
+def install_mapping(kit: dict, skill: str) -> dict:
+    """A hand-kept [tool.crewkit] table as the spec's `install:` mapping: what is the crew's own, less what crewkit
+    writes for every crew (its guard, stopline and wake hooks, and the default flow path)."""
+    out = {k: kit[k] for k in ("repo", "hook", "permissions") if kit.get(k)}
+    flows = (kit.get("flows") or {}).get("path")
+    if flows and flows != f"skills/{skill}/flows/{{flow}}.md":
+        out["flows"] = flows
+    own = [h for h in kit.get("hooks") or []
+           if not any(w in str(h.get("command")) for w in ("guard.py", "crewkit.stopline", "crewkit.wake"))]
+    if own:
+        out["hooks"] = [{k: h[k] for k in ("event", "matcher", "command") if h.get(k)} for h in own]
+    if kit.get("prerequisites"):
+        out["prerequisites"] = list(kit["prerequisites"])
+    return out
 
 
 def _section_lines(section: str, text: str) -> list[str]:
     return [f"  {section}:", *[(" " * INDENT + line) if line.strip() else "" for line in text.rstrip("\n").split("\n")]]
 
 
-def from_compact(spec: dict, install: str | dict | None = None) -> str:
+def from_compact(spec: dict, install: dict | None = None) -> str:
     """The text of a version-2 spec for a compact (version-1) spec, the interview's: its config as crewspec makes it."""
     problems = crewspec.check(spec)
     if problems:
@@ -120,7 +134,7 @@ def extract(root: Path) -> str:
     if command != name:
         lines.append(_scalar("command", command))
     lines.append(_scalar("purpose", project.get("description") or name))
-    lines += _install_lines(install_region(root / "pyproject.toml"))
+    lines += _install_lines(install_mapping(kit, skills[0]))
     lines.append("config:")
     folder = root / "src" / pkg / "config"
     for section in SECTIONS:
@@ -377,17 +391,6 @@ def _region(lines: list[str]) -> tuple[int, int] | None:
     return start, end
 
 
-def install_region(pyproject: Path) -> str | None:
-    return install_text(pyproject.read_text(encoding="utf-8")) if pyproject.is_file() else None
-
-
-def install_text(pyproject: str) -> str | None:
-    """The [tool.crewkit*] tables of a pyproject.toml's text, or None."""
-    lines = pyproject.split("\n")
-    r = _region(lines)
-    return "\n".join(lines[r[0]:r[1]]) + "\n" if r else None
-
-
 def splice(pyproject_text: str, install: str) -> str:
     lines = pyproject_text.split("\n")
     r = _region(lines)
@@ -398,10 +401,10 @@ def splice(pyproject_text: str, install: str) -> str:
 
 
 # ---- the install tables ------------------------------------------------------------------------------------------------
-# A spec's `install:` as a mapping names only what is the crew's own; crewkit writes the rest the same way for every
+# A spec's `install:` mapping names only what is the crew's own; crewkit writes the rest the same way for every
 # crew: [tool.crewkit] from the name, skill and command, [tool.crewkit.flows] for `crewkit lint`, and the hooks every
 # crew runs (the guard on PreToolUse, and on SubagentStop when the spec's `guard:` has a `stop`; the stopline; the wake
-# check). `install:` as text is spliced into pyproject.toml as written, for a crew that keeps its tables by hand.
+# check). It is the one form: a hand-kept table becomes one by `crewkit spec extract` (install_mapping).
 #
 #   install:
 #     repo: owner/name              optional: where `crewkit install owner/name` and `update` find the crew
@@ -442,8 +445,11 @@ def workspace_marker(spec: dict) -> str:
 
 
 def install_toml(spec: dict, pkg: str) -> str:
-    """The [tool.crewkit*] tables for a spec whose `install:` is a mapping."""
-    inst = spec["install"]
+    """The [tool.crewkit*] tables the spec's `install:` mapping writes."""
+    inst = spec.get("install") or {}
+    if not isinstance(inst, dict):
+        raise SpecError("install: a mapping of the crew's own entries (repo, hook, permissions, flows, hooks, "
+                        "prerequisites)")
     extra = sorted(set(inst) - set(INSTALL_KEYS))
     if extra:
         raise SpecError(f"install: {', '.join(extra)}: not one of {', '.join(INSTALL_KEYS)}")
@@ -493,22 +499,13 @@ def _wrap(text: str, width: int = 118) -> list[str]:
     return [f"# {line}" for line in textwrap.wrap(text, width - 2)] if text else []
 
 
-def install_of(spec: dict, pkg: str) -> str | None:
-    """The [tool.crewkit*] tables the spec writes into pyproject.toml: generated from a mapping, as written from text."""
-    inst = spec.get("install")
-    if isinstance(inst, dict):
-        return install_toml(spec, pkg)
-    return inst or None
-
-
 def frame(spec: dict, pkg: str, pyproject: str | None) -> dict[str, str]:
     out = {f"src/{pkg}/main.py": main_py(spec, pkg), f"src/{pkg}/guard.py": guard_py(spec, pkg),
            "tests/test_contract.py": contract_py(spec, pkg)}
     if render_kind(spec) == "standard":
         out[f"src/{pkg}/render.py"] = render_py(spec, pkg)
-    install = install_of(spec, pkg)
-    if install and pyproject is not None:
-        out["pyproject.toml"] = splice(pyproject, install)
+    if pyproject is not None:
+        out["pyproject.toml"] = splice(pyproject, install_toml(spec, pkg))
     return out
 
 

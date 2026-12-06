@@ -10,7 +10,8 @@
 # A command's target is a module, run as __main__ with the arguments (its argparse reads them), or `module:attr`:
 # a click command or group (anything with .main), or a callable taking the argument list and returning an exit code.
 # A module with `crew_main(argv, root, prog)` (crewkit's flow, upload, usage, questions, mail, workspace, sdlc) is called
-# with the crew's clone and command instead, since it reads the crew's spec, layout and skills.
+# with the crew's clone and command instead, since it reads the crew's spec, layout and skills. crewkit's commands run
+# under crewkit's names in every crew; a crew's own commands run its own code.
 import importlib
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "unins
              "doctor": "Check the prerequisites.", "update": "Report a clone or crewkit pin that is behind; change nothing.",
              "lint": "Check every flow's **Tools:** line, and the crew's config against crewkit's schema."}
 CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console", "workspace": "crewkit.rebuild",
-           "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions"}
+           "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions",
+           "mail": "crewkit.mail"}
 
 
 def table(commands: dict) -> dict:
@@ -29,20 +31,13 @@ def table(commands: dict) -> dict:
     return {**{n: "crewkit.install" for n in INSTALLER}, **CREWKIT, **commands}
 
 
-def listed(commands: dict) -> dict:
-    """The commands the usage lists: the table, less a crewkit word the crew runs under a name of its own
-    (`facts: crewkit.questions` lists `facts` alone; `questions` still runs)."""
-    aliased = {t for n, t in commands.items() if n not in CREWKIT}
-    return {n: t for n, t in table(commands).items() if n in commands or t not in aliased}
-
-
-def repeats(commands: dict) -> list[str]:
-    """The crew's words that only repeat a crewkit default, the same word for the same module."""
-    return [n for n, t in commands.items() if CREWKIT.get(n) == t]
+def strays(commands: dict) -> list[str]:
+    """The crew's words that run crewkit's code: a crewkit command runs under crewkit's name, in every crew."""
+    return [n for n, t in commands.items() if str(t).split(":")[0].split(".")[0] == "crewkit"]
 
 
 def usage(prog: str, commands: dict) -> str:
-    rows = listed(commands)
+    rows = table(commands)
     width = max(map(len, rows))
     return f"usage: {prog} <command> [args]\n" + "\n".join(
         f"  {n:<{width}}  {INSTALLER.get(n) or rows[n]}" for n in rows)
@@ -54,9 +49,7 @@ def run(prog: str, name: str, target: str, args: list, root: Path | None = None)
         mod = importlib.import_module(target)
         if hasattr(mod, "crew_main"):
             try:
-                import inspect
-                word = {"word": name} if "word" in inspect.signature(mod.crew_main).parameters else {}
-                return mod.crew_main(list(args), root=root, prog=prog, **word) or 0
+                return mod.crew_main(list(args), root=root, prog=prog) or 0
             except SystemExit as e:
                 if isinstance(e.code, str):
                     print(e.code, file=sys.stderr)

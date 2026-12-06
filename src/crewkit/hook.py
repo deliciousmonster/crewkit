@@ -4,7 +4,7 @@
 #   - each Bash line read as the commands it runs (crewkit.shell), and a bare `mcp__<server>` rule naming every tool
 #     of that server, as settings.json reads it;
 #   - the subagent never-list, which binds only inside a subagent;
-#   - for a policy with `layouts`, a workspace's `roles:` (grant, revoke, never, allow) from the nearest record's
+#   - for a policy with a `record`, a workspace's `roles:` (grant, revoke, never, allow) from the nearest record's
 #     settings, and the guarded acts a workspace's `allow:` lifts for the Lead alone;
 #   - crewkit.guard.denial: background work, attribution, the never-list, spawning, tools and capabilities;
 #   - then the crew's checks, in order, each (event, policy) -> reason or None;
@@ -19,16 +19,12 @@ from crewkit.guard import denial, deny, in_workspace, rule_matches
 from crewkit.shell import commands
 
 def records(cwd: str, policy: dict) -> list:
-    """(marker, settings) for each record at or above cwd, nearest first. A record is a folder holding one of
-    roles.json's `layouts` (layout.yaml's, current first): agents/state/workspace.yaml or state.md, else
-    agents/developer/workspace.yaml or state.md, so the guard binds a checkout in either until every one has moved.
-    The marker is whichever of the two is there."""
-    found = []
+    """(marker, settings) for each record at or above cwd, nearest first. A record is a folder holding roles.json's
+    `record` (layout.yaml's place): its settings file or its state file, the marker being whichever is there."""
+    found, place = [], policy["record"]
     for d in [Path(cwd or "."), *Path(cwd or ".").parents]:
-        for lay in policy["layouts"]:
-            if held := next((lay[k] for k in ("settings", "state") if (d / lay[k]).is_file()), None):
-                found.append((held, d / lay["settings"]))
-                break
+        if held := next((place[k] for k in ("settings", "state") if (d / place[k]).is_file()), None):
+            found.append((held, d / place["settings"]))
     return found
 
 
@@ -102,7 +98,7 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
     if event.get("tool_name") == "Monitor":  # its command runs in the Bash shell
         event = event | {"tool_name": "Bash"}
     lifted: set = set()
-    if policy.get("layouts") and (roles := overrides(event.get("cwd", ""), policy)):
+    if policy.get("record") and (roles := overrides(event.get("cwd", ""), policy)):
         policy, lifted = adjusted(policy, roles), allowed(roles, policy)
         if event.get("agent_id"):
             policy = policy | {"never": policy["never"] + roles["subagents"]["never"]}
@@ -116,8 +112,8 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
         command = event["tool_input"]["command"]
         if rule := next((r for r in policy.get("subagents_never") or [] if rule_matches(r, tool, command)), None):
             return f"`{rule}` is on the crew's subagent never-list (tools.yaml); only the Lead does it, on the owner's word."
-    if policy.get("layouts"):
-        marker = next(iter(records(event.get("cwd", ""), policy)), (policy["layouts"][0]["state"],))[0]
+    if policy.get("record"):
+        marker = next(iter(records(event.get("cwd", ""), policy)), (policy["record"]["state"],))[0]
         where = "tools.yaml, or the workspace's roles:"
     else:
         marker, where = policy["workspace"], "tools.yaml"
@@ -157,7 +153,7 @@ def gate_stop(event: dict, policy: dict, edits, command: str, hint: str = "") ->
     agent = policy["agents"].get(event.get("agent_type") or "")
     if not agent or not agent["gated"] or event.get("stop_hook_active") or not event.get("agent_transcript_path"):
         return None
-    gate = (overrides(event.get("cwd", ""), policy) if policy.get("layouts") else {}).get("gate") or {}
+    gate = (overrides(event.get("cwd", ""), policy) if policy.get("record") else {}).get("gate") or {}
     run_cmd, hold = gate.get("command") or command, gate.get("hold")
     calls, text = tool_calls(event["agent_transcript_path"])
     if hold and hold in text:

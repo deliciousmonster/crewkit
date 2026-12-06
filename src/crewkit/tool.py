@@ -46,10 +46,11 @@ def check(root: Path) -> list[str]:
     prog = str(spec.get("command") or spec.get("name") or Path(root).name)
     known, named = commands(spec), taught(root, prog)
     own = (spec.get("cli") or {}).get("commands") or {}
-    problems = [f"cli.commands.{c}: repeats crewkit's own `{c}`; every crew has it, so take it out of the spec"
-                for c in app.repeats(own)]
+    stray = app.strays(own)
+    problems = [f"cli.commands.{c}: runs crewkit's code; every crew has crewkit's commands under crewkit's names, so "
+                "take it out of the spec" for c in stray]
     problems += [f"`{prog} {c}` is a command no file in skills/ teaches; add it to the flow that runs it"
-                 for c in own if c not in named and c not in app.repeats(own)]
+                 for c in own if c not in named and c not in stray]
     problems += [f"`{prog} {w}` is taught in {', '.join(files)} but is no command" for w, files in sorted(named.items())
                  if w not in known]
     return problems

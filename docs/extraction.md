@@ -36,8 +36,7 @@ tool on that server; employmentcrew didn't. A copy is a fork, and these forks ha
 agent may run.
 
 What stayed in each crew is the vertical. employmentcrew keeps its checks on archived mail and file uploads, and its
-alert-mail role. developercrew keeps its engineers' language tracks, its gate on edits outside the record, and its
-legacy layout.
+alert-mail role. developercrew keeps its engineers' language tracks and its gate on edits outside the record.
 
 ## The interfaces
 

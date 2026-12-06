@@ -385,7 +385,7 @@ def md_files(ws: Path):
 
 
 def retire(ws: Path, paths: list[str]) -> list[str]:
-    """Move legacy files to archive/pre-sdlc/, rewrite references outside journal/, evidence/ and archive/, and log
+    """Move draft-source files to archive/pre-sdlc/, rewrite references outside journal/, evidence/ and archive/, and log
     each move in archive/path-moves.md. Refuses, moving nothing, when a target exists or a path is outside ws."""
     from crewkit.migrate import EDGE, _move
     from crewkit.workspace import git
@@ -448,9 +448,8 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     except FileNotFoundError:  # a crew with no layout keeps no map
         return code
     lay = spec.layout
-    if lay.map_key in lay.paths:
-        ws = spec.root_of(str(cli.workspace(a.ws)))
-        print(f"map: {ws / lay.paths[lay.map_key]} " + ("refreshed" if lay.write_map(ws) else "current"))
+    ws = spec.root_of(str(cli.workspace(a.ws)))
+    print(f"map: {ws / lay.paths['map']} " + ("refreshed" if lay.write_map(ws) else "current"))
     return code
 
 

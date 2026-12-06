@@ -103,8 +103,7 @@ from forcing the owner through questions they already answered in passing.
 `crew.spec.yaml` gains what employmentcrew writes by hand:
 
 - `ui`: the console's views, providers and actions (today `ui.yaml`).
-- `layout`: the workspace's `paths`, its `map` rows and any `legacy` layout to migrate from (today a thin
-  `outputs:` list).
+- `layout`: the workspace's `paths` and its `map` rows (today a thin `outputs:` list).
 - `tools`: each crew command, its module, its summary, the capability that holds it and the flows that use it.
 - `guard`: checks beyond the never-list, each a named function in the crew (employmentcrew's resume gate).
 - `interviews`: the crew's own interviews, starting with `onboard` (project 3).

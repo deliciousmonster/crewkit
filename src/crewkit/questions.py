@@ -278,9 +278,9 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
     return 0
 
 
-def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | None = None) -> int:
-    """`<crew> <word>`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
-    each `function(argv, ws_of) -> int` (employmentcrew's `facts check`)."""
+def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    """`<crew> questions`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
+    each `function(argv, ws_of) -> int` (employmentcrew's `questions check`)."""
     from crewkit import rebuild
 
     spec = rebuild.crew_spec(root, prog)
@@ -290,4 +290,4 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | 
         rest = list(argv)
         rest.remove(words[0])
         return own[words[0]](rest, spec.root_of) or 0
-    return main(argv, lambda ws: Store.of(spec.root_of(ws), spec.layout.data), f"{prog or spec.crew} {word or 'questions'}")
+    return main(argv, lambda ws: Store.of(spec.root_of(ws), spec.layout.data), f"{prog or spec.crew} questions")

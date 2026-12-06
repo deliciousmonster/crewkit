@@ -359,8 +359,8 @@ def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | 
                 pass
 
 
-def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | None = None) -> int:
-    """`<crew> <word>`: the mailbox, with the layout's `mail.commands` added, each naming a pair
+def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    """`<crew> mail`: the mailbox, with the layout's `mail.commands` added, each naming a pair
     `(add_arguments(parser), run(m, ws, args) -> int)` (employmentcrew's `pull` and `check` over its inbox matcher)."""
     from crewkit import rebuild
     from crewkit.home import crew_name
@@ -369,7 +369,7 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None, word: str | 
     configure(crew_name(Path(root)) or spec.crew, spec.layout.paths.get("settings"))
     try:
         return main(argv, spec.root_of, rebuild.commands_of(spec.layout.data.get("mail")),
-                    prog=f"{prog or spec.crew} {word or 'mail'}")
+                    prog=f"{prog or spec.crew} mail")
     except MailError as e:
         raise SystemExit(f"mail: {e}")
 

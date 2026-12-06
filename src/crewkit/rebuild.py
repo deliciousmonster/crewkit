@@ -38,6 +38,7 @@ from pathlib import Path
 import yaml
 
 from crewkit.layout import WorkspaceLayout
+from crewkit import workspace
 from crewkit.workspace import skeleton, vcs_of
 
 KINDS = ("source", "template", "junk")
@@ -144,7 +145,7 @@ class Spec:
     @property
     def template_files(self) -> set[str]:
         if not hasattr(self, "_template"):
-            self._template = {str(f.relative_to(self.template)) for f in self.template.rglob("*") if f.is_file()}
+            self._template = {str(f.relative_to(self.template)) for f in workspace.files_under(self.template)}
         return self._template
 
     def classify(self, rel: str) -> Rule | None:
@@ -165,11 +166,8 @@ class Ctx:
 
 
 def walk(ws: Path) -> list[str]:
-    out = []
-    for d, dirs, files in os.walk(ws):
-        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
-        out += [os.path.relpath(os.path.join(d, f), ws) for f in files]
-    return sorted(out)
+    """Every file in the workspace, less .git and what the machine's global gitignore matches."""
+    return [str(f.relative_to(ws)) for f in workspace.files_under(ws, [*SKIP_DIRS, *workspace.machine_ignores()])]
 
 
 def commands_of(block: dict | None) -> dict:
@@ -188,9 +186,7 @@ def resolve(ref: str):
 def map_file(ctx: Ctx) -> dict:
     """The layout's map, rendered afresh between its markers in the map file."""
     lay = ctx.spec.layout
-    if lay.map_key not in lay.paths:
-        return {}
-    rel = str(lay.paths[lay.map_key])
+    rel = str(lay.paths["map"])
     f = ctx.ws / rel
     return {rel: lay.map_text(f.read_text())} if f.is_file() else {}
 
@@ -312,7 +308,7 @@ def apply(source: Path, spec: Spec) -> list[str]:
 def describe(ws: Path, spec: Spec) -> dict:
     """What `workspace resolve` prints: the folder, whether it is started (its marker), how it is versioned, the
     release that last built it, the fields the layout's `workspace.resolve` names, and the crew's own additions."""
-    from crewkit import onboard, workspace
+    from crewkit import onboard
 
     ws = Path(ws)
     info: dict = {"workdir": str(ws), "ws": str(ws), "exists": bool(spec.marker and (ws / spec.marker).is_file()),
@@ -323,7 +319,7 @@ def describe(ws: Path, spec: Spec) -> dict:
         doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
         value = onboard.get(doc, field_) if field_ else doc
         info[name] = None if value is onboard.UNSET else value
-    settings = ws / spec.path("settings") if "settings" in spec.layout.paths else ws / "state" / "workspace.yaml"
+    settings = ws / spec.path("settings")
     info["vcs"] = workspace.policy(ws, settings.parent)
     if spec.settings.get("describe"):
         info.update(resolve(str(spec.settings["describe"]))(ws, info) or {})
@@ -491,8 +487,6 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if spec.onboard.get("writes"):
             print("onboarding: " + ("its answers start a fresh workspace with the same fields" if not lost
                                     else "these fields do not survive a fresh start:\n  " + "\n  ".join(lost)))
-        from crewkit import workspace
-
         settings = ws / spec.path("settings")
         bad = workspace.settings_problems(workspace.read_yaml(settings)) if settings.is_file() else []
         print(f"settings: {spec.path('settings')} " + ("holds crewkit's shape" if not bad else
@@ -513,15 +507,13 @@ def crew_spec(root: Path, prog: str | None = None) -> Spec:
     if not layouts:
         raise FileNotFoundError(f"{root}: no src/<package>/config/layout.yaml")
     crew = layouts[0].parts[-3]
-    paths = (yaml.safe_load(layouts[0].read_text()) or {}).get("paths") or {}
-    key = next((k for k, v in paths.items() if v == "AGENTS.md"), "map")  # BASE's `map`, unless the crew names its own
     try:
         import tomllib
 
         release = str(tomllib.loads(Path(root, "pyproject.toml").read_text())["project"]["version"])
     except (OSError, KeyError, ValueError):
         release = ""
-    return Spec(WorkspaceLayout.load(layouts[0], by=f"{prog or crew} workspace init", map_key=key),
+    return Spec(WorkspaceLayout.load(layouts[0], by=f"{prog or crew} workspace init"),
                 Path(root, "templates", "workspace"), crew, version=release, root=Path(root))
 
 

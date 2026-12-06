@@ -95,18 +95,15 @@ class Commands(Crew):
         self.assertTrue(staged.is_file())
         self.assertEqual(self.run_crew("upload", "clear", "2026-12-05 Acme - Writer")[0], 0)
         self.assertFalse(staged.exists())
-        for word in ("flow", "upload", "usage", "questions", "workspace"):
+        for word in ("flow", "upload", "usage", "questions", "workspace", "mail"):
             self.assertIn(word, app.table({}))
 
-    def test_a_crew_word_for_a_crewkit_command_is_listed_once_and_both_words_run(self):
-        cmds = {"facts": "crewkit.questions", "report": "examplecrew.tools.report"}
-        self.assertIn("facts", app.listed(cmds))
-        self.assertNotIn("questions", app.listed(cmds))
-        self.assertEqual(app.table(cmds)["questions"], "crewkit.questions")  # still runs
-        self.assertNotIn("\n  questions ", app.usage("examplecrew", cmds))
-        self.assertIn("\n  questions ", app.usage("examplecrew", {}))
-        self.assertEqual(app.repeats({"usage": "crewkit.usage", "facts": "crewkit.questions", "flow": "mine.flow"}),
-                         ["usage"])
+    def test_crewkits_commands_run_under_crewkits_names_only(self):
+        cmds = {"report": "examplecrew.tools.report"}
+        self.assertEqual(app.table(cmds)["mail"], "crewkit.mail")
+        self.assertIn("\n  questions ", app.usage("examplecrew", cmds))
+        self.assertEqual(app.strays({"usage": "crewkit.usage", "facts": "crewkit.questions", "flow": "mine.flow",
+                                     "mail": "crewkit.mail:main"}), ["usage", "facts", "mail"])
 
     def test_sdlc_init_maps_what_it_writes_through_the_crews_layout(self):
         self.assertEqual(self.run_crew("workspace", "init", str(self.ws))[0], 0)

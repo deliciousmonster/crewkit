@@ -57,14 +57,15 @@ class Tool(unittest.TestCase):
         self.assertTrue(any("`examplecrew ghost` is a command no file" in p for p in problems), problems)
         self.assertTrue(any("`examplecrew phantom` is taught" in p for p in problems), problems)
 
-    def test_check_names_a_command_that_only_repeats_crewkits_own(self):
+    def test_check_names_a_command_that_runs_crewkits_code(self):
         spec = (self.crew / "crew.spec.yaml").read_text()
         spec = tool.spec_text(tool.spec_text(spec, "usage", "crewkit.usage"), "facts", "crewkit.questions")
         (self.crew / "crew.spec.yaml").write_text(spec)
         problems = tool.check(self.crew)
-        self.assertEqual([p for p in problems if "repeats" in p],
-                         ["cli.commands.usage: repeats crewkit's own `usage`; every crew has it, so take it out of the spec"])
-        self.assertFalse(any("`examplecrew usage`" in p for p in problems), problems)  # one finding, not two
+        why = "runs crewkit's code; every crew has crewkit's commands under crewkit's names, so take it out of the spec"
+        self.assertEqual([p for p in problems if "crewkit's code" in p],
+                         [f"cli.commands.usage: {why}", f"cli.commands.facts: {why}"])
+        self.assertFalse(any("`examplecrew usage`" in p or "`examplecrew facts`" in p for p in problems), problems)
 
 
 if __name__ == "__main__":

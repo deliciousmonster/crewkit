@@ -4,6 +4,30 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.42.0 (2026-12-06)
+
+One form for everything, with no older form still read:
+
+- crewkit's commands run under crewkit's names in every crew. `mail` joins the defaults (`sdlc`, `wake`, `console`,
+  `workspace`, `flow`, `upload`, `usage`, `questions`, `mail`). A crew's `cli.commands` runs only its own code:
+  `crewkit tool check` names an entry that runs crewkit's (an alias like `facts: crewkit.questions`, or a repeat).
+  `app.listed` and the `word` a crewkit command took are gone.
+- The legacy layouts are gone: a layout's `legacy` block, `migrate`'s relocate and lift (with its path rewriting),
+  and the second record place the guard looked in. `WorkspaceLayout.place` is the record's one place, and
+  `record(cwd)` returns its folder. roles.json carries it as `record` (was `layouts`). `migrate` gathers records kept
+  elsewhere (`--from`), puts loose evidence and knowledge in shape, and with `sdlc` scaffolds the deliverables.
+- The map is `{path: {holds, load_when?}}` only, and `crewkit lint` names a layout key no crewkit module reads.
+  `WorkspaceLayout`'s `map_key` is gone; the map file is `paths.map`.
+- `install:` is a mapping only; `crewkit spec extract` turns a hand-kept [tool.crewkit] table into one
+  (`generate.install_mapping`).
+- No crewkit code, layout or template names an OS's own files. A file the machine's global gitignore matches
+  (`core.excludesFile`: Finder's `.DS_Store`, a Drive folder's `Icon\r` with `Icon?`) is never read, copied or
+  written by a rebuild, a template copy or `migrate` (`crewkit.workspace.machine_ignores`, `ignored`, `files_under`).
+  BASE keeps the build-output junk rules.
+
+Consumers: take crewkit modules out of `cli.commands` and teach them under crewkit's names; drop `legacy`; read the
+record place from `layout.place`; list the OS's files in the global gitignore, not the crew's.
+
 ## 0.41.0 (2026-12-06)
 
 - The legacy layouts are deprecated: a layout's `legacy` block (the older `agents/<crew>/` record `migrate` moves

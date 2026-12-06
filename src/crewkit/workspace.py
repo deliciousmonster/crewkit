@@ -1,5 +1,7 @@
 # A crew's workspace: <workdir>/agents/<crew>/, or <workdir>/agents/ for a folder's only crew, holding one record copied
 # from the crew's templates/workspace/ and kept by whatever versions <workdir> (git, a synced drive, nothing).
+import fnmatch
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -37,9 +39,54 @@ def workdir_of(path: str | Path | None, dirs: list[str], marker: str | None = No
     return p
 
 
+def machine_ignores() -> list[str]:
+    """The patterns of this machine's global gitignore (core.excludesFile, else $XDG_CONFIG_HOME/git/ignore): the
+    files an OS or an editor makes, like Finder's, which no crew names and crewkit never reads, copies or writes."""
+    path = subprocess.run(["git", "config", "--global", "--get", "core.excludesFile"], capture_output=True,
+                          text=True).stdout.strip()
+    f = Path(os.path.expanduser(path)) if path else \
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "git" / "ignore"
+    try:
+        lines = f.read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+    return [line.strip() for line in lines if line.strip() and not line.startswith(("#", "!"))]
+
+
+def ignored(rel: str, is_dir: bool, patterns: list[str]) -> bool:
+    """Whether a path relative to a workspace matches one of the gitignore `patterns`: a pattern with no slash matches
+    any one name in it, one with a slash the path from the top (after a leading `**/`, from any folder); a trailing
+    slash matches a folder only."""
+    parts = rel.strip("/").split("/")
+    for pat in patterns:
+        folder_only, pat = pat.endswith("/"), pat.rstrip("/")
+        deep, pat = pat.startswith("**/"), pat.removeprefix("**/")
+        anchored, pat = "/" in pat, pat.lstrip("/")
+        for i in range(1, len(parts) + 1):
+            if folder_only and i == len(parts) and not is_dir:
+                continue
+            tails = ["/".join(parts[j:i]) for j in range(i)] if deep and anchored else \
+                ["/".join(parts[:i])] if anchored else [parts[i - 1]]
+            if any(fnmatch.fnmatchcase(t, pat) for t in tails):
+                return True
+    return False
+
+
+def files_under(root: Path, patterns: list[str] | None = None) -> list[Path]:
+    """Every file under `root`, sorted, less what the machine's global gitignore matches."""
+    patterns = machine_ignores() if patterns is None else patterns
+    out = []
+    for d, dirs, names in os.walk(root):
+        rel = os.path.relpath(d, root)
+        rel = "" if rel == "." else rel + "/"
+        dirs[:] = sorted(x for x in dirs if not ignored(rel + x, True, patterns))
+        out += [Path(d) / n for n in names if not ignored(rel + n, False, patterns)]
+    return sorted(out)
+
+
 def skeleton(template: Path, vcs: str) -> dict[str, str]:
     """The template's files by relative path, with {{vcs}} filled in."""
-    return {str(f.relative_to(template)): f.read_text().replace("{{vcs}}", vcs) for f in sorted(template.rglob("*")) if f.is_file()}
+    return {str(f.relative_to(template)): f.read_text().replace("{{vcs}}", vcs) for f in files_under(template)}
 
 
 def init(workdir: Path, ws: Path, template: Path, *, sdlc: bool = False) -> list[str]:
@@ -63,14 +110,14 @@ def read_yaml(path: Path) -> dict:
 
 
 def policy(workdir: Path, ws: Path) -> dict:
-    """workspace.yaml's vcs block over what the folder shows: kind, commit, push, decided; `commit` and `push` as
-    yes, no or ask (YAML's true and false read as yes and no)."""
+    """workspace.yaml's vcs block over what the folder shows: kind, commit, push, decided."""
     vcs = {"kind": vcs_of(workdir), "commit": "ask", "push": "ask", "decided": None,
            **(read_yaml(ws / "workspace.yaml").get("vcs") or {})}
-    return vcs | {k: _word(vcs[k]) for k in ("commit", "push") if k in vcs}
+    return vcs | {k: _word(vcs[k]) for k in ("commit", "push")}
 
 
 def _word(value):
+    """A bare yes or no, which YAML reads as a boolean, as the word written."""
     return {True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value
 
 

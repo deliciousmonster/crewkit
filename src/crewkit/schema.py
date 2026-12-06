@@ -11,7 +11,7 @@
 #                  never: {claude_code: {deny}, subagents?, guarded?: {id: {description, rules}}}}
 #   models.yaml   {tiers, default?, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
 #   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
-#   layout.yaml   {root?, paths: {name: path}, map, sdlc?, legacy?}           crewkit.layout
+#   layout.yaml   {root?, paths: {name: path}, map: {path: {holds}}, ...}   crewkit.layout (LAYOUT_KEYS)
 #   ui.yaml       optional: {title?, workspace, providers?, views, actions?,      crewkit.console, docs/console.md
 #                  (a questions view has a provider and an `answer` command, the words on its stdin)
 #                  config?}; every path it names is a layout.yaml path name
@@ -23,6 +23,10 @@ import yaml
 from crewkit.layout import BASE
 
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
+# Every key a layout.yaml may hold, each read by crewkit.layout, crewkit.rebuild, crewkit.onboard, crewkit.mail or
+# crewkit.questions.
+LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "upgrades", "onboard", "questions",
+               "mail")
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
 ACTION_MODES = ("tool", "headless", "session")
@@ -142,12 +146,11 @@ def check(config: dict) -> list[str]:
         found += [f"layout.yaml: paths.{k}: crewkit's own (layout.BASE); take it out of the crew's layout"
                   for k, v in paths.items() if BASE["paths"].get(k) == v]
         paths = {**BASE["paths"], **paths}
-    rows = layout.get("map")
-    if isinstance(rows, list):
-        found.append("layout.yaml: map: write it as {path: {holds, load_when?}}, one form for every crew")
-    rows = rows if isinstance(rows, list) else [{"path": p, **(e or {})} for p, e in (rows or {}).items()]
-    found += [f"layout.yaml: map: `{r.get('path', '?')}` says nothing under `holds`" for r in rows
-              if not isinstance(r, dict) or not r.get("holds")]
+    rows = layout.get("map") or {}
+    if _mapping(found, "layout.yaml: map", rows):
+        found += [f"layout.yaml: map: `{p}` says nothing under `holds`" for p, e in rows.items()
+                  if not isinstance(e, dict) or not e.get("holds")]
+    found += [f"layout.yaml: {k}: not a layout key ({', '.join(LAYOUT_KEYS)})" for k in layout if k not in LAYOUT_KEYS]
     found += [f"layout.yaml: files: `{r['path']}` repeats crewkit's own rule (layout.BASE); take it out of the crew's "
               "layout" for r in layout.get("files") or [] if r in BASE["files"]]
     if "ui" in config:

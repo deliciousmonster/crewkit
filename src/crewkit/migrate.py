@@ -1,5 +1,5 @@
-# Gather a folder's agent files into its workspace: relocate (or, inside it, lift) a legacy folder, aggregate records
-# kept elsewhere, add what the template lacks, organize dated evidence, format knowledge, rewrite old paths. Commits nothing.
+# Gather a folder's agent files into its workspace: aggregate records kept elsewhere (--from), add what the template
+# lacks, organize dated evidence, format knowledge, and with sdlc scaffold the deliverables. Commits nothing.
 import fnmatch
 import json
 import os
@@ -12,7 +12,6 @@ from pathlib import Path
 
 from crewkit.workspace import git, skeleton, vcs_of
 
-REFERENCE_FILES = [".claude/settings.json", ".claude/settings.local.json", ".git/info/exclude", "CLAUDE.md", "AGENTS.md"]
 DATED = re.compile(r"(\d{4}-\d{2}-\d{2})")
 DROP = re.compile(r"(^|/)node_modules/.*$|^CLAUDE\.md$")
 
@@ -20,13 +19,8 @@ DROP = re.compile(r"(^|/)node_modules/.*$|^CLAUDE\.md$")
 @dataclass
 class Layout:
     ws: str  # the workspace, relative to the folder: agents/<crew>
-    legacy: str | None  # where it lived before, read and relocated, never written
     template: Path
-    old_paths: list[tuple[str, str]] = field(default_factory=list)  # regex -> replacement, for references
-    moves: dict[str, str] = field(default_factory=dict)  # a lift: a legacy entry -> its path in ws, else its own name
-    history: list[str] = field(default_factory=list)  # a lift: ws paths whose text keeps the old paths (journal, evidence)
-    archive: str = "archive"  # a lift: where root files the layout has no place for, and path-moves.md, go
-    marker: str | None = None  # a file in ws that only this layout has; with no legacy record left, migrate stops
+    marker: str | None = None  # a file in ws that only this layout has; with it there, migrate only gathers --from
     sdlc: bool = False  # scaffold the SDLC deliverables ws lacks; never moves content into them
     sdlc_sources: dict[str, str] = field(default_factory=dict)  # a glob under ws -> the deliverable it is a draft source for
 
@@ -87,9 +81,9 @@ def _aggregate(ws: Path, sources: list[str], present, review: list) -> list[dict
     return steps
 
 
-def _organize(ws: Path, source: Path) -> list[dict]:
+def _organize(ws: Path) -> list[dict]:
     steps = []
-    for e in sorted(source.iterdir()) if source.is_dir() else []:
+    for e in sorted(ws.iterdir()) if ws.is_dir() else []:
         dated = re.fullmatch(r"evidence-(\d{4}-\d{2}-\d{2})", e.name)
         if e.is_dir() and not e.is_symlink() and dated:  # cited paths keep resolving through a link at the old name
             steps.append({"kind": "organize", "from": ws / e.name, "to": ws / "evidence" / dated[1], "link": f"evidence/{dated[1]}"})
@@ -108,18 +102,18 @@ def same(a: Path, b: Path) -> bool:
         return False
 
 
-def _format(ws: Path, source: Path, review: list) -> list[dict]:
+def _format(ws: Path, review: list) -> list[dict]:
     steps, targets = [], {}
-    for f in sorted((source / "knowledge").glob("*.md")):
+    for f in sorted((ws / "knowledge").glob("*.md")):
         if f.name == "README.md":
             continue
         slug, text, missing = normalize_knowledge(f.read_text(), f.name)
-        to, there = ws / "knowledge" / f"{slug}.md", source / "knowledge" / f"{slug}.md"  # there: the target before a relocation
-        if to.name != f.name and os.path.lexists(there) and not same(f, there):
+        to = ws / "knowledge" / f"{slug}.md"
+        if to.name != f.name and os.path.lexists(to) and not same(f, to):
             review.append(f"knowledge/{f.name} would replace knowledge/{to.name}; merge them by hand")
             continue
         if text != f.read_text() or to.name != f.name:
-            steps.append({"kind": "format", "from": ws / "knowledge" / f.name, "to": to, "text": text})
+            steps.append({"kind": "format", "from": f, "to": to, "text": text})
         if missing:
             review.append(f"knowledge/{f.name} has no description; write one")
         if to in targets:
@@ -128,139 +122,15 @@ def _format(ws: Path, source: Path, review: list) -> list[dict]:
     return steps
 
 
-def _references(folder: Path, layout: Layout, skip: list[Path]) -> list[dict]:
-    tracked = (git(folder, "ls-files", "*.md") or "").splitlines()
-    steps = []
-    for rel in dict.fromkeys(REFERENCE_FILES + tracked):
-        path = folder / rel
-        if not path.is_file() or any(s in path.parents for s in skip):
-            continue
-        text = path.read_text()
-        new = text
-        for old, to in layout.old_paths:
-            new = re.sub(old, to, new)
-        if new != text:
-            steps.append({"kind": "reference", "to": path, "text": new})
-    return steps
-
-
-MAP = re.compile(r"<!-- map[\s\S]*?<!-- /map -->\n?")
 EDGE = r"(?<![\w./~-]){}(?![\w-]|\.[\w-])"  # a whole path: not another path's tail nor a longer name's start; a period ends it
-
-
-def _within(rel: str, paths: list[str]) -> bool:
-    return any(rel == h or rel.startswith(h.rstrip("/") + "/") for h in paths)
-
-
-def _lift_moves(folder: Path, ws: Path, legacy: Path, layout: Layout, template: dict) -> tuple:
-    """(lifts, folds, collisions, moved): each legacy entry to the place `moves` names, a root file the template has
-    no place for to the archive, anything else under its own name, and each evidence-<date>/ into evidence/<date>/.
-    A folder whose new place is inside another entry's (procedures/ into knowledge/procedures/, evidence-<date>/
-    into evidence/) folds in file by file after the whole-folder lifts, so it never lands inside a folder git mv
-    would then move it into."""
-    how = lambda p: "git" if git(folder, "ls-files", "--", str(p.relative_to(folder))) else "rename"  # noqa: E731
-    entries = sorted(p for p in legacy.iterdir() if p.name != ".DS_Store")
-    dated = {e.name: m[1] for e in entries if (m := re.fullmatch(r"evidence-(\d{4}-\d{2}-\d{2})", e.name))}
-    moved = {e.name: f"evidence/{dated[e.name]}" if e.name in dated else layout.moves.get(e.name) or (
-        f"{layout.archive}/{e.name}" if e.is_file() and not e.name.startswith(".") and e.name not in template else e.name)
-        for e in entries}
-    movers = {e.name: moved[e.name] for e in entries if not e.is_symlink()}  # what brings content into ws
-
-    def holder(rel: str, own: str) -> Path | None:
-        """What already holds ws/rel, in ws or brought there by another entry's move, or None."""
-        if os.path.lexists(ws / rel):
-            return ws / rel
-        return next((legacy / a / rel[len(b):].lstrip("/") for a, b in movers.items()
-                     if a != own and _within(rel, [b]) and os.path.lexists(legacy / a / rel[len(b):].lstrip("/"))), None)
-
-    lifts, folds, collisions = [], [], []
-    for e in entries:
-        to = moved[e.name]
-        nested = any(a != e.name and b != to and _within(to, [b]) for a, b in movers.items())
-        if e.name in dated and e.is_symlink():
-            if e.resolve() == (legacy / to).resolve():  # the link an earlier migration left
-                folds.append({"kind": "unlink", "from": e, "to": ws / to, "how": how(e)})
-            else:
-                collisions.append(f"{e} links to {os.readlink(e)}, not to {to}")
-        elif e.is_dir() and not e.is_symlink() and (nested or e.name in dated):
-            for rel in [r for r in _files(e) if Path(r).name != ".DS_Store"]:
-                if held := holder(f"{to}/{rel}", e.name):
-                    collisions.append(f"{e / rel} and {held}")
-                else:
-                    folds.append({"kind": "lift", "from": e / rel, "to": ws / to / rel, "how": how(e / rel)})
-        elif held := holder(to, e.name):
-            collisions.append(f"{e} and {held}")
-        else:
-            (folds if nested else lifts).append({"kind": "lift", "from": e, "to": ws / to, "how": how(e)})
-    return lifts, folds, collisions, moved
-
-
-def _lift_text(ws: Path, lifts: list, subs: list, layout: Layout, template: dict, moved: dict) -> list:
-    """A reference step for each lifted text file outside `history` whose old paths change; a renamed root file the
-    template holds (README.md as AGENTS.md) keeps its prose, names the record's files from its root, and gains the map."""
-    rewrites = []
-    for s in lifts:
-        src = s["from"]
-        for f in [src] if src.is_file() else [Path(r, n) for r, _, names in os.walk(src) for n in names]:
-            rel = str(s["to"].relative_to(ws) / f.relative_to(src))
-            if f.is_symlink() or _within(rel, layout.history):
-                continue
-            try:
-                text = new = f.read_text()
-            except (UnicodeDecodeError, OSError):
-                continue
-            for a, b in subs:
-                new = re.sub(a, b, new)
-            if f == src and src.name != Path(rel).name and rel in template:
-                new = MAP.sub("", new)
-                for a, b in sorted(moved.items(), key=lambda m: -len(m[0])):
-                    new = new.replace(f"`{a}`", f"`{b}`")
-                if m := MAP.search(template[rel]):
-                    new = new.rstrip("\n") + "\n\n" + m.group(0)
-            if new != text:
-                rewrites.append({"kind": "reference", "from": ws / rel, "to": ws / rel, "text": new})
-    return rewrites
-
-
-def _lift(folder: Path, ws: Path, legacy: Path, layout: Layout) -> dict:
-    """Move a legacy record inside the workspace up into it, overwriting nothing: each collision is listed and apply
-    refuses the plan. The record's text then names the new paths (a moved file, or anything under the old folder's
-    path with its slash), except under `history`, and so do the files outside it that migrate rewrites;
-    <archive>/path-moves.md maps each old path to its new one."""
-    template = skeleton(layout.template, vcs_of(folder))
-    lifts, folds, collisions, moved = _lift_moves(folder, ws, legacy, layout, template)
-    record = f"{layout.archive}/path-moves.md"
-    if os.path.lexists(ws / record):
-        collisions.append(f"{ws / record} exists")
-    old, new = str(legacy.relative_to(folder)), str(ws.relative_to(folder))
-    subs = [(EDGE.format(re.escape(f"{old}/{a}")), f"{new}/{b}") for a, b in sorted(moved.items(), key=lambda m: -len(m[0])) if a != b]
-    subs.append((r"(?<![\w.-])" + re.escape(f"{old}/"), f"{new}/"))  # a folder path; a bare name may be a quoted ruling
-
-    def present(rel: str) -> bool:
-        return os.path.lexists(ws / rel) or any(
-            os.path.lexists(legacy / a / rel[len(b):].lstrip("/")) for a, b in moved.items() if _within(rel, [b]))
-
-    table = "\n".join([
-        f"# Path moves, {date.today().isoformat()}", "",
-        f"The record moved up from `{old}/` into `{new}/`. Each old path (a folder covers what it held) and where it is",
-        "now; journal/ and evidence/ name the old paths as they were written.", "",
-        "| Old path | New path |", "|---|---|", *(f"| `{old}/{a}` | `{new}/{b}` |" for a, b in moved.items()), ""])
-    moving = [*lifts, *(f for f in folds if f["kind"] == "lift")]
-    steps = [*lifts, *folds, *_lift_text(ws, moving, subs, layout, template, moved),
-             *({"kind": "add", "to": ws / rel, "text": t} for rel, t in template.items() if not present(rel)),
-             {"kind": "add", "to": ws / record, "text": table},
-             *_references(folder, Layout(layout.ws, None, layout.template, [*layout.old_paths, *subs]), [ws]),
-             {"kind": "remove", "from": legacy, "to": legacy}]
-    return {"folder": folder, "ws": ws, "legacy": legacy, "vcs": vcs_of(folder), "steps": steps,
-            "review": list(collisions), "collisions": collisions}
 
 
 def _sdlc(planned: dict, layout: Layout) -> dict:
     """Add a scaffold step for each missing SDLC deliverable, and a review line for each draft source found."""
     from crewkit.sdlc import DELIVERABLES, md_files, template_text
 
-    ws, legacy = planned["ws"], planned.get("legacy") or (planned["folder"] / layout.legacy if layout.legacy else None)
-    missing = [rel for rel in DELIVERABLES if not os.path.lexists(ws / rel) and not (legacy and os.path.lexists(legacy / rel))]
+    ws = planned["ws"]
+    missing = [rel for rel in DELIVERABLES if not os.path.lexists(ws / rel)]
     if not missing:
         return planned
     planned["steps"] = [*planned["steps"], *({"kind": "scaffold", "to": ws / rel, "text": template_text(rel)} for rel in missing)]
@@ -281,26 +151,14 @@ def plan(folder: Path, layout: Layout, sources: list[str] = ()) -> dict:
 
 def _plan(folder: Path, layout: Layout, sources: list[str] = ()) -> dict:
     folder = Path(folder).resolve()
-    ws, legacy = folder / layout.ws, folder / layout.legacy if layout.legacy else None
-    if legacy and legacy.is_dir() and not legacy.is_symlink() and ws in legacy.parents:
-        return _lift(folder, ws, legacy, layout)
-    steps, review = [], []
-    if layout.marker and (ws / layout.marker).is_file() and not (legacy and legacy.is_dir() and not legacy.is_symlink()):
-        # Already in this layout: a rerun after the lift or relocation changes nothing; --from still gathers.
-        steps = _aggregate(ws, list(sources), lambda rel: os.path.lexists(ws / rel), review)
+    ws, review = folder / layout.ws, []
+    present = lambda rel: os.path.lexists(ws / rel)  # noqa: E731
+    steps = _aggregate(ws, list(sources), present, review)
+    if layout.marker and (ws / layout.marker).is_file():  # already in this layout: --from still gathers
         review += [] if sources else [f"{ws.relative_to(folder)}/ is already in this layout ({layout.marker}); nothing to do"]
         return {"folder": folder, "ws": ws, "vcs": vcs_of(folder), "steps": steps, "review": review, "migrated": True}
-    if legacy and legacy.exists() and not legacy.is_symlink():
-        if ws.exists():
-            review.append(f"{legacy} and {ws} both exist; merge the legacy folder with --from {legacy}")
-        else:  # a worktree moves with `git worktree move`, which keeps its link to the repository
-            how = "worktree" if (legacy / ".git").exists() else "git" if git(folder, "ls-files", "--error-unmatch", str(legacy.relative_to(folder) / "state.md")) else "rename"
-            steps.append({"kind": "relocate", "from": legacy, "to": ws, "how": how, "link": ws.name})
-    source = legacy if steps else ws
-    present = lambda rel: (ws / rel).exists() or (source / rel).exists()  # noqa: E731
-    steps += _aggregate(ws, list(sources), present, review)
     steps += [{"kind": "add", "to": ws / rel, "text": t} for rel, t in skeleton(layout.template, vcs_of(folder)).items() if not present(rel)]
-    steps += _organize(ws, source) + _format(ws, source, review) + _references(folder, layout, [p for p in (ws, legacy) if p])
+    steps += _organize(ws) + _format(ws, review)
     return {"folder": folder, "ws": ws, "vcs": vcs_of(folder), "steps": steps, "review": review}
 
 
@@ -320,19 +178,16 @@ def _tracked(folder: Path, path: Path) -> bool:
 
 
 def _move(folder: Path, step: dict):
+    """Move a file or folder: git mv for a tracked one (`how: git`), else a rename, merging into a folder already
+    there; with `link`, a link at the old path to the new one."""
     src, dst = step["from"], step["to"]
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if step["kind"] != "unlink" and same(src, dst):  # one file under two spellings: rename it, never move onto it
+    if same(src, dst):  # one file under two spellings: rename it, never move onto it
         if src.name != dst.name:
             _rename_case(folder, src, dst, step.get("how") == "git")
         return
-    if step["kind"] == "unlink" and step["how"] == "git":
-        subprocess.run(["git", "-C", str(folder), "rm", "-q", "--", str(src.relative_to(folder))], check=True)
-    elif step["kind"] == "unlink":
-        src.unlink()
-    elif step.get("how") in ("worktree", "git"):
-        verb = ["worktree", "move"] if step["how"] == "worktree" else ["mv"]
-        subprocess.run(["git", "-C", str(folder), *verb, str(src.relative_to(folder)), str(dst.relative_to(folder))], check=True)
+    if step.get("how") == "git":
+        subprocess.run(["git", "-C", str(folder), "mv", str(src.relative_to(folder)), str(dst.relative_to(folder))], check=True)
     elif dst.exists():
         shutil.copytree(src, dst, dirs_exist_ok=True)
         shutil.rmtree(src)
@@ -342,23 +197,13 @@ def _move(folder: Path, step: dict):
         src.symlink_to(step["link"])
 
 
-class Refused(Exception):
-    """A plan that would overwrite something; nothing was changed."""
-
-
 def apply(planned: dict) -> list[str]:
-    """Carry out the plan in order; the relocation runs first, so later paths are under the workspace."""
-    if planned.get("collisions"):
-        raise Refused("refused, nothing moved; these collide:\n" + "\n".join(f"  {c}" for c in planned["collisions"]))
+    """Carry out the plan in order."""
     done, folder = [], planned["folder"]
     for s in planned["steps"]:
         kind, dst = s["kind"], s["to"]
-        if kind in ("relocate", "organize", "lift", "unlink"):
+        if kind == "organize":
             _move(folder, s)
-        elif kind == "remove":  # what the moves left: empty folders and Finder's .DS_Store
-            for d, _, _ in os.walk(dst, topdown=False):
-                (Path(d) / ".DS_Store").unlink(missing_ok=True)
-                Path(d).rmdir()
         elif kind == "aggregate":
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(s["from"], dst, follow_symlinks=False)
@@ -384,23 +229,6 @@ def summary(planned: dict) -> str:
     lines = [f"migrate {planned['folder']} -> {planned['ws'].relative_to(planned['folder'])}/ (vcs {planned['vcs']})"]
     lines += [f"  {k}: {n}" for k, n in counts.items()]
 
-    def shown(s: dict) -> str:  # paths print relative to the folder; a file rewritten in place prints once
-        rel = [str(p.relative_to(planned["folder"]) if isinstance(p, Path) and p.is_relative_to(planned["folder"]) else p)
-               for p in (s.get("from", s["to"]), s["to"])]
-        return f"  {s['kind']}{' (' + s['how'] + ')' if 'how' in s else ''} {' -> '.join(dict.fromkeys(rel))}"
-    lines += [shown(s) for s in planned["steps"]
-              if s["kind"] in ("relocate", "reference", "unlink") or s["kind"] == "lift" and s["from"].parent == planned.get("legacy")]
-    folded = {}  # a legacy folder that folds in file by file prints once: procedures/ into knowledge/procedures/
-    for s in planned["steps"]:
-        if s["kind"] == "lift" and (legacy := planned.get("legacy")) and s["from"].parent != legacy:
-            rel = s["from"].relative_to(legacy)
-            top = shown({"kind": "lift", "how": s["how"], "from": legacy / rel.parts[0], "to": s["to"].parents[len(rel.parts) - 2]})
-            folded[top] = folded.get(top, 0) + 1
-    lines += [f"{line} ({n} files fold in)" if n > 1 else f"{line} (1 file folds in)" for line, n in folded.items()]
     if links := sum(1 for s in planned["steps"] if s.get("link")):
         lines.append(f"  links left at the old paths: {links}")
-    old = planned.get("legacy") or next((s["from"] for s in planned["steps"] if s["kind"] == "relocate"), None)
-    if old is not None:
-        rel = old.relative_to(planned["folder"]) if old.is_relative_to(planned["folder"]) else old
-        lines.append(f"  deprecated: {rel}/ is a legacy layout, and a later crewkit stops reading it; migrate it now")
-    return "\n".join(lines + [f"  {'collision' if planned.get('collisions') else 'review'}: {r}" for r in planned["review"]])
+    return "\n".join(lines + [f"  review: {r}" for r in planned["review"]])

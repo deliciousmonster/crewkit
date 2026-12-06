@@ -64,9 +64,20 @@ class Generate(unittest.TestCase):
     def test_the_install_tables_round_trip_through_the_spec(self):
         before = (self.crew / "pyproject.toml").read_text()
         text = generate.extract(self.crew)
-        self.assertIn("install: |\n  [tool.crewkit]\n", text)  # a crew's tables as text, kept as written
-        self.assertIn('\n  name = "examplecrew"\n', text)
+        self.assertIn("\ninstall: {}\n", text)  # the tables are every crew's, so the mapping names nothing
         self.assertEqual(generate.files(text, self.crew)["pyproject.toml"], before)
+
+    def test_a_hand_kept_table_extracts_as_the_install_mapping(self):
+        kit = {"name": "x", "repo": "someone/x", "permissions": ["Bash(x *)"],
+               "flows": {"path": "skills/x/modes/{flow}.md"},
+               "hooks": [{"event": "PreToolUse", "matcher": "Bash", "command": "py {crew_path}/src/x/guard.py pre"},
+                         {"event": "Stop", "command": "py -I -m crewkit.stopline x || true"},
+                         {"event": "SessionStart", "command": "x memory"}],
+               "prerequisites": [{"name": "git", "level": "required"}]}
+        self.assertEqual(generate.install_mapping(kit, "x"), {
+            "repo": "someone/x", "permissions": ["Bash(x *)"], "flows": "skills/x/modes/{flow}.md",
+            "hooks": [{"event": "SessionStart", "command": "x memory"}], "prerequisites": [{"name": "git", "level": "required"}]})
+        self.assertEqual(generate.install_mapping({"flows": {"path": "skills/x/flows/{flow}.md"}}, "x"), {})
 
     def test_the_frame_is_python_that_compiles_and_names_the_spec_s_functions(self):
         text = generate.extract(self.crew).replace("version: 2\n", "version: 2\ncli:\n  commands: {report: examplecrew.tools.report}\n"
