@@ -17,23 +17,3 @@ packages = ["src/__PKG__"]
 
 [tool.uv.sources]
 crewkit = "__CREWKIT_SOURCE__"
-
-[tool.crewkit]
-name = "__NAME__"
-skills = ["__SKILL__"]
-bin = ["__PROG__"]
-agents_dir = ".claude/agents"
-
-[tool.crewkit.flows]
-tools = "src/__PKG__/config/tools.yaml"
-crew = "src/__PKG__/config/crew.yaml"
-path = "skills/__SKILL__/flows/{flow}.md"
-
-[[tool.crewkit.hooks]]
-event = "PreToolUse"
-matcher = "Bash|Monitor|mcp__.*|Agent|Task|Edit|Write|WebFetch|WebSearch"
-command = "{crew_path}/.venv/bin/python {crew_path}/src/__PKG__/guard.py"
-
-[[tool.crewkit.hooks]]
-event = "Stop"
-command = "{crew_path}/.venv/bin/python -I -m crewkit.stopline __SKILL__ || true"

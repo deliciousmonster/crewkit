@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.37.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.38.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.37.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.38.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -521,7 +521,24 @@ that adds or drops a key refuses until its shapes are recorded. `CREWKIT_LIVE=1`
 
 ## Installing a crew's skills from a clone
 
-A user with access to the crew's repo clones it anywhere, tells their Claude Code agent "install the skill", then runs `/<skill> <target dir>`. The mechanics live here; the crew declares what it ships in its own `pyproject.toml`:
+A user with access to the crew's repo clones it anywhere, tells their Claude Code agent "install the skill", then runs `/<skill> <target dir>`. The mechanics live here; the crew declares what it ships in its own `pyproject.toml`.
+
+A crew with a spec writes these tables from it. When the spec's `install:` is a mapping, `crewkit spec generate`
+writes what every crew installs (`[tool.crewkit]` from the name, skill and command; `[tool.crewkit.flows]`; the guard
+on `PreToolUse` with one matcher for every crew, and on `SubagentStop` when `guard:` has a `stop`; the stopline; the
+wake check, scoped to the layout's workspace marker), and the mapping names only what is the crew's own:
+
+```yaml
+install:
+  repo: owner/examplecrew                 # optional
+  hook: uv run --project {crew_path} examplecrew memory state   # optional SessionStart command
+  permissions: ["Bash(examplecrew *)"]    # optional
+  flows: skills/example/modes/{flow}.md   # optional; default skills/<skill>/flows/{flow}.md
+  hooks: [{event: Notification, command: "..."}]                  # optional, after crewkit's
+  prerequisites: [{name: poppler, level: soft, binaries: [pdftotext], hint: brew install poppler}]
+```
+
+`install:` as text is spliced in as written, for a crew that keeps its tables by hand. Every table, either way:
 
 ```toml
 [tool.crewkit]
@@ -533,6 +550,7 @@ agents_dir = "agents-claude"   # optional: *.md copied to .claude/agents/, {crew
 hook = "uv run --project {crew_path} python -m crew status"  # optional SessionStart command; in a hook,
                                  # {crew_path} goes in shell-quoted, so the template leaves it unquoted
 
+permissions = ["Bash(uv run *)"]  # optional settings.json permissions.allow entries, {crew_path} substituted
 bin = ["<console script>"]        # optional: a launcher in ~/.local/bin (or $CREWKIT_BIN) running
                                  # `uv run --quiet --project <clone> <script> "$@"`; doctor warns when it is off PATH;
                                  # the first is the command every hint names (without one, `uv run --directory <clone> crewkit`)
@@ -545,7 +563,6 @@ path = "skills/<skill>/flows/{flow}.md"  # where a flow's file is, {flow} its na
 event = "PreToolUse"
 matcher = "Bash"
 command = "python3 {crew_path}/guard.py pre"
-permissions = ["Bash(uv run *)"]  # optional settings.json permissions.allow entries, {crew_path} substituted
 
 [[tool.crewkit.hooks]]           # the cycle's usage line after every reply (crewkit 0.15.0 or later)
 event = "Stop"
@@ -582,7 +599,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.37.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.38.0" }
 ```
 
 ## Flow tool declarations

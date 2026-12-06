@@ -6,26 +6,7 @@ name: examplecrew
 skill: example
 purpose: 'A research desk for one owner: it reads the sources the owner names on a topic, writes a sourced brief, has
   it checked, and drafts the email that sends it.'
-install: |
-  [tool.crewkit]
-  name = "examplecrew"
-  skills = ["example"]
-  bin = ["examplecrew"]
-  agents_dir = ".claude/agents"
-
-  [tool.crewkit.flows]
-  tools = "src/examplecrew/config/tools.yaml"
-  crew = "src/examplecrew/config/crew.yaml"
-  path = "skills/example/flows/{flow}.md"
-
-  [[tool.crewkit.hooks]]
-  event = "PreToolUse"
-  matcher = "Bash|Monitor|mcp__.*|Agent|Task|Edit|Write|WebFetch|WebSearch"
-  command = "{crew_path}/.venv/bin/python {crew_path}/src/examplecrew/guard.py"
-
-  [[tool.crewkit.hooks]]
-  event = "Stop"
-  command = "{crew_path}/.venv/bin/python -I -m crewkit.stopline example || true"
+install: {}
 config:
   agents:
     lead:

@@ -16,24 +16,35 @@ build-backend = "hatchling.build"
 packages = ["src/examplecrew"]
 
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.37.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.38.0" }
 
 [tool.crewkit]
+# Generated from crew.spec.yaml's `install:` by `crewkit spec generate`: what every crew installs,
+# then this crew's own hooks and prerequisites.
 name = "examplecrew"
 skills = ["example"]
 bin = ["examplecrew"]
 agents_dir = ".claude/agents"
 
+# `crewkit lint`: each flow a role runs declares its tools on a **Tools:** line, held to tools.yaml.
 [tool.crewkit.flows]
 tools = "src/examplecrew/config/tools.yaml"
 crew = "src/examplecrew/config/crew.yaml"
 path = "skills/example/flows/{flow}.md"
 
+# Hold each role to tools.yaml in any permission mode: crewkit.hook over the .claude/roles.json render writes, then
+# the spec's `guard:` checks.
 [[tool.crewkit.hooks]]
 event = "PreToolUse"
-matcher = "Bash|Monitor|mcp__.*|Agent|Task|Edit|Write|WebFetch|WebSearch"
-command = "{crew_path}/.venv/bin/python {crew_path}/src/examplecrew/guard.py"
+matcher = "Bash|Monitor|mcp__.*|WebFetch|WebSearch|Edit|Write|NotebookEdit|Agent|Task|Workflow|CronCreate|CronList|CronDelete|TaskStop"
+command = "{crew_path}/.venv/bin/python {crew_path}/src/examplecrew/guard.py pre"
 
+# The cycle's tokens and API price after each reply (crewkit.stopline).
 [[tool.crewkit.hooks]]
 event = "Stop"
 command = "{crew_path}/.venv/bin/python -I -m crewkit.stopline example || true"
+
+# Block the end of a Lead's turn once while background work is in flight and no wake cron is armed (crewkit.wake).
+[[tool.crewkit.hooks]]
+event = "Stop"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop examplecrew --workspace state/workspace.yaml || true"

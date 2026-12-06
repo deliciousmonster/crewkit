@@ -76,7 +76,9 @@ def _head(name: str, pkg: str) -> list[str]:
             "# --check` (and the crew's contract test) fail when they differ.", "version: 2"]
 
 
-def _install_lines(install: str | None) -> list[str]:
+def _install_lines(install: str | dict | None) -> list[str]:
+    if isinstance(install, dict):  # the crew's own install entries; crewkit writes the rest
+        return yaml.safe_dump({"install": install}, sort_keys=False, allow_unicode=True, width=116).rstrip("\n").split("\n")
     if not install:
         return []
     return ["install: |", *[("  " + line) if line.strip() else "" for line in install.rstrip("\n").split("\n")]]
@@ -86,7 +88,7 @@ def _section_lines(section: str, text: str) -> list[str]:
     return [f"  {section}:", *[(" " * INDENT + line) if line.strip() else "" for line in text.rstrip("\n").split("\n")]]
 
 
-def from_compact(spec: dict, install: str | None = None) -> str:
+def from_compact(spec: dict, install: str | dict | None = None) -> str:
     """The text of a version-2 spec for a compact (version-1) spec, the interview's: its config as crewspec makes it."""
     problems = crewspec.check(spec)
     if problems:
@@ -395,13 +397,116 @@ def splice(pyproject_text: str, install: str) -> str:
     return "\n".join([*lines[:r[0]], *body, *lines[r[1]:]])
 
 
+# ---- the install tables ------------------------------------------------------------------------------------------------
+# A spec's `install:` as a mapping names only what is the crew's own; crewkit writes the rest the same way for every
+# crew: [tool.crewkit] from the name, skill and command, [tool.crewkit.flows] for `crewkit lint`, and the hooks every
+# crew runs (the guard on PreToolUse, and on SubagentStop when the spec's `guard:` has a `stop`; the stopline; the wake
+# check). `install:` as text is spliced into pyproject.toml as written, for a crew that keeps its tables by hand.
+#
+#   install:
+#     repo: owner/name              optional: where `crewkit install owner/name` and `update` find the crew
+#     hook: <command>               optional: a SessionStart hook ({crew_path} is the clone)
+#     permissions: [<rule>]         optional: settings.json permissions.allow entries install adds
+#     flows: <path with {flow}>     optional: where the role flows are (default skills/<skill>/flows/{flow}.md)
+#     hooks: [{event, matcher?, command}]          optional: the crew's own hooks, after crewkit's
+#     prerequisites: [{name, level, binaries?, hint}]   optional: what `doctor` checks
+
+# Every tool the guard reads a call of: the shell and the tools that write, reach out, spawn or schedule.
+MATCHER = "Bash|Monitor|mcp__.*|WebFetch|WebSearch|Edit|Write|NotebookEdit|Agent|Task|Workflow|CronCreate|CronList|" \
+          "CronDelete|TaskStop"
+INSTALL_KEYS = ("repo", "hook", "permissions", "flows", "hooks", "prerequisites")
+
+
+def _toml(value) -> str:
+    """A TOML value: a string (JSON's escapes are TOML's), a bool, an int, or a list of those."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json_str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml(v) for v in value) + "]"
+    raise SpecError(f"`{value!r}`: install values are strings, booleans, numbers or lists of them")
+
+
+def workspace_marker(spec: dict) -> str:
+    """The file that marks a workspace, relative to the working folder: the layout's `workspace.marker` path, else
+    its state file, under its `root`."""
+    lay = (spec.get("config") or {}).get("layout") or {}
+    paths = lay.get("paths") or {}
+    rel = str(paths.get((lay.get("workspace") or {}).get("marker") or "state") or "state/state.md")
+    return f"{lay['root']}/{rel}" if lay.get("root") else rel
+
+
+def install_toml(spec: dict, pkg: str) -> str:
+    """The [tool.crewkit*] tables for a spec whose `install:` is a mapping."""
+    inst = spec["install"]
+    extra = sorted(set(inst) - set(INSTALL_KEYS))
+    if extra:
+        raise SpecError(f"install: {', '.join(extra)}: not one of {', '.join(INSTALL_KEYS)}")
+    name, skill, prog = spec["name"], spec["skill"], str(spec.get("command") or spec["name"])
+    py = "{crew_path}/.venv/bin/python"
+    out = ["[tool.crewkit]", "# Generated from crew.spec.yaml's `install:` by `crewkit spec generate`: what every crew installs,",
+           "# then this crew's own hooks and prerequisites.", f"name = {_toml(name)}", f"skills = {_toml([skill])}"]
+    if inst.get("repo"):
+        out.append(f"repo = {_toml(inst['repo'])}")
+    out += [f"bin = {_toml([prog])}", 'agents_dir = ".claude/agents"']
+    if inst.get("hook"):
+        out.append(f"hook = {_toml(inst['hook'])}")
+    if inst.get("permissions"):
+        out.append(f"permissions = {_toml(list(inst['permissions']))}")
+    out += ["", "# `crewkit lint`: each flow a role runs declares its tools on a **Tools:** line, held to tools.yaml.",
+            "[tool.crewkit.flows]", f'tools = "src/{pkg}/config/tools.yaml"', f'crew = "src/{pkg}/config/crew.yaml"',
+            f"path = {_toml(inst.get('flows') or f'skills/{skill}/flows/{{flow}}.md')}"]
+    hooks = [("Hold each role to tools.yaml in any permission mode: crewkit.hook over the .claude/roles.json render "
+              "writes, then the spec's `guard:` checks.",
+              {"event": "PreToolUse", "matcher": MATCHER, "command": f"{py} {{crew_path}}/src/{pkg}/guard.py pre"})]
+    if (spec.get("guard") or {}).get("stop"):
+        hooks.append(("Send a subagent back when the spec's `guard: stop` finds its work unfinished.",
+                      {"event": "SubagentStop", "command": f"{py} {{crew_path}}/src/{pkg}/guard.py stop"}))
+    hooks += [("The cycle's tokens and API price after each reply (crewkit.stopline).",
+               {"event": "Stop", "command": f"{py} -I -m crewkit.stopline {skill} || true"}),
+              ("Block the end of a Lead's turn once while background work is in flight and no wake cron is armed "
+               "(crewkit.wake).",
+               {"event": "Stop", "command": f"{py} -I -m crewkit.wake stop {prog} --workspace {workspace_marker(spec)}"
+                                            " || true"})]
+    for i, h in enumerate(inst.get("hooks") or []):
+        if not isinstance(h, dict) or not h.get("event") or not h.get("command") or set(h) - {"event", "matcher", "command"}:
+            raise SpecError(f"install.hooks[{i}]: {{event, matcher?, command}}")
+        hooks.append(("The crew's own." if i == 0 else "", h))
+    for why, h in hooks:
+        out += ["", *_wrap(why), "[[tool.crewkit.hooks]]", *(f"{k} = {_toml(h[k])}" for k in ("event", "matcher", "command")
+                                                            if h.get(k))]
+    for i, p in enumerate(inst.get("prerequisites") or []):
+        if not isinstance(p, dict) or not p.get("name"):
+            raise SpecError(f"install.prerequisites[{i}]: a mapping with a `name`")
+        out += ["", "[[tool.crewkit.prerequisites]]", *(f"{k} = {_toml(v)}" for k, v in p.items())]
+    return "\n".join(out) + "\n"
+
+
+def _wrap(text: str, width: int = 118) -> list[str]:
+    import textwrap
+
+    return [f"# {line}" for line in textwrap.wrap(text, width - 2)] if text else []
+
+
+def install_of(spec: dict, pkg: str) -> str | None:
+    """The [tool.crewkit*] tables the spec writes into pyproject.toml: generated from a mapping, as written from text."""
+    inst = spec.get("install")
+    if isinstance(inst, dict):
+        return install_toml(spec, pkg)
+    return inst or None
+
+
 def frame(spec: dict, pkg: str, pyproject: str | None) -> dict[str, str]:
     out = {f"src/{pkg}/main.py": main_py(spec, pkg), f"src/{pkg}/guard.py": guard_py(spec, pkg),
            "tests/test_contract.py": contract_py(spec, pkg)}
     if render_kind(spec) == "standard":
         out[f"src/{pkg}/render.py"] = render_py(spec, pkg)
-    if spec.get("install") and pyproject is not None:
-        out["pyproject.toml"] = splice(pyproject, spec["install"])
+    install = install_of(spec, pkg)
+    if install and pyproject is not None:
+        out["pyproject.toml"] = splice(pyproject, install)
     return out
 
 

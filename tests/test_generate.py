@@ -64,7 +64,8 @@ class Generate(unittest.TestCase):
     def test_the_install_tables_round_trip_through_the_spec(self):
         before = (self.crew / "pyproject.toml").read_text()
         text = generate.extract(self.crew)
-        self.assertIn("install: |\n  [tool.crewkit]\n  name = \"examplecrew\"\n", text)
+        self.assertIn("install: |\n  [tool.crewkit]\n", text)  # a crew's tables as text, kept as written
+        self.assertIn('\n  name = "examplecrew"\n', text)
         self.assertEqual(generate.files(text, self.crew)["pyproject.toml"], before)
 
     def test_the_frame_is_python_that_compiles_and_names_the_spec_s_functions(self):
@@ -84,6 +85,53 @@ class Generate(unittest.TestCase):
         self.assertIn("from examplecrew.checks import gate, no_x, no_y\n", guard)
         self.assertIn("CHECKS = (no_x, no_y)\n", guard)
         self.assertIn("checks=CHECKS, stop=gate)", guard)
+
+    def test_an_install_mapping_writes_every_crews_tables_then_the_crews_own(self):
+        import tomllib
+
+        text = (EXAMPLE / "crew.spec.yaml").read_text().replace("install: {}\n", """install:
+  repo: someone/examplecrew
+  hook: uv run --project {crew_path} examplecrew memory
+  permissions: ["Bash(example *)"]
+  flows: skills/example/modes/{flow}.md
+  hooks:
+  - {event: SessionStart, command: echo hi}
+  prerequisites:
+  - {name: gh, level: soft, binaries: [gh], hint: "brew install gh; it says \\"hi\\""}
+guard: {stop: examplecrew.checks:gate}
+command: example
+""", 1)
+        pyproject = (EXAMPLE / "pyproject.toml").read_text()
+        out = generate.files(text, pyproject=pyproject)["pyproject.toml"]
+        kit = tomllib.loads(out)["tool"]["crewkit"]
+        self.assertEqual((kit["name"], kit["skills"], kit["bin"], kit["repo"], kit["agents_dir"]),
+                         ("examplecrew", ["example"], ["example"], "someone/examplecrew", ".claude/agents"))
+        self.assertEqual(kit["hook"], "uv run --project {crew_path} examplecrew memory")
+        self.assertEqual(kit["flows"]["path"], "skills/example/modes/{flow}.md")
+        self.assertEqual(kit["permissions"], ["Bash(example *)"])
+        py = "{crew_path}/.venv/bin/python"
+        self.assertEqual([(h["event"], h["command"]) for h in kit["hooks"]], [
+            ("PreToolUse", f"{py} {{crew_path}}/src/examplecrew/guard.py pre"),
+            ("SubagentStop", f"{py} {{crew_path}}/src/examplecrew/guard.py stop"),
+            ("Stop", f"{py} -I -m crewkit.stopline example || true"),
+            ("Stop", f"{py} -I -m crewkit.wake stop example --workspace state/workspace.yaml || true"),
+            ("SessionStart", "echo hi")])
+        self.assertEqual(kit["hooks"][0]["matcher"], generate.MATCHER)
+        self.assertEqual(kit["prerequisites"], [{"name": "gh", "level": "soft", "binaries": ["gh"],
+                                                 "hint": 'brew install gh; it says "hi"'}])
+        self.assertEqual(generate.files(text, pyproject=out)["pyproject.toml"], out)  # a fixed point
+        self.assertEqual(out[:out.index("[tool.crewkit]")], pyproject[:pyproject.index("[tool.crewkit]")])
+
+    def test_an_install_mapping_refuses_a_key_it_does_not_know(self):
+        text = (EXAMPLE / "crew.spec.yaml").read_text().replace("install: {}\n", "install: {bin: [x]}\n", 1)
+        with self.assertRaisesRegex(generate.SpecError, "install: bin: not one of"):
+            generate.files(text, pyproject=(EXAMPLE / "pyproject.toml").read_text())
+
+    def test_the_wake_hook_finds_a_workspace_by_its_marker_under_the_layouts_root(self):
+        lay = {"root": "agents", "paths": {"state": "state/state.md", "facts": "facts/facts.yaml"}}
+        self.assertEqual(generate.workspace_marker({"config": {"layout": lay}}), "agents/state/state.md")
+        lay = {"paths": {"facts": "facts/facts.yaml"}, "workspace": {"marker": "facts"}}
+        self.assertEqual(generate.workspace_marker({"config": {"layout": lay}}), "facts/facts.yaml")
 
     def test_the_same_spec_gives_the_same_bytes(self):
         text = generate.extract(self.crew)

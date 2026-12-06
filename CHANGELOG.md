@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.38.0 (2026-12-06)
+
+- A spec's `install:` may be a mapping that names only what is the crew's own (`repo`, `hook`, `permissions`, `flows`,
+  `hooks`, `prerequisites`); `crewkit spec generate` writes the rest of the `[tool.crewkit*]` tables the same way for
+  every crew: the name, skill and command, `[tool.crewkit.flows]`, and the hooks every crew runs: the guard on
+  `PreToolUse` with one matcher (`MATCHER`, which adds `Monitor`, `NotebookEdit`, `Workflow` and the cron tools where a
+  crew's own matcher lacked them), on `SubagentStop` when `guard:` has a `stop`, the stopline, and the wake check scoped
+  to the layout's workspace marker. `install:` as text is still spliced in as written.
+- `crewkit new` writes `install: {}`, so a new crew gets the wake hook and the full matcher too; examplecrew moves to the
+  mapping.
+
+Consumers: replace `install: |` with the mapping and run `crewkit spec generate`, then `<crew> install` so
+settings.json carries the new matcher (install replaces the crew's old hook groups). employmentcrew 0.12.0 and
+developercrew 0.9.0 do this.
+
 ## 0.37.0 (2026-12-06)
 
 - `<crew> sdlc` is crewkit's for every crew: after `init` it renders the workspace's map afresh through the crew's

@@ -63,7 +63,7 @@ def plan(spec: dict) -> dict:
     out = {fill(str(f.relative_to(TEMPLATE)), vals): fill(f.read_text(), vals)
            for f in sorted(TEMPLATE.rglob("*")) if f.is_file() and "__pycache__" not in f.parts}
     out |= {k: v for k, v in crewspec.files(spec).items() if k.startswith("skills/")}
-    text = generate.from_compact(spec, generate.install_text(out["pyproject.toml"]))
+    text = generate.from_compact(spec, {})  # crewkit writes every install table a new crew has
     out["crew.spec.yaml"] = text
     return out | generate.files(text, pyproject=out["pyproject.toml"])
 
