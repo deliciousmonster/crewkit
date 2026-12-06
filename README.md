@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.36.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.37.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.36.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.37.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -360,7 +360,7 @@ The rest of this page documents each module.
 | `crewkit.interview` | An interview as data: questions whose options, default or answer are a literal, a registered function or an inference (`crewkit model run`), each answer checked and recorded with its source; `run` (a terminal), `next`/`answer` (JSON, for an agent), `Replay` for recorded inference |
 | `crewkit.rebuild` | A workspace rebuilt from what made it: the layout's `generate:` (functions returning derived files; `map` is crewkit's) and `files:` (glob, kind source, template or junk, and who writes it). `build`, `verify` (two builds in a scratch folder, sources linked; a fixed point passes), `apply` (refresh derived files in place), `restart` (the onboarding round trip), `describe` and `init` (the layout's `workspace:` marker, `resolve` fields and `describe` hook), `upgrade` (the layout's `upgrades:` steps newer than the release that built it), a crew's own words from `workspace.commands`, `crew_main` for `<crew> workspace resolve|init|files|verify|rebuild|apply|upgrade|interview|onboard|extract` |
 | `crewkit.onboard` | Onboarding answers to and from a workspace's YAML, comments kept: `set_text(text, dotted, value)`, `apply(ws, layout, answers)` through the layout's `onboard.writes` (a field `.` the whole file, `{dotted}` path parts from the answers), `after` (the layout's `onboard.after` steps), `extract(ws, layout)`; `crewkit onboard add` (a question, its `writes` row and the template's field) |
-| `crewkit.tool` | `crewkit tool add` (the tool interview's answers to a module, its test, the spec's `cli:` entry, the teaching paragraph and the layout rule) and `crewkit tool check` (every command taught, every taught command real) |
+| `crewkit.tool` | `crewkit tool add` (the tool interview's answers to a module, its test, the spec's `cli:` entry, the teaching paragraph and the layout rule) and `crewkit tool check` (every command taught, every taught command real, and no `cli.commands` entry that only repeats one crewkit gives every crew) |
 | `crewkit.flow` | `<crew> flow <name> [<words>]` (a flow's head and sections, or `rules`) and `crewkit flow add` (a flow's frame, given to a role in the spec) |
 | `crewkit.questions` | `<crew> questions` (or a crew's own command over it): what the crew wants to know, kept in a workspace YAML store's `questions:` block beside what each answer fills, filed to dated archives; the layout's `questions:` names the store and the places, and its `commands:` a crew's own words |
 | `crewkit.mail` | `<crew> mail`: the owner's mail over IMAP, read-only, the app password in the macOS Keychain (`<crew>-mail`) and never in a file or the session; the layout's `mail.commands` add a crew's own words over the mailbox |
@@ -416,8 +416,9 @@ whole process in one page.
 
 Every command reads only the deliverables, at the workspace root or under `projects/<slug>/`; a test
 runs `status` and `lint` beside 30,000 files in `evidence/` and checks that none is opened. Exit
-codes are 0 clean, 1 findings or a refusal, 2 usage. A crew adds `"sdlc": "crewkit.sdlc"` to its
-`crewkit.commands.dispatch` table to offer `<crew> sdlc ...`.
+codes are 0 clean, 1 findings or a refusal, 2 usage. Every crew built on `crewkit.app` answers `<crew> sdlc ...`;
+after `init`, it renders the workspace's map afresh through the crew's layout, so the deliverables it wrote are
+mapped. A crew on its own dispatch table adds `"sdlc": "crewkit.sdlc"` to it.
 
 crewkit cannot tell an owner's words from an agent's claim. A crew lets only its Lead run `approve`,
 after the owner has answered; the hash makes a later silent edit visible, not a forged approval
@@ -581,7 +582,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.36.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.37.0" }
 ```
 
 ## Flow tool declarations
@@ -758,8 +759,8 @@ had no write for the quiet period. An agent whose last notification was interim 
 background work") is closed once its own work is done: its `agent-<id>.meta.json` says `"finished": true`,
 was written no earlier than its transcript, and one scan of that transcript finds nothing in flight. A
 missing or unreadable meta file or transcript keeps the row, and that scan follows no agent of its own. A
-SendMessage resume tracks the agent again. A crew maps `wake` to
-`crewkit.wake` in its `crewkit.commands.dispatch` table. `crewkit doctor` warns when neither `timeout` nor
+SendMessage resume tracks the agent again. Every crew built on `crewkit.app` answers `<crew> wake`; a crew on its own
+dispatch table maps `wake` to `crewkit.wake` in it. `crewkit doctor` warns when neither `timeout` nor
 `gtimeout` is on PATH.
 
 Not covered, each a choice of where the line sits:

@@ -9,7 +9,7 @@
 #
 # A command's target is a module, run as __main__ with the arguments (its argparse reads them), or `module:attr`:
 # a click command or group (anything with .main), or a callable taking the argument list and returning an exit code.
-# A module with `crew_main(argv, root, prog)` (crewkit's flow, upload, usage, questions, mail, workspace) is called
+# A module with `crew_main(argv, root, prog)` (crewkit's flow, upload, usage, questions, mail, workspace, sdlc) is called
 # with the crew's clone and command instead, since it reads the crew's spec, layout and skills.
 import importlib
 import sys
@@ -29,8 +29,20 @@ def table(commands: dict) -> dict:
     return {**{n: "crewkit.install" for n in INSTALLER}, **CREWKIT, **commands}
 
 
+def listed(commands: dict) -> dict:
+    """The commands the usage lists: the table, less a crewkit word the crew runs under a name of its own
+    (`facts: crewkit.questions` lists `facts` alone; `questions` still runs)."""
+    aliased = {t for n, t in commands.items() if n not in CREWKIT}
+    return {n: t for n, t in table(commands).items() if n in commands or t not in aliased}
+
+
+def repeats(commands: dict) -> list[str]:
+    """The crew's words that only repeat a crewkit default, the same word for the same module."""
+    return [n for n, t in commands.items() if CREWKIT.get(n) == t]
+
+
 def usage(prog: str, commands: dict) -> str:
-    rows = table(commands)
+    rows = listed(commands)
     width = max(map(len, rows))
     return f"usage: {prog} <command> [args]\n" + "\n".join(
         f"  {n:<{width}}  {INSTALLER.get(n) or rows[n]}" for n in rows)

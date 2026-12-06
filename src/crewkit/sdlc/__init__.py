@@ -429,5 +429,30 @@ def line(ws: Path) -> str:
     return " | ".join(f"sdlc {p.name if p != Path(ws) else 'project'}: {Set(p).stage()}; next: {next_gate(p)}" for p in found)
 
 
-__all__ = ["DELIVERABLES", "SDLC_MAP", "STAGES", "Finding", "Refused", "Status", "approve", "change", "guide", "line",
+def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    """`<crew> sdlc ...`: crewkit's own command, with its arguments and exit codes. After `init`, the workspace's map
+    is rendered afresh through the crew's layout, so the deliverables it wrote are mapped."""
+    from crewkit.sdlc import __main__ as cli
+
+    code = cli.main(argv)
+    try:
+        a = cli.parser().parse_args(argv)
+    except SystemExit:
+        return code
+    if code or a.cmd != "init":
+        return code
+    from crewkit import rebuild
+
+    try:
+        spec = rebuild.crew_spec(Path(root), prog)
+    except FileNotFoundError:  # a crew with no layout keeps no map
+        return code
+    lay = spec.layout
+    if lay.map_key in lay.paths:
+        ws = spec.root_of(str(cli.workspace(a.ws)))
+        print(f"map: {ws / lay.paths[lay.map_key]} " + ("refreshed" if lay.write_map(ws) else "current"))
+    return code
+
+
+__all__ = ["DELIVERABLES", "SDLC_MAP", "STAGES", "Finding", "Refused", "Status", "approve", "change", "crew_main", "guide", "line",
            "next_gate", "projects", "retire", "scaffold", "status"]

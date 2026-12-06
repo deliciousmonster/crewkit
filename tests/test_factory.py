@@ -98,6 +98,30 @@ class Commands(Crew):
         for word in ("flow", "upload", "usage", "questions", "workspace"):
             self.assertIn(word, app.table({}))
 
+    def test_a_crew_word_for_a_crewkit_command_is_listed_once_and_both_words_run(self):
+        cmds = {"facts": "crewkit.questions", "report": "examplecrew.tools.report"}
+        self.assertIn("facts", app.listed(cmds))
+        self.assertNotIn("questions", app.listed(cmds))
+        self.assertEqual(app.table(cmds)["questions"], "crewkit.questions")  # still runs
+        self.assertNotIn("\n  questions ", app.usage("examplecrew", cmds))
+        self.assertIn("\n  questions ", app.usage("examplecrew", {}))
+        self.assertEqual(app.repeats({"usage": "crewkit.usage", "facts": "crewkit.questions", "flow": "mine.flow"}),
+                         ["usage"])
+
+    def test_sdlc_init_maps_what_it_writes_through_the_crews_layout(self):
+        self.assertEqual(self.run_crew("workspace", "init", str(self.ws))[0], 0)
+        agents = self.ws / "AGENTS.md"
+        mapped = agents.read_text()
+        lay = rebuild.crew_spec(self.crew, "examplecrew").layout
+        start, end = mapped.index("<!-- map"), mapped.index("<!-- /map -->")
+        agents.write_text(mapped[:start] + lay.map_open + "\n| old |\n" + mapped[end:])
+        code, out = self.run_crew("sdlc", "--ws", str(self.ws), "init")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"map: {agents} refreshed", out)
+        self.assertEqual(agents.read_text(), mapped)
+        self.assertTrue((self.ws / "brief.md").is_file())
+        self.assertEqual(self.run_crew("workspace", "verify", str(self.ws))[0], 0)
+
     def test_tool_check_still_holds_for_the_generated_crew(self):
         self.assertEqual(tool.check(self.crew), [])
 

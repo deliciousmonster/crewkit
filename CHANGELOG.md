@@ -4,6 +4,17 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.37.0 (2026-12-06)
+
+- `<crew> sdlc` is crewkit's for every crew: after `init` it renders the workspace's map afresh through the crew's
+  layout (`crewkit.sdlc.crew_main`), so a crew no longer wraps it to keep `AGENTS.md` current.
+- `crewkit tool check`, and so every crew's contract test, flags a `cli.commands` entry that only repeats a command
+  crewkit gives every crew (`usage: crewkit.usage`). A crew word that runs one of those commands under its own name
+  (`facts: crewkit.questions`) is listed once in the crew's usage; both words still run.
+
+Consumers: take out of `cli.commands` each entry `tool check` names, and any wrapper of `sdlc` that only refreshed
+the map. employmentcrew 0.11.0 and developercrew 0.8.0 do both.
+
 ## 0.36.0 (2026-12-05)
 
 - In agent mode, a question whose default a model would suggest carries `default_prompt` and `default_model`: the
