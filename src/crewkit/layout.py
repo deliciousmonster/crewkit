@@ -8,7 +8,7 @@
 #   map: {path: {holds, load_when?}}   the crew's rows (a list of {path, holds} is still read)
 #   files: [{path, kind, by}]  crewkit.rebuild's rules: the crew's, then BASE's for a path the crew does not name
 #   sdlc: {load_when, sources}   optional: load_when for the SDLC rows, and legacy draft sources
-#   legacy: {root, moves: {old: new}, history}   optional: the layout `migrate` moves from
+#   legacy: {root, moves: {old: new}, history}   optional, deprecated (0.41.0): the layout `migrate` moves from
 import os
 import re
 from dataclasses import dataclass, field

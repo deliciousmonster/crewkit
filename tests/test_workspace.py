@@ -141,6 +141,7 @@ class Migrate(Base):
         self.legacy()
         planned = migrate.plan(self.repo, self.layout)
         self.assertTrue((self.repo / "agents/old/state.md").exists(), "a plan changes nothing")
+        self.assertIn("deprecated: agents/old/ is a legacy layout", migrate.summary(planned))
         migrate.apply(planned)
         ws = self.repo / "agents/dev"
         self.assertTrue((self.repo / "agents/old").is_symlink())
@@ -156,7 +157,9 @@ class Migrate(Base):
         status = subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain"], capture_output=True, text=True).stdout
         self.assertIn("R  agents/old/state.md -> agents/dev/state.md", status)
         self.assertIn("RM agents/old/knowledge/OldFact.md -> agents/dev/knowledge/old-fact.md", status)
-        self.assertEqual(migrate.plan(self.repo, self.layout)["steps"], [], "a second run plans nothing")
+        again = migrate.plan(self.repo, self.layout)
+        self.assertEqual(again["steps"], [], "a second run plans nothing")
+        self.assertNotIn("deprecated", migrate.summary(again))
 
     def test_a_case_only_rename_keeps_the_file(self):
         """knowledge/INDEX.md formats to index.md. On a case-insensitive volume the two names are one file, so writing
@@ -260,6 +263,7 @@ class Lift(unittest.TestCase):
     def test_the_record_moves_up_with_only_the_map_files_at_its_root(self):
         planned = migrate.plan(self.repo, self.layout)
         self.assertEqual(planned["collisions"], [])
+        self.assertIn("deprecated: agents/old/ is a legacy layout", migrate.summary(planned))
         self.assertTrue((self.old / "state.md").exists(), "a plan changes nothing")
         migrate.apply(planned)
         ws = self.repo / "agents"

@@ -399,4 +399,8 @@ def summary(planned: dict) -> str:
     lines += [f"{line} ({n} files fold in)" if n > 1 else f"{line} (1 file folds in)" for line, n in folded.items()]
     if links := sum(1 for s in planned["steps"] if s.get("link")):
         lines.append(f"  links left at the old paths: {links}")
+    old = planned.get("legacy") or next((s["from"] for s in planned["steps"] if s["kind"] == "relocate"), None)
+    if old is not None:
+        rel = old.relative_to(planned["folder"]) if old.is_relative_to(planned["folder"]) else old
+        lines.append(f"  deprecated: {rel}/ is a legacy layout, and a later crewkit stops reading it; migrate it now")
     return "\n".join(lines + [f"  {'collision' if planned.get('collisions') else 'review'}: {r}" for r in planned["review"]])

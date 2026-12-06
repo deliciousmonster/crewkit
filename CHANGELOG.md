@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.41.0 (2026-12-06)
+
+- The legacy layouts are deprecated: a layout's `legacy` block (the older `agents/<crew>/` record `migrate` moves
+  from, and that `WorkspaceLayout.record` still finds for the guard) stays readable in this release, and `migrate`'s
+  summary now says so on every plan that moves from one. A later release stops reading them; a workspace still in one
+  migrates first (`<crew> workspace migrate <folder> --apply`).
+
 ## 0.40.0 (2026-12-06)
 
 - `state/workspace.yaml` has one shape in every crew's workspace: `crewkit.workspace.SETTINGS` fixes its `vcs` block
