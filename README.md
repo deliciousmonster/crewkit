@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.39.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.40.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.39.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.40.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -335,7 +335,7 @@ The rest of this page documents each module.
 | `crewkit.config` | `CrewConfig`: a crew's `agents.yaml`, `tasks.yaml`, `crew.yaml`, `models.yaml` and `tools.yaml`, and each role's knowledge |
 | `crewkit.builder` | `build_crew(cfg, task_names, inputs)`: one agent per role and tier, the manager from `crew.yaml` holding only delegation with the run's inputs filled in, a task whose context is not in the run reading the earlier outputs, tools from `tools.yaml`, each class once per agent |
 | `crewkit.cli` | `main(cfg)`: `[--dry-run] <inputs in crew.yaml order> <task> ...` |
-| `crewkit.workspace` | A crew's workspace, `<workdir>/agents/<crew>/`: `init` copies the crew's `templates/workspace/` without overwriting (filling `{{vcs}}`), `vcs_of` tells git, a synced drive or none, `policy` reads `workspace.yaml`'s `vcs` block, `find_records` lists older agent records under a folder |
+| `crewkit.workspace` | A crew's workspace, `<workdir>/agents/<crew>/`: `init` copies the crew's `templates/workspace/` without overwriting (filling `{{vcs}}`), `vcs_of` tells git, a synced drive or none, `policy` reads `workspace.yaml`'s `vcs` block, `SETTINGS` fixes the shape of its `vcs` (kind git, drive or none; commit and push yes, no or ask; merge direct or pr; base, remote, decided), `account` (github, git_author, decided) and `roles` blocks, and `settings_problems` names a value outside it (`<crew> workspace verify` fails on one), `find_records` lists older agent records under a folder |
 | `crewkit.commands` | `dispatch(commands, argv, prog)`: one console script per crew, each tool a subcommand run as its module's `__main__`, so an agent writes `examplecrew reports run ...` literally every call |
 | `crewkit.lint` | `aliases(text)` and `check_skills(root)`: the skill lines that name a command alias, keep a multi-word command in a variable, or run a variable as a command (zsh does not word-split one), for a crew's tests; `flow_tools(text)`, `check_flow_tools(tools, flows, roles)` and `flows_of(crew, path, root)`: each tool a role's flows declare on a `**Tools:**` line that the role does not hold (see "Flow tool declarations") |
 | `crewkit.install` | `crewkit install | uninstall | doctor | update | lint | new`: link a crew's skills from its clone into Claude Code, driven by the crew's `[tool.crewkit]` table; `lint` checks the crew's `config/` against `crewkit.schema` and its flows' declared tools |
@@ -599,7 +599,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.39.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.40.0" }
 ```
 
 ## Flow tool declarations

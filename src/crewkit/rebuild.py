@@ -491,7 +491,13 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if spec.onboard.get("writes"):
             print("onboarding: " + ("its answers start a fresh workspace with the same fields" if not lost
                                     else "these fields do not survive a fresh start:\n  " + "\n  ".join(lost)))
-        return 0 if not moved and not lost and not any(s == "unclassified" for s, _ in first.values()) else 1
+        from crewkit import workspace
+
+        settings = ws / spec.path("settings")
+        bad = workspace.settings_problems(workspace.read_yaml(settings)) if settings.is_file() else []
+        print(f"settings: {spec.path('settings')} " + ("holds crewkit's shape" if not bad else
+                                                        "leaves crewkit's shape:\n  " + "\n  ".join(bad)))
+        return 0 if not moved and not lost and not bad and not any(s == "unclassified" for s, _ in first.values()) else 1
     if a.cmd == "rebuild":
         report = build(ws, a.out.expanduser().resolve(), spec)
         print(f"{a.out}\n" + summary(report) + f"\ndigest {digest(a.out)}")

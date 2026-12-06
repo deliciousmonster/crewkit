@@ -63,8 +63,55 @@ def read_yaml(path: Path) -> dict:
 
 
 def policy(workdir: Path, ws: Path) -> dict:
-    """workspace.yaml's vcs block over what the folder shows: kind, commit, push, decided."""
-    return {"kind": vcs_of(workdir), "commit": "ask", "push": "ask", "decided": None, **(read_yaml(ws / "workspace.yaml").get("vcs") or {})}
+    """workspace.yaml's vcs block over what the folder shows: kind, commit, push, decided; `commit` and `push` as
+    yes, no or ask (YAML's true and false read as yes and no)."""
+    vcs = {"kind": vcs_of(workdir), "commit": "ask", "push": "ask", "decided": None,
+           **(read_yaml(ws / "workspace.yaml").get("vcs") or {})}
+    return vcs | {k: _word(vcs[k]) for k in ("commit", "push") if k in vcs}
+
+
+def _word(value):
+    return {True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value
+
+
+# state/workspace.yaml, the same keys in every crew's workspace: how the folder is versioned (`vcs`), the account the
+# crew acts as (`account`), and what the guard lets its roles do here (`roles`, read by crewkit.hook). Each value is one
+# a tool can read: commit and push are yes, no or ask; merge says whether the record's changes reach `base` directly or
+# only by a pull request; `decided` keeps the owner's words. Any other top-level key is the crew's own.
+SETTINGS: dict[str, dict] = {
+    "vcs": {"kind": ("git", "drive", "none"), "commit": ("yes", "no", "ask"), "push": ("yes", "no", "ask"),
+            "merge": ("direct", "pr"), "base": str, "remote": str, "decided": str},
+    "account": {"github": str, "git_author": str, "decided": str},
+    "roles": {"grant": dict, "revoke": dict, "never": list, "subagents": dict, "gate": dict, "allow": list,
+              "decided": str},
+}
+
+
+def settings_problems(data) -> list[str]:
+    """Each way a workspace.yaml's `vcs`, `account` and `roles` leave crewkit's shape, as `key: why`; empty when they
+    hold it. A blank value is allowed (asked later)."""
+    if not isinstance(data, dict):
+        return ["workspace.yaml: expected a mapping"]
+    found = []
+    for block, fields in SETTINGS.items():
+        value = data.get(block)
+        if value is None:
+            continue
+        if not isinstance(value, dict):
+            found.append(f"{block}: expected a mapping")
+            continue
+        for key, v in value.items():
+            want = fields.get(key)
+            if want is None:
+                found.append(f"{block}.{key}: not one of {', '.join(fields)}")
+            elif v is None:
+                continue
+            elif isinstance(want, tuple):
+                if _word(v) not in want:
+                    found.append(f"{block}.{key}: `{v}` is not one of {', '.join(want)}")
+            elif not isinstance(v, want):
+                found.append(f"{block}.{key}: expected {'text' if want is str else want.__name__}")
+    return found
 
 
 def _looks_like_record(names: set[str]) -> bool:

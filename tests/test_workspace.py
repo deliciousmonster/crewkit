@@ -75,6 +75,30 @@ class Workspace(Base):
         (self.repo / "agents/dev/journal").mkdir(parents=True)
         self.assertEqual(workspace.workdir_of(self.repo / "agents/dev/journal", ["agents/dev"]), self.repo)
 
+    def test_policy_reads_true_and_false_as_yes_and_no(self):
+        put(self.tmp / "ws", "workspace.yaml", "vcs:\n  commit: true\n  push: false\n")
+        got = workspace.policy(self.tmp / "template", self.tmp / "ws")
+        self.assertEqual((got["kind"], got["commit"], got["push"]), ("none", "yes", "no"))
+        self.assertEqual(workspace.policy(self.tmp / "template", self.tmp / "none")["commit"], "ask")
+
+    def test_settings_hold_crewkits_shape_and_name_each_free_text_value(self):
+        good = {"vcs": {"kind": "git", "commit": "yes", "push": "ask", "merge": "pr", "base": "origin/dev",
+                        "remote": None, "decided": "2026-12-06, the owner"},
+                "account": {"github": "someone", "git_author": None, "decided": None},
+                "roles": {"never": ["git push --force"], "gate": {"hold": "held"}},
+                "clone_root": "~/src", "inbox": {"rules": []}}
+        self.assertEqual(workspace.settings_problems(good), [])
+        self.assertEqual(workspace.settings_problems({"vcs": {"commit": True, "push": False}}), [])
+        self.assertEqual(workspace.settings_problems({}), [])
+        bad = {"vcs": {"kind": "svn", "commit": "local", "push": "origin", "merge": "squash", "branch": "dev"},
+               "account": "someone", "roles": {"never": "git push"}}
+        self.assertEqual(workspace.settings_problems(bad), [
+            "vcs.kind: `svn` is not one of git, drive, none", "vcs.commit: `local` is not one of yes, no, ask",
+            "vcs.push: `origin` is not one of yes, no, ask", "vcs.merge: `squash` is not one of direct, pr",
+            "vcs.branch: not one of kind, commit, push, merge, base, remote, decided", "account: expected a mapping",
+            "roles.never: expected list"])
+        self.assertEqual(workspace.settings_problems(["x"]), ["workspace.yaml: expected a mapping"])
+
     def test_a_record_at_the_agents_root_names_its_workdir_only_when_it_holds_the_marker(self):
         put(self.repo, "agents/state/state.md", "# State\n")
         put(self.repo, "src/agents/tool.py", "")

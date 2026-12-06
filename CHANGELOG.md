@@ -4,6 +4,18 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.40.0 (2026-12-06)
+
+- `state/workspace.yaml` has one shape in every crew's workspace: `crewkit.workspace.SETTINGS` fixes its `vcs` block
+  (kind git, drive or none; commit and push yes, no or ask; merge direct or pr; base, remote and decided as text),
+  its `account` block (github, git_author, decided) and its `roles` block (what crewkit.hook reads). Any other
+  top-level key is the crew's own. `settings_problems` names each value outside the shape, and `<crew> workspace
+  verify` prints them and fails on one. A blank value passes; it is asked later.
+- `workspace.policy` reads YAML's true and false in commit and push as yes and no.
+
+Consumers: a workspace whose commit or push is free text moves the condition to base, merge, remote or decided.
+An onboarding question that fills vcs.commit or vcs.push takes no free answer. developercrew 0.11.0 does both.
+
 ## 0.39.0 (2026-12-06)
 
 - A crew's layout is read over `crewkit.layout.BASE`: the paths every workspace has (the map file as `map`, state,

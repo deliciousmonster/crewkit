@@ -74,6 +74,19 @@ class Rebuild(unittest.TestCase):
             self.assertEqual(rebuild.main(["verify", str(ws)], self.spec), 1)
         self.assertIn("unclassified stray.bin", out.getvalue())
 
+    def test_verify_names_a_settings_value_outside_crewkits_shape(self):
+        ws = fresh(self.spec, self.t)
+        settings = ws / self.spec.path("settings")
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text("vcs:\n  commit: local\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.main(["verify", str(ws)], self.spec), 1)
+        self.assertIn("vcs.commit: `local` is not one of yes, no, ask", out.getvalue())
+        settings.write_text("vcs:\n  commit: yes\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rebuild.main(["verify", str(ws)], self.spec), 0)
+
     def test_apply_refreshes_derived_files_and_leaves_sources(self):
         ws = fresh(self.spec, self.t)
         (ws / "journal").mkdir()
