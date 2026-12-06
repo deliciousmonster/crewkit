@@ -491,16 +491,13 @@ def uninstall(spec_or_name: Spec | str) -> list[str]:
 # ---- command line -------------------------------------------------------------------------------
 
 def crew_config(spec: Spec) -> Path | None:
-    """The crew's config/: beside the flows table's crew.yaml, else the one `src/<package>/config/crew.yaml` holds."""
-    if spec.flows:
-        return (spec.root / spec.flows["crew"]).parent
-    found = sorted(spec.root.glob("src/*/config/crew.yaml"))
-    return found[0].parent if found else None
+    """The crew's config/: the folder of the flows table's crew.yaml, or None for a crew with no flows table."""
+    return (spec.root / spec.flows["crew"]).parent if spec.flows else None
 
 
 def lint(spec: Spec) -> int:
     """`crewkit lint`: the crew's config/ against crewkit's schema (crewkit.schema), then each tool a role's flows
-    declare on a `**Tools:**` line that the role does not hold, when the crew has a flows table."""
+    declare on a `**Tools:**` line that the role does not hold."""
     import yaml
 
     from crewkit import schema
@@ -508,14 +505,12 @@ def lint(spec: Spec) -> int:
 
     config = crew_config(spec)
     if config is None:
-        raise InstallError("lint: no config/ found (src/<package>/config/crew.yaml, or the flows table's crew)")
+        raise InstallError("lint: no config/ found (the flows table's crew; `crewkit spec generate` writes it)")
     problems = schema.check(schema.load(config))
     for line in problems:
         print(f"[FAIL] {config.relative_to(spec.root)}/{line}")
     print(f"lint: {len(problems)} schema problem{'s' * (len(problems) != 1)} in {config.relative_to(spec.root)}/"
           if problems else f"lint: {config.relative_to(spec.root)}/ holds crewkit's schema")
-    if not spec.flows:
-        return 1 if problems else 0
     read = lambda key: yaml.safe_load((spec.root / spec.flows[key]).read_text()) or {}  # noqa: E731
     crew = read("crew")
     flows = flows_of(crew, spec.flows["path"], spec.root)

@@ -75,9 +75,8 @@ class Generate(unittest.TestCase):
                          {"event": "SessionStart", "command": "x memory"}],
                "prerequisites": [{"name": "git", "level": "required"}]}
         self.assertEqual(generate.install_mapping(kit, "x"), {
-            "repo": "someone/x", "permissions": ["Bash(x *)"], "flows": "skills/x/modes/{flow}.md",
+            "repo": "someone/x", "permissions": ["Bash(x *)"],
             "hooks": [{"event": "SessionStart", "command": "x memory"}], "prerequisites": [{"name": "git", "level": "required"}]})
-        self.assertEqual(generate.install_mapping({"flows": {"path": "skills/x/flows/{flow}.md"}}, "x"), {})
 
     def test_the_frame_is_python_that_compiles_and_names_the_spec_s_functions(self):
         text = generate.extract(self.crew).replace("version: 2\n", "version: 2\ncli:\n  commands: {report: examplecrew.tools.report}\n"
@@ -104,7 +103,6 @@ class Generate(unittest.TestCase):
   repo: someone/examplecrew
   hook: uv run --project {crew_path} examplecrew memory
   permissions: ["Bash(example *)"]
-  flows: skills/example/modes/{flow}.md
   hooks:
   - {event: SessionStart, command: echo hi}
   prerequisites:
@@ -118,7 +116,10 @@ command: example
         self.assertEqual((kit["name"], kit["skills"], kit["bin"], kit["repo"], kit["agents_dir"]),
                          ("examplecrew", ["example"], ["example"], "someone/examplecrew", ".claude/agents"))
         self.assertEqual(kit["hook"], "uv run --project {crew_path} examplecrew memory")
-        self.assertEqual(kit["flows"]["path"], "skills/example/modes/{flow}.md")
+        self.assertEqual(kit["flows"]["path"], "skills/example/flows/{flow}.md")
+        with self.assertRaisesRegex(generate.SpecError, "flows: not one of"):
+            generate.files(text.replace("command: example\n", "command: example\n", 1).replace(
+                "  hooks:\n", "  flows: skills/example/modes/{flow}.md\n  hooks:\n", 1), pyproject=pyproject)
         self.assertEqual(kit["permissions"], ["Bash(example *)"])
         py = "{crew_path}/.venv/bin/python"
         self.assertEqual([(h["event"], h["command"]) for h in kit["hooks"]], [
@@ -138,11 +139,10 @@ command: example
         with self.assertRaisesRegex(generate.SpecError, "install: bin: not one of"):
             generate.files(text, pyproject=(EXAMPLE / "pyproject.toml").read_text())
 
-    def test_the_wake_hook_finds_a_workspace_by_its_marker_under_the_layouts_root(self):
-        lay = {"root": "agents", "paths": {"state": "state/state.md", "facts": "facts/facts.yaml"}}
-        self.assertEqual(generate.workspace_marker({"config": {"layout": lay}}), "agents/state/state.md")
-        lay = {"paths": {"facts": "facts/facts.yaml"}, "workspace": {"marker": "facts"}}
-        self.assertEqual(generate.workspace_marker({"config": {"layout": lay}}), "facts/facts.yaml")
+    def test_the_wake_hook_finds_a_workspace_by_its_settings_file_under_the_layouts_root(self):
+        lay = {"root": "agents", "paths": {"facts": "facts/facts.yaml"}}
+        self.assertEqual(generate.workspace_marker({"config": {"layout": lay}}), "agents/state/workspace.yaml")
+        self.assertEqual(generate.workspace_marker({"config": {"layout": {}}}), "state/workspace.yaml")
 
     def test_the_same_spec_gives_the_same_bytes(self):
         text = generate.extract(self.crew)

@@ -35,7 +35,6 @@ It sits in the crew's `config/` beside the other six. It's optional; `crewkit li
 
 ```yaml
 title: Job search
-workspace: facts/facts.yaml        # the file that marks a workspace
 asks: asks                         # layout path name of the folder the waiting questions are kept in
 
 providers:                         # crew commands that print JSON; {ws} is the workspace's path

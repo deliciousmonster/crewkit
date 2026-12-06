@@ -57,7 +57,7 @@ def _rules(cap: dict, consequential_only: bool) -> list:
     return [r for k in ("allow", "ask") for r in cc.get(k) or [] if not consequential_only or k == "ask" or cap.get("outbound")]
 
 
-def policy(tools: dict, agents: dict, workspace: str, never: list, gated: str | None = None,
+def policy(tools: dict, agents: dict, record: dict, never: list, gated: str | None = None,
            parallel: dict | None = None) -> dict:
     """The guard's policy: for each agent name (mapped to its role), the rules of capabilities the role does
     not hold that are consequential (listed under `ask`, or in an outbound capability), less any rule a held
@@ -72,7 +72,7 @@ def policy(tools: dict, agents: dict, workspace: str, never: list, gated: str | 
                      "parallel": int((parallel or {}).get(role) or 0),
                      "gated": bool(gated) and any(n == gated for n, _ in capabilities(tools, role))}
     bound = sorted({t for cap in tools["capabilities"].values() for t in (cap.get("claude_code") or {}).get("tools") or []})
-    return {"workspace": workspace, "never": list(never), "bound": bound, "agents": out}
+    return {"record": record, "never": list(never), "bound": bound, "agents": out}
 
 
 # A background agent's notifications carry the description it was spawned with, and Claude Code keeps that label

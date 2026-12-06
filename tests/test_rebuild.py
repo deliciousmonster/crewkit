@@ -118,6 +118,32 @@ class Rebuild(unittest.TestCase):
             self.assertEqual(rebuild.crew_main(["verify", str(self.t / "new")], EXAMPLE, "examplecrew"), 0)
         self.assertIn("fixed point", out.getvalue())
 
+    def test_init_and_migrate_work_on_the_layouts_root_in_the_folder_named(self):
+        """With a root, a folder names its root/: init starts it there, resolve finds it from inside, and migrate
+        gathers a record kept elsewhere into it."""
+        import json
+        from dataclasses import replace
+
+        spec = rebuild.Spec(replace(self.spec.layout, data={**self.spec.layout.data, "root": "agents"}),
+                            self.spec.template, "examplecrew", "1.0.0")
+        d = (self.t / "project").resolve()
+        (d / "notes/journal").mkdir(parents=True)
+        (d / "notes/journal/2026-01-01.md").write_text("ran\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.main(["init", str(d)], spec), 0)
+        self.assertTrue((d / "agents" / spec.marker).is_file(), out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.main(["resolve", str(d / "agents/state")], spec), 0)
+        found = json.loads(out.getvalue())
+        self.assertEqual((found["ws"], found["workdir"], found["exists"]), (str(d / "agents"), str(d), True))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rebuild.main(["migrate", str(d), "--from", str(d / "notes"), "--apply"], spec), 0)
+        self.assertEqual((d / "agents/journal/2026-01-01.md").read_text(), "ran\n", out.getvalue())
+        self.assertIn("nothing committed", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

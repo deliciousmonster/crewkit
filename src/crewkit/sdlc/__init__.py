@@ -432,23 +432,22 @@ def line(ws: Path) -> str:
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> sdlc ...`: crewkit's own command, with its arguments and exit codes. After `init`, the workspace's map
     is rendered afresh through the crew's layout, so the deliverables it wrote are mapped."""
+    from crewkit import rebuild
     from crewkit.sdlc import __main__ as cli
 
-    code = cli.main(argv)
+    try:
+        spec = rebuild.crew_spec(Path(root), prog)
+    except FileNotFoundError:  # a crew with no layout: the workspace is the folder named
+        return cli.main(argv)
+    code = cli.main(argv, spec.root_of)
     try:
         a = cli.parser().parse_args(argv)
     except SystemExit:
         return code
     if code or a.cmd != "init":
         return code
-    from crewkit import rebuild
-
-    try:
-        spec = rebuild.crew_spec(Path(root), prog)
-    except FileNotFoundError:  # a crew with no layout keeps no map
-        return code
     lay = spec.layout
-    ws = spec.root_of(str(cli.workspace(a.ws)))
+    ws = spec.root_of(a.ws)
     print(f"map: {ws / lay.paths['map']} " + ("refreshed" if lay.write_map(ws) else "current"))
     return code
 

@@ -105,7 +105,7 @@ class Design(unittest.TestCase):
         from crewkit import render
 
         s = self.spec()
-        out = render.standard(crewspec.config(s), prog="mixcrew", skill="mix", prefix="mix-", workspace="state/state.md",
+        out = render.standard(crewspec.config(s), prog="mixcrew", skill="mix", prefix="mix-",
                               sources="src/mixcrew/config/")
         self.assertIn("model: claude-opus-5-5", out[".claude/agents/mix-reviewer.md"])
         self.assertIn("crewkit model run openai/gpt-x", out["skills/mix/roles/reviewer.md"])

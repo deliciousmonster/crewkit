@@ -10,11 +10,12 @@
 #                                      kind template without a rule: the template starts it, a flow or the owner may
 #                                      edit it. `*` stays in one folder, `**` crosses them; junk rules match first.
 #
-#   workspace: {marker: <path name or path>, resolve: {field: "<path name or path>:<dotted key>"},
-#               describe: module:function}
-#                                      `marker` is the file whose presence makes a folder a started workspace (and
-#                                      finds it from any folder inside); `resolve` names the fields `workspace
-#                                      resolve` reads out of it; `describe(ws, info)` adds a crew's own.
+#   workspace: {resolve: {field: "<path name or path>:<dotted key>"}, describe: module:function,
+#               commands: {word: module:function}}
+#                                      a folder is a started workspace once it holds the layout's settings file
+#                                      (paths.settings), which also finds it from any folder inside or from the folder
+#                                      that holds it (WorkspaceLayout.workspace_of); `resolve` names the fields
+#                                      `workspace resolve` reads out of it; `describe(ws, info)` adds a crew's own.
 #   upgrades: {<version>: module:function, ...}
 #                                      what `workspace upgrade` runs, in version order, on a workspace last built by
 #                                      an older release, before refreshing its derived and template files.
@@ -111,24 +112,13 @@ class Spec:
         return str(self.layout.paths.get(name, name))
 
     @property
-    def marker(self) -> str | None:
-        m = self.settings.get("marker")
-        return self.path(str(m)) if m else None
+    def marker(self) -> str:
+        """The file that makes a folder a started workspace: the layout's settings file."""
+        return self.path("settings")
 
     def root_of(self, where=None) -> Path:
-        """The workspace a path names: the layout's `workspace.root_of` function's answer when it names one, else the
-        nearest folder at or above it holding the marker, else the folder."""
-        if self.settings.get("root_of"):
-            return Path(resolve(str(self.settings["root_of"]))(where))
-        p = Path(where).expanduser().resolve() if where else Path.cwd()
-        p = p.parent if p.is_file() else p
-        if self.marker:
-            for d in [p, *p.parents]:
-                if (d / self.marker).is_file():
-                    return d
-        if not p.is_dir():
-            raise NotADirectoryError(p)
-        return p
+        """The workspace a path names (WorkspaceLayout.workspace_of), resolved."""
+        return self.layout.workspace_of(Path(where).expanduser().resolve() if where else None)
 
     def built(self, ws: Path) -> str | None:
         """The crew release that last built `ws`, from its build record."""
@@ -306,12 +296,12 @@ def apply(source: Path, spec: Spec) -> list[str]:
 
 
 def describe(ws: Path, spec: Spec) -> dict:
-    """What `workspace resolve` prints: the folder, whether it is started (its marker), how it is versioned, the
+    """What `workspace resolve` prints: the folder, whether it is started (its settings file), how it is versioned, the
     release that last built it, the fields the layout's `workspace.resolve` names, and the crew's own additions."""
     from crewkit import onboard
 
     ws = Path(ws)
-    info: dict = {"workdir": str(ws), "ws": str(ws), "exists": bool(spec.marker and (ws / spec.marker).is_file()),
+    info: dict = {"workdir": str(spec.layout.workdir_of(ws)), "ws": str(ws), "exists": (ws / spec.marker).is_file(),
                   "crew": spec.crew, "version": spec.version, "built": spec.built(ws)}
     for name, ref in (spec.settings.get("resolve") or {}).items():
         file, _, field_ = str(ref).partition(":")
@@ -332,8 +322,8 @@ def init(ws: Path, spec: Spec) -> dict:
     from crewkit import workspace
 
     ws = Path(ws)
-    started = bool(spec.marker and (ws / spec.marker).is_file())
-    written = workspace.init(ws, ws, spec.template, sdlc=not started)
+    started = (ws / spec.marker).is_file()
+    written = workspace.init(spec.layout.workdir_of(ws), ws, spec.template, sdlc=not started)
     done = apply(ws, spec)
     return {**describe(ws, spec), "wrote": written, "derived": done}
 
@@ -381,7 +371,26 @@ def summary(report: dict, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract", "resolve", "init", "upgrade")
+COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract", "resolve", "init", "upgrade",
+            "migrate")
+
+
+def migrate_ws(ws: Path, spec: Spec, sources: list[str], sdlc: bool, do: bool) -> str:
+    """`<crew> workspace migrate`: gather a folder's agent files into its workspace (crewkit.migrate): records kept
+    elsewhere (--from), loose evidence and knowledge put in shape, and with sdlc the deliverables it lacks. Commits
+    nothing; without `do`, only the plan."""
+    from crewkit import migrate
+
+    lay = spec.layout
+    layout = migrate.Layout(lay.root, spec.template, marker=spec.marker, sdlc=sdlc,
+                            sdlc_sources=dict((lay.data.get("sdlc") or {}).get("sources") or {}))
+    planned = migrate.plan(lay.workdir_of(ws), layout, sources)
+    out = [migrate.summary(planned)]
+    if do:
+        done = migrate.apply(planned)
+        lay.write_map(ws)  # the map only, so a rerun on a workspace in shape changes no byte
+        out.append(f"applied {len(done)} steps; nothing committed")
+    return "\n".join(out)
 
 
 def interview(argv: list[str], spec: Spec, ws: Path) -> int:
@@ -420,7 +429,8 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
                       ("extract", "the answers the workspace holds, as the onboarding interview's output"),
                       ("resolve", "the workspace a path names, as JSON: started or not, its release, its fields"),
                       ("init", "start a workspace from the template; refresh what is derived"),
-                      ("upgrade", "bring a workspace an older release built up to this one")):
+                      ("upgrade", "bring a workspace an older release built up to this one"),
+                      ("migrate", "gather the folder's agent files into the workspace; --apply to carry it out")):
         p = sub.add_parser(name, help=doc)
         p.add_argument("ws", nargs="?", help="the workspace (default: found from the current folder)")
         if name == "rebuild":
@@ -431,11 +441,19 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             p.add_argument("--write", action="store_true", help="write them to the interview's output in the workspace")
         if name == "onboard":
             p.add_argument("--answers", type=Path, help="an answers document (default: the interview's output)")
+        if name == "migrate":
+            p.add_argument("--from", dest="sources", action="append", default=[],
+                           help="<dir>[=<into>], a record kept elsewhere; repeatable")
+            p.add_argument("--sdlc", action="store_true", help="also scaffold the SDLC deliverables it lacks")
+            p.add_argument("--apply", dest="do", action="store_true", help="carry the plan out; without it, print it")
     for name in own:  # listed in the help; they ran above
         if name not in sub.choices:
             sub.add_parser(name, help=f"the crew's own ({spec.settings['commands'][name]})")
     a = ap.parse_args(argv)
-    ws = Path(a.ws).expanduser().resolve() if a.cmd == "init" and a.ws else Path(ws_of(a.ws)).expanduser().resolve()
+    ws = Path(ws_of(a.ws)).expanduser().resolve()
+    if a.cmd == "migrate":
+        print(migrate_ws(ws, spec, a.sources, a.sdlc, a.do))
+        return 0
     if a.cmd in ("resolve", "init"):
         import json
 

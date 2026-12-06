@@ -12,9 +12,9 @@ CAPS = {"push": {"roles": ["lead"], "tools": ["Bash"], "rules": ["Bash(git push 
         "gates": {"roles": ["engineer"], "tools": ["Bash"], "rules": []}}
 AGENTS = {"x-engineer": {"role": "engineer", "deny": {"Bash(git push *)": "push"}, "tools": ["Bash"], "parallel": 0,
                          "gated": True}}
-POLICY = {"workspace": "facts/facts.yaml", "never": ["Bash(rm -rf *)", "mcp__mail"], "bound": ["Bash"], "agents": AGENTS,
-          "subagents_never": ["Bash(git commit *)"]}
 RECORD = {"workspace": "agents", "state": "agents/state/state.md", "settings": "agents/state/workspace.yaml"}
+POLICY = {"record": RECORD, "never": ["Bash(rm -rf *)", "mcp__mail"], "bound": ["Bash"], "agents": AGENTS,
+          "subagents_never": ["Bash(git commit *)"]}
 GUARDED = {"repo-create": {"description": "Create a repository.", "rules": ["Bash(gh repo create *)"]}}
 
 
@@ -51,7 +51,7 @@ class Pre(unittest.TestCase):
         self.assertEqual(hook.pre(bash("ls"), POLICY, [check]), "the crew says no")
 
     def test_a_workspace_allow_lifts_a_guarded_act_for_the_lead_alone(self):
-        policy = POLICY | {"record": RECORD, "guarded": GUARDED, "capabilities": CAPS}
+        policy = POLICY | {"guarded": GUARDED, "capabilities": CAPS}
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "agents" / "state").mkdir(parents=True)
             settings = Path(d) / "agents" / "state" / "workspace.yaml"

@@ -5,7 +5,7 @@ add a new one to a crew.
     <crew> flow rules                             the skill's rules.md, whole
     crewkit flow add <clone> <name> --title T --role R [--reads ..] [--tools ..] [--purpose ..]
 
-A crew's flows live where its pyproject's `[tool.crewkit.flows] path` says (`skills/<skill>/flows/{flow}.md`).
+A crew's flows live in `skills/<skill>/flows/{flow}.md`, as its pyproject's `[tool.crewkit.flows] path` says.
 With no section, `flow <name>` prints the flow's head (its **Reads:** and **Tools:** lines and what comes before the
 first `## ` heading) and a list of its sections with their sizes; with words, each `## ` section whose heading holds
 any of them (case-insensitive). Headings inside fenced code blocks don't split a flow.
@@ -40,22 +40,15 @@ def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 def pattern(root: Path) -> str:
-    """The crew's flow path, `{flow}` standing for the name."""
+    """The crew's flow path, `{flow}` standing for the name: its pyproject's [tool.crewkit.flows] path."""
     try:
         data = tomllib.loads((Path(root) / "pyproject.toml").read_text())
     except (OSError, tomllib.TOMLDecodeError):
         data = {}
-    cfg = (data.get("tool") or {}).get("crewkit") or {}
-    path = (cfg.get("flows") or {}).get("path")
-    if path:
-        return str(path)
-    skill = (cfg.get("skills") or [None])[0]
-    if not skill:
-        raise FileNotFoundError(f"{root}: pyproject names no [tool.crewkit.flows] path and no skill")
-    for kind in ("flows", "modes"):  # a crew whose skill splits into modes (developercrew) keeps them there
-        if (Path(root) / "skills" / skill / kind).is_dir():
-            return f"skills/{skill}/{kind}/{{flow}}.md"
-    return f"skills/{skill}/flows/{{flow}}.md"
+    path = (((data.get("tool") or {}).get("crewkit") or {}).get("flows") or {}).get("path")
+    if not path:
+        raise FileNotFoundError(f"{root}: pyproject names no [tool.crewkit.flows] path; `crewkit spec generate` writes it")
+    return str(path)
 
 
 def folder(root: Path) -> Path:

@@ -159,7 +159,7 @@ def tool_name(ctx: Ctx) -> list[str]:
 
 @function("skill_files")
 def skill_files(ctx: Ctx) -> list[dict]:
-    """The crew's skill files, each a choice: SKILL.md first, then its flows and modes."""
+    """The crew's skill files, each a choice: SKILL.md first, then its flows."""
     root = ctx.folder
     files = sorted((root / "skills").rglob("*.md"), key=lambda f: (f.name != "SKILL.md", str(f)))
     return [{"value": str(f.relative_to(root)), "label": str(f.relative_to(root))} for f in files

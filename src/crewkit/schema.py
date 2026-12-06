@@ -12,7 +12,7 @@
 #   models.yaml   {tiers, default?, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
 #   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
 #   layout.yaml   {root?, paths: {name: path}, map: {path: {holds}}, ...}   crewkit.layout (LAYOUT_KEYS)
-#   ui.yaml       optional: {title?, workspace, providers?, views, actions?,      crewkit.console, docs/console.md
+#   ui.yaml       optional: {title?, providers?, views, actions?,      crewkit.console, docs/console.md
 #                  (a questions view has a provider and an `answer` command, the words on its stdin)
 #                  config?}; every path it names is a layout.yaml path name
 import re
@@ -27,6 +27,7 @@ FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
 # crewkit.questions.
 LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "upgrades", "onboard", "questions",
                "mail")
+WORKSPACE_KEYS = ("resolve", "describe", "commands")  # layout.yaml's workspace: (crewkit.rebuild)
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
 ACTION_MODES = ("tool", "headless", "session")
@@ -151,6 +152,9 @@ def check(config: dict) -> list[str]:
         found += [f"layout.yaml: map: `{p}` says nothing under `holds`" for p, e in rows.items()
                   if not isinstance(e, dict) or not e.get("holds")]
     found += [f"layout.yaml: {k}: not a layout key ({', '.join(LAYOUT_KEYS)})" for k in layout if k not in LAYOUT_KEYS]
+    ws = layout.get("workspace") or {}
+    found += [f"layout.yaml: workspace.{k}: not a workspace key ({', '.join(WORKSPACE_KEYS)}); a workspace is the "
+              "folder holding paths.settings" for k in (ws if isinstance(ws, dict) else {}) if k not in WORKSPACE_KEYS]
     found += [f"layout.yaml: files: `{r['path']}` repeats crewkit's own rule (layout.BASE); take it out of the crew's "
               "layout" for r in layout.get("files") or [] if r in BASE["files"]]
     if "ui" in config:
@@ -192,10 +196,10 @@ def check_ui(ui, paths: dict) -> list[str]:
     """Every way ui.yaml breaks the console's contract (docs/console.md), as `ui.yaml: key: why`. `paths` is
     layout.yaml's paths: a view, a watch or a config entry names one of them, never a raw path."""
     found: list[str] = []
-    if not _mapping(found, "ui.yaml", ui, ("workspace", "views")):
+    if not _mapping(found, "ui.yaml", ui, ("views",)):
         return found
-    if not isinstance(ui.get("workspace"), str) or not ui["workspace"]:
-        found.append("ui.yaml: workspace: expected the file (relative to a workspace) that marks one")
+    if "workspace" in ui:
+        found.append("ui.yaml: workspace: not a ui key; a workspace is the folder holding layout.yaml's settings file")
     if "title" in ui and not isinstance(ui["title"], str):
         found.append("ui.yaml: title: expected text")
 

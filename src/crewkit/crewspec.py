@@ -301,7 +301,7 @@ def config(spec: dict) -> dict:
                         {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
                         {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}],
               # crewkit.rebuild: a folder is a started workspace once it holds its settings; resolve reads these
-              "workspace": {"marker": "settings", "resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
+              "workspace": {"resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
               # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
               "onboard": {"interview": "interviews/onboard.yaml", "answers": "state/onboard.yaml",
                           "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal"}}}}

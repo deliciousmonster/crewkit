@@ -4,6 +4,7 @@ from pathlib import Path
 
 from crewkit import agents, guard
 
+RECORD = {"workspace": "agents", "state": "agents/state/state.md", "settings": "agents/state/workspace.yaml"}
 TOOLS = {"capabilities": {
     "read": {"roles": ["lead", "scout", "engineer"], "claude_code": {"tools": ["Read"], "allow": ["Bash(git log *)"]}},
     "push": {"roles": ["lead"], "claude_code": {"tools": ["Bash"], "ask": ["Bash(git push *)"]}},
@@ -33,7 +34,7 @@ class Agents(unittest.TestCase):
             self.assertNotIn("Never add", frontmatter)
 
     def test_policy_denies_only_consequential_rules_a_role_lacks(self):
-        p = agents.policy(TOOLS, {"engineer-go": "engineer", "lead": "lead"}, "agents/x", ["Bash(git stash *)"], "gates")
+        p = agents.policy(TOOLS, {"engineer-go": "engineer", "lead": "lead"}, RECORD, ["Bash(git stash *)"], "gates")
         self.assertEqual(p["agents"]["engineer-go"]["deny"], {"Bash(git push *)": "push", "mcp__mail__draft": "mail"})
         self.assertTrue(p["agents"]["engineer-go"]["gated"])
         self.assertEqual(p["agents"]["lead"]["deny"], {"mcp__mail__draft": "mail"})
@@ -41,7 +42,7 @@ class Agents(unittest.TestCase):
 
 class Guard(unittest.TestCase):
     def test_only_a_parallel_role_spawns_and_only_its_own_role(self):
-        p = agents.policy(TOOLS, {"x-scout": "scout", "x-clerk": "clerk"}, "agents/x", [], parallel={"scout": 4})
+        p = agents.policy(TOOLS, {"x-scout": "scout", "x-clerk": "clerk"}, RECORD, [], parallel={"scout": 4})
         self.assertEqual((p["agents"]["x-scout"]["parallel"], p["agents"]["x-clerk"]["parallel"]), (4, 0))
 
         def spawn(agent, wanted):
@@ -54,7 +55,7 @@ class Guard(unittest.TestCase):
         self.assertIsNone(spawn("general-purpose", "general-purpose"))
 
     def test_a_role_listing_its_tools_is_held_to_them_and_to_mcp_it_holds(self):
-        p = agents.policy(TOOLS, {"scout": "scout", "clerk": "clerk"}, "agents/x", [])
+        p = agents.policy(TOOLS, {"scout": "scout", "clerk": "clerk"}, RECORD, [])
         self.assertEqual(p["bound"], ["Bash", "Read", "mcp__mail__draft"])
 
         def why(agent, tool):
@@ -70,7 +71,7 @@ class Guard(unittest.TestCase):
         self.assertNotIn("tools:", agents.header("x", "d", None, "m"))
 
     def test_a_message_carrying_claude_attribution_is_refused_for_any_agent_anywhere(self):
-        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, "agents/x", [])
+        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, RECORD, [])
         why = lambda command, agent="": guard.denial(  # noqa: E731
             {"agent_type": agent, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/nowhere"}, p, "none")
         refused = [
@@ -90,7 +91,7 @@ class Guard(unittest.TestCase):
         self.assertIsNone(guard.attribution("Write", "git commit -m 'Claude-Session: x'"))
 
     def test_work_that_outlives_a_call_is_refused_first_and_read_from_the_raw_event(self):
-        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, "agents/x", ["Bash(nohup *)"])
+        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, RECORD, ["Bash(nohup *)"])
         incident = ("( while true; do date >> mem.txt; sleep 20; done ) & echo $! > p; "
                     "nohup docker run img > run.log 2>&1 & git commit -m 'Claude-Session: x'")
         raw = {"agent_type": "engineer-go", "tool_name": "Bash", "cwd": "/nowhere",
@@ -114,7 +115,7 @@ class Guard(unittest.TestCase):
         self.assertTrue(guard.rule_matches("mcp__mail__draft", "mcp__mail__draft"))
 
     def test_denial_by_role_and_by_workspace(self):
-        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, "agents/x", ["Bash(git stash *)"], "gates")
+        p = agents.policy(TOOLS, {"engineer-go": "engineer"}, RECORD, ["Bash(git stash *)"], "gates")
         call = lambda agent, command, cwd="/nowhere": guard.denial(  # noqa: E731
             {"agent_type": agent, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd}, p, "agents/x/state.md")
         self.assertIn("does not hold `push`", call("engineer-go", "git push"))
@@ -127,7 +128,7 @@ class Guard(unittest.TestCase):
         self.assertIn("deny", guard.deny("no"))
 
     def test_a_record_at_the_agents_root_is_found_from_any_folder_below_its_workdir(self):
-        p = agents.policy(TOOLS, {}, "agents", ["Bash(git stash *)"])
+        p = agents.policy(TOOLS, {}, RECORD, ["Bash(git stash *)"])
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "agents/state").mkdir(parents=True)
             (Path(tmp) / "src/deep").mkdir(parents=True)

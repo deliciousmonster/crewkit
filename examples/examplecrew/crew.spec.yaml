@@ -189,7 +189,6 @@ config:
       kind: source
       by: 'every flow: what each run read'
     workspace:
-      marker: settings
       resolve:
         owner: settings:owner.name
         goal: settings:goal

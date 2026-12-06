@@ -4,6 +4,30 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.43.0 (2026-12-06)
+
+One way to find a workspace, one place for flows:
+
+- A workspace is the folder holding its layout's settings file (`paths.settings`, `state/workspace.yaml`), under
+  its `root` when it has one. `WorkspaceLayout.workspace_of(path)` finds it from inside it or from the folder that
+  holds it, and `workdir_of(ws)` gives that folder back. `rebuild.Spec.root_of`, `layout.record`, the guard hook,
+  the wake hook's `--workspace`, `crewkit sdlc` and the console all use this rule. The layout's `workspace.marker`
+  and `workspace.root_of`, and ui.yaml's `workspace`, are gone; `crewkit lint` names a `workspace:` key other than
+  `resolve`, `describe` and `commands`.
+- `<crew> workspace init` starts the workspace under the layout's root in the folder named, and `<crew> workspace
+  migrate [<folder>] [--from <dir>] [--sdlc] [--apply]` (crewkit.migrate) is every crew's. It rewrites the map only,
+  so a rerun on a workspace in shape changes no byte.
+- Every role policy carries the record place (`record`, was `workspace`) and the capability table (no
+  `capabilities=` option), so a workspace's `roles:` binds in every crew. `render.role_policy` and
+  `render.standard` take the layout instead of a marker path.
+- Every crew's flows are in `skills/<skill>/flows/`: `install.flows` is gone, the generated `[tool.crewkit.flows]`
+  always names that path, and `crewkit flow` and `crewkit lint` read the table without guessing.
+- `crewkit sdlc --ws <path>` takes the path as the workspace; `<crew> sdlc` finds it by the crew's layout. The guess
+  at `./agents` is gone.
+
+Consumers: drop `workspace.marker`, `workspace.root_of` and ui.yaml's `workspace`; give a test workspace its
+`state/workspace.yaml`; keep flows in `skills/<skill>/flows/`; pass the layout to `role_policy`.
+
 ## 0.42.0 (2026-12-06)
 
 One form for everything, with no older form still read:

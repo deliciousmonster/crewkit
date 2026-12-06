@@ -511,10 +511,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli("lint"), (0, ".: clean\n"))
         self.assertIn("# The agent SDLC", self.run_cli("guide")[1])
 
-    def test_a_workdir_resolves_to_its_agents_folder(self):
+    def test_the_crews_layout_names_the_workspace_and_without_one_the_path_is_it(self):
+        from crewkit.layout import WorkspaceLayout
+
         build(self.ws / "agents", "brief")
-        code, out = self.run_cli("status")
-        self.assertIn("stage brief", out)
+        (self.ws / "agents/state").mkdir(parents=True, exist_ok=True)
+        (self.ws / "agents/state/workspace.yaml").write_text("vcs: {kind: none}\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli(["--ws", str(self.ws), "status"], WorkspaceLayout({"root": "agents"}).workspace_of), 0)
+        self.assertIn("stage brief", out.getvalue())
+        self.assertNotIn("stage brief", self.run_cli("status")[1], "no guess: the path given is the workspace")
 
     def test_lint_exit_codes_and_json(self):
         p = build(self.ws, "requirements")

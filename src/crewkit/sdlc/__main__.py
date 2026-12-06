@@ -14,14 +14,6 @@ from crewkit.sdlc.doc import digest
 from crewkit.sdlc.lint import lint
 
 
-def workspace(path: Path) -> Path:
-    """The workspace a path names: itself when it holds a brief.md or projects/, else its agents/ when that exists."""
-    p = path.expanduser().resolve()
-    if not (p / "brief.md").exists() and not (p / "projects").is_dir() and (p / "agents").is_dir():
-        return p / "agents"
-    return p
-
-
 class Usage(Exception):
     """A command line that names nothing to act on."""
 
@@ -73,7 +65,7 @@ def _lint(found: list[Path], ws: Path, strict: bool, as_json: bool) -> int:
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="crewkit sdlc", description="The agent SDLC: stage, next gate, lint, approvals.")
-    ap.add_argument("--ws", type=Path, default=Path("."), help="the workspace (default: ./agents, or .)")
+    ap.add_argument("--ws", type=Path, default=Path("."), help="the workspace (default: found from the current folder by the crew's layout, else .)")
     ap.add_argument("--project", help="a project under projects/ (default: every project; the root for writes)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
@@ -119,13 +111,14 @@ def _write(a: argparse.Namespace, ws: Path) -> None:
         print(sdlc.change(project, a.title, [x.strip() for x in a.affects.split(",") if x.strip()], a.why, a.by))
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, ws_of=None) -> int:
+    """`ws_of(path)` names the workspace a path is in (a crew's layout, rebuild.Spec.root_of); without it, the path."""
     try:
         a = parser().parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else 2
     try:
-        return _run(a, workspace(a.ws))
+        return _run(a, Path(ws_of(a.ws)) if ws_of else a.ws.expanduser().resolve())
     except (sdlc.Refused, Usage, OSError, UnicodeError, ValueError) as e:
         print(f"sdlc: {e}", file=sys.stderr)
         return 1 if isinstance(e, sdlc.Refused) else 2

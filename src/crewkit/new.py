@@ -86,7 +86,7 @@ def create(target: Path, spec: dict) -> list[str]:
     vals = values(spec["name"], spec["skill"])
     config = target / "src" / vals["__PKG__"] / "config"
     rendered = render.standard(schema.load(config), prog=spec["name"], skill=spec["skill"], prefix=vals["__PREFIX__"],
-                               workspace="state/state.md", sources=f"src/{vals['__PKG__']}/config/")
+                               sources=f"src/{vals['__PKG__']}/config/")
     render.sync(rendered, target, [".claude/agents", f"skills/{spec['skill']}/roles"], f"{spec['name']} render",
                 echo=lambda _: None)
     WorkspaceLayout.load(config / "layout.yaml", by=f"{spec['name']} workspace init").write_map(

@@ -49,6 +49,14 @@ def based(data: dict) -> dict:
     return data
 
 
+def place_of(data: dict) -> dict:
+    """A layout's record place: its root, and its state and settings files, relative to the working folder."""
+    lay = based(data if isinstance(data, dict) else {})
+    root = lay.get("root") or ""
+    join = (lambda p: f"{root}/{p}") if root else str
+    return {"workspace": root, "state": join(lay["paths"]["state"]), "settings": join(lay["paths"]["settings"])}
+
+
 @dataclass
 class WorkspaceLayout:
     data: dict
@@ -99,11 +107,28 @@ class WorkspaceLayout:
     @property
     def place(self) -> dict:
         """The record's folder, state file and settings file, relative to the working folder."""
-        join = (lambda p: f"{self.root}/{p}") if self.root else str
-        return {"workspace": self.root, "state": join(self.paths["state"]), "settings": join(self.paths["settings"])}
+        return place_of(self.data)
 
     def record(self, cwd) -> Path | None:
-        """The nearest folder at or above cwd that holds a record: its settings or its state file."""
-        d, place = Path(os.path.abspath(cwd)), self.place
-        return next((p for p in (d, *d.parents) if (p / place["settings"]).is_file() or (p / place["state"]).is_file()),
-                    None)
+        """The nearest working folder at or above cwd that holds a record: its settings file under the root."""
+        d, settings = Path(os.path.abspath(cwd)), self.place["settings"]
+        return next((p for p in (d, *d.parents) if (p / settings).is_file()), None)
+
+    def workspace_of(self, where=None) -> Path:
+        """The workspace a path names: the record at or above it, found from the record's own folders too; with none,
+        the folder's root/ (the folder itself with no root, or when it is already named for it)."""
+        p = Path(where).expanduser() if where else Path.cwd()
+        p = Path(os.path.abspath(p))
+        p = p.parent if p.is_file() else p
+        settings = self.paths["settings"]
+        for d in (p, *p.parents):
+            if (d / settings).is_file() and (not self.root or str(d).endswith(f"/{self.root}")):
+                return d
+            if self.root and (d / self.root / settings).is_file():
+                return d / self.root
+        return p if not self.root or str(p).endswith(f"/{self.root}") else p / self.root
+
+    def workdir_of(self, ws: Path) -> Path:
+        """The working folder that holds the workspace `ws`: ws itself with no root."""
+        ws = Path(ws)
+        return Path(str(ws)[: -len(self.root) - 1]) if self.root and str(ws).endswith(f"/{self.root}") else ws

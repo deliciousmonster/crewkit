@@ -84,11 +84,8 @@ def _install_lines(install: dict | None) -> list[str]:
 
 def install_mapping(kit: dict, skill: str) -> dict:
     """A hand-kept [tool.crewkit] table as the spec's `install:` mapping: what is the crew's own, less what crewkit
-    writes for every crew (its guard, stopline and wake hooks, and the default flow path)."""
+    writes for every crew (its guard, stopline and wake hooks, and the flows table)."""
     out = {k: kit[k] for k in ("repo", "hook", "permissions") if kit.get(k)}
-    flows = (kit.get("flows") or {}).get("path")
-    if flows and flows != f"skills/{skill}/flows/{{flow}}.md":
-        out["flows"] = flows
     own = [h for h in kit.get("hooks") or []
            if not any(w in str(h.get("command")) for w in ("guard.py", "crewkit.stopline", "crewkit.wake"))]
     if own:
@@ -309,7 +306,7 @@ def render_py(spec: dict, pkg: str) -> str:
         "ROOT = Path(__file__).resolve().parents[2]", f'CONFIG = ROOT / "src" / "{pkg}" / "config"', "", "",
         "def files() -> dict:",
         f'    return render.standard(schema.load(CONFIG), prog="{prog}", skill="{skill}", prefix="{prefix}",',
-        f'                           workspace="{spec.get("workspace_marker") or "state/state.md"}", sources="src/{pkg}/config/")',
+        f'                           sources="src/{pkg}/config/")',
         "", "", "def main(argv=None) -> int:",
         f'    return render.sync(files(), ROOT, [".claude/agents", "skills/{skill}/roles"], "{prog} render",',
         '                       check="--check" in (argv or []))', ""])
@@ -410,14 +407,13 @@ def splice(pyproject_text: str, install: str) -> str:
 #     repo: owner/name              optional: where `crewkit install owner/name` and `update` find the crew
 #     hook: <command>               optional: a SessionStart hook ({crew_path} is the clone)
 #     permissions: [<rule>]         optional: settings.json permissions.allow entries install adds
-#     flows: <path with {flow}>     optional: where the role flows are (default skills/<skill>/flows/{flow}.md)
 #     hooks: [{event, matcher?, command}]          optional: the crew's own hooks, after crewkit's
 #     prerequisites: [{name, level, binaries?, hint}]   optional: what `doctor` checks
 
 # Every tool the guard reads a call of: the shell and the tools that write, reach out, spawn or schedule.
 MATCHER = "Bash|Monitor|mcp__.*|WebFetch|WebSearch|Edit|Write|NotebookEdit|Agent|Task|Workflow|CronCreate|CronList|" \
           "CronDelete|TaskStop"
-INSTALL_KEYS = ("repo", "hook", "permissions", "flows", "hooks", "prerequisites")
+INSTALL_KEYS = ("repo", "hook", "permissions", "hooks", "prerequisites")
 
 
 def _toml(value) -> str:
@@ -434,21 +430,17 @@ def _toml(value) -> str:
 
 
 def workspace_marker(spec: dict) -> str:
-    """The file that marks a workspace, relative to the working folder: the layout's `workspace.marker` path, else
-    its state file, under its `root`."""
-    from crewkit.layout import based
+    """The file that marks a workspace, relative to the working folder: its settings file, under its `root`."""
+    from crewkit.layout import place_of
 
-    lay = (spec.get("config") or {}).get("layout") or {}
-    paths = based(lay)["paths"]
-    rel = str(paths.get((lay.get("workspace") or {}).get("marker") or "state") or paths["state"])
-    return f"{lay['root']}/{rel}" if lay.get("root") else rel
+    return place_of((spec.get("config") or {}).get("layout") or {})["settings"]
 
 
 def install_toml(spec: dict, pkg: str) -> str:
     """The [tool.crewkit*] tables the spec's `install:` mapping writes."""
     inst = spec.get("install") or {}
     if not isinstance(inst, dict):
-        raise SpecError("install: a mapping of the crew's own entries (repo, hook, permissions, flows, hooks, "
+        raise SpecError("install: a mapping of the crew's own entries (repo, hook, permissions, hooks, "
                         "prerequisites)")
     extra = sorted(set(inst) - set(INSTALL_KEYS))
     if extra:
@@ -466,7 +458,7 @@ def install_toml(spec: dict, pkg: str) -> str:
         out.append(f"permissions = {_toml(list(inst['permissions']))}")
     out += ["", "# `crewkit lint`: each flow a role runs declares its tools on a **Tools:** line, held to tools.yaml.",
             "[tool.crewkit.flows]", f'tools = "src/{pkg}/config/tools.yaml"', f'crew = "src/{pkg}/config/crew.yaml"',
-            f"path = {_toml(inst.get('flows') or f'skills/{skill}/flows/{{flow}}.md')}"]
+            f"path = {_toml(f'skills/{skill}/flows/{{flow}}.md')}"]
     hooks = [("Hold each role to tools.yaml in any permission mode: crewkit.hook over the .claude/roles.json render "
               "writes, then the spec's `guard:` checks.",
               {"event": "PreToolUse", "matcher": MATCHER, "command": f"{py} {{crew_path}}/src/{pkg}/guard.py pre"})]

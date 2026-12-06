@@ -421,8 +421,8 @@ def hub_of(data: dict, runners: dict | None = None) -> Hub:
         name, crew, ws = str(w.get("name") or slug), str(w.get("crew") or ""), str(w["ws"])
         try:
             ui, paths = load(Path(w.get("root") or ""))
-            if find_workspace(Path(ws), ui["workspace"]) != Path(ws).resolve():
-                raise ConsoleError(f"{ws} is not a {crew} workspace any more (no {ui['workspace']})")
+            if find_workspace(Path(ws), str(paths["settings"])) != Path(ws).resolve():
+                raise ConsoleError(f"{ws} is not a {crew} workspace any more (no {paths['settings']})")
             command = str(w.get("command") or crew)
             runner = (runners or {}).get(command) or runner_for(command) or \
                 ["uv", "run", "--quiet", "--project", str(w.get("root")), command]
@@ -705,9 +705,9 @@ def main(argv: list | None = None, root: Path | None = None, prog: str = "crew",
         if root is None:
             raise ConsoleError("run this from a crew's own command: <crew> console")
         ui, paths = load(root)
-        ws = find_workspace(a.ws or Path.cwd(), ui["workspace"])
+        ws = find_workspace(a.ws or Path.cwd(), str(paths["settings"]))
         if ws is None:
-            raise ConsoleError(f"no workspace at or above {a.ws or Path.cwd()} (none holds {ui['workspace']}); "
+            raise ConsoleError(f"no workspace at or above {a.ws or Path.cwd()} (none holds {paths['settings']}); "
                                "pass --ws")
         runner = runner or runner_for(prog)
         if runner is None:

@@ -53,13 +53,12 @@ CREW = textwrap.dedent("""\
         path.write_text(json.dumps(data))
 """)
 
-PATHS = {"marker": "facts.yaml", "state": "state/state.md", "log": "state/log.json", "targets": "state/targets.yaml",
+PATHS = {"settings": "facts.yaml", "state": "state/state.md", "log": "state/log.json", "targets": "state/targets.yaml",
          "out": "state/out.md", "qs": "state/qs.json"}
 QS = {"questions": [{"id": "q-001", "topic": "Moxie", "question": "How large was your team?", "notes": [],
                      "answer": "", "answered": "", "by": "", "state": "open"}]}
 UI = {
     "title": "Demo",
-    "workspace": "facts.yaml",
     "providers": {"lanes": {"command": ["lanes", "--ws", "{ws}"], "watch": ["log"]},
                   "broken": {"command": ["fail"]}, "junk": {"command": ["junk"]},
                   "qs": {"command": ["qs", "--ws", "{ws}"], "watch": ["qs"]},
@@ -98,14 +97,15 @@ class UiSchema(unittest.TestCase):
 
         config = copy.deepcopy(GOOD)
         self.assertEqual(schema.check(config), [])
-        config["ui"] = {"workspace": "x", "views": [{"id": "v", "kind": "markdown", "path": "nowhere"}]}
+        config["ui"] = {"views": [{"id": "v", "kind": "markdown", "path": "nowhere"}]}
         self.assertEqual(schema.check(config), ["ui.yaml: views.v.path: `nowhere` is not a path name in layout.yaml"])
         config["ui"] = yaml.YAMLError("bad")
         self.assertEqual(schema.check(config), ["ui.yaml: does not parse: bad"])
 
     def test_every_name_must_resolve_and_every_entry_take_its_shape(self):
         cases = [
-            (lambda u: u.pop("workspace"), "ui.yaml: missing `workspace`"),
+            (lambda u: u.update(workspace="facts.yaml"),
+             "ui.yaml: workspace: not a ui key; a workspace is the folder holding layout.yaml's settings file"),
             (lambda u: u["views"][0].update(kind="chart"), "ui.yaml: views.pipeline.kind: `chart` is not one of board, table, markdown, questions"),
             (lambda u: u["views"][0].update(provider="ghost"), "ui.yaml: views.pipeline.provider: `ghost` is not under providers"),
             (lambda u: u["views"][1].pop("path"), "ui.yaml: views.state: a markdown view names a layout `path`"),
@@ -452,7 +452,9 @@ class Main(unittest.TestCase):
         root = tmp / "democrew"
         cfg = root / "src" / "democrew" / "config"
         cfg.mkdir(parents=True)
-        (root / "pyproject.toml").write_text('[project]\nname = "democrew"\n\n[tool.crewkit]\nname = "democrew"\nskills = ["demo"]\n')
+        (root / "pyproject.toml").write_text('[project]\nname = "democrew"\n\n[tool.crewkit]\nname = "democrew"\nskills = ["demo"]\n\n'
+                                         '[tool.crewkit.flows]\ntools = "src/democrew/config/tools.yaml"\ncrew = "src/democrew/config/crew.yaml"\n'
+                                         'path = "skills/demo/flows/{flow}.md"\n')
         (cfg / "crew.yaml").write_text("roles: {}\n")
         (cfg / "layout.yaml").write_text(yaml.safe_dump({"paths": PATHS}))
         if ui is not None:

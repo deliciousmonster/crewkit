@@ -70,8 +70,29 @@ class Layout(unittest.TestCase):
             self.assertIsNone(lay.record(deep))
             (Path(d) / "agents" / "state").mkdir(parents=True)
             (Path(d) / "agents" / "state" / "state.md").write_text("x")
+            self.assertIsNone(lay.record(deep), "a record is found by its settings file alone")
+            (Path(d) / "agents" / "state" / "workspace.yaml").write_text("x")
             self.assertEqual(lay.record(deep), Path(d))
+
+    def test_a_path_names_its_workspace_from_inside_it_or_from_the_folder_that_holds_it(self):
+        lay = WorkspaceLayout(ROWS)
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            (d / "src").mkdir()
+            self.assertEqual(lay.workspace_of(d), d / "agents", "a folder with no record names its root/")
+            self.assertEqual(lay.workspace_of(d / "agents"), d / "agents")
+            (d / "agents/state").mkdir(parents=True)
+            (d / "agents/state/workspace.yaml").write_text("x")
+            for where in (d, d / "src", d / "agents", d / "agents/state", d / "agents/state/workspace.yaml"):
+                self.assertEqual(lay.workspace_of(where), d / "agents", where)
+            self.assertEqual(lay.workdir_of(d / "agents"), d)
 
     def test_without_a_root_the_record_is_the_folder_itself(self):
         lay = WorkspaceLayout({})
         self.assertEqual(lay.place, {"workspace": "", "state": "state/state.md", "settings": "state/workspace.yaml"})
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            (d / "state").mkdir()
+            (d / "state/workspace.yaml").write_text("x")
+            (d / "facts").mkdir()
+            self.assertEqual((lay.workspace_of(d / "facts"), lay.workdir_of(d)), (d, d))

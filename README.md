@@ -251,9 +251,9 @@ run against a live account yet.
 A crew depends on crewkit from its git tag; it is not on PyPI.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.42.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.43.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.42.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.43.0"
 ```
 
 Python 3.11 or newer, on macOS or Linux. The `agent-sdk` extra pins `claude-agent-sdk==0.2.183`,
@@ -340,7 +340,7 @@ The rest of this page documents each module.
 | `crewkit.lint` | `aliases(text)` and `check_skills(root)`: the skill lines that name a command alias, keep a multi-word command in a variable, or run a variable as a command (zsh does not word-split one), for a crew's tests; `flow_tools(text)`, `check_flow_tools(tools, flows, roles)` and `flows_of(crew, path, root)`: each tool a role's flows declare on a `**Tools:**` line that the role does not hold (see "Flow tool declarations") |
 | `crewkit.install` | `crewkit install | uninstall | doctor | update | lint | new`: link a crew's skills from its clone into Claude Code, driven by the crew's `[tool.crewkit]` table; `lint` checks the crew's `config/` against `crewkit.schema` and its flows' declared tools |
 | `crewkit.spec` | `load_spec(root)` reads the `[tool.crewkit]` table into a `Spec`; `find_root`, `resolve_crew_path` and `doctor` find the clone and check the box |
-| `crewkit.migrate` | `plan(folder, Layout(ws, template, marker?, sdlc?), sources)` and `apply(plan)`: gather records kept elsewhere into the workspace (`--from`), add missing template files, move `evidence-<date>/` under `evidence/<date>/` with links, normalize knowledge frontmatter, and with `sdlc` scaffold the deliverables; commits nothing. With the layout's `marker` in place, a rerun only gathers; a move or format between two spellings of one file (INDEX.md and index.md on a case-insensitive volume) renames it through a free name and never writes one over the other |
+| `crewkit.migrate` | `plan(folder, Layout(ws, template, marker?, sdlc?), sources)` (`<crew> workspace migrate` runs it with the layout's settings file as the marker) and `apply(plan)`: gather records kept elsewhere into the workspace (`--from`), add missing template files, move `evidence-<date>/` under `evidence/<date>/` with links, normalize knowledge frontmatter, and with `sdlc` scaffold the deliverables; commits nothing. With the workspace's settings file in place, a rerun only gathers; a move or format between two spellings of one file (INDEX.md and index.md on a case-insensitive volume) renames it through a free name and never writes one over the other |
 | `crewkit.sdlc` | The agent SDLC every crew follows (see "The agent SDLC"): `projects`, `status`, `next_gate`, `scaffold`, `approve`, `change`, `retire`, `line`, `guide`, and `crewkit.sdlc.lint.lint`; templates in `crewkit/templates/sdlc/`. `workspace.init(..., sdlc=True)` and `Layout(sdlc=True, sdlc_sources=...)` scaffold the deliverables a workspace lacks and move nothing |
 | `crewkit.render` | What every crew's renderer shares: `notice`, `opening`, `capabilities_section`, `pointer` (the thin agent file), `role_policy` (`.claude/roles.json`), `sync` (write or `--check`), and `standard(config, ...)`, every file a crew renders when it composes nothing of its own |
 | `crewkit.hook` | The PreToolUse guard every crew runs: `pre(event, policy, checks)` (workspace overrides, the shell reader, the never-lists, the role's tools, then the crew's own checks), `gate_stop` for a SubagentStop gate, and `main(roles, argv, checks, stop)`, which fails open |
@@ -358,7 +358,7 @@ The rest of this page documents each module.
 | `crewkit.crewspec` | The compact crew spec the `/crewkit new` interview writes: `check(spec)`, `config(spec)` and `files(spec)`, the config, skill and flows it generates |
 | `crewkit.generate` | The version-2 crew spec, a crew's one source: `extract(root)` from a crew's config (comments kept), `files(text)` and `generate(root, check)`, the config, `main.py`, guard entry, install tables and contract test |
 | `crewkit.interview` | An interview as data: questions whose options, default or answer are a literal, a registered function or an inference (`crewkit model run`), each answer checked and recorded with its source; `run` (a terminal), `next`/`answer` (JSON, for an agent), `Replay` for recorded inference |
-| `crewkit.rebuild` | A workspace rebuilt from what made it: the layout's `generate:` (functions returning derived files; `map` is crewkit's) and `files:` (glob, kind source, template or junk, and who writes it). `build`, `verify` (two builds in a scratch folder, sources linked; a fixed point passes), `apply` (refresh derived files in place), `restart` (the onboarding round trip), `describe` and `init` (the layout's `workspace:` marker, `resolve` fields and `describe` hook), `upgrade` (the layout's `upgrades:` steps newer than the release that built it), a crew's own words from `workspace.commands`, `crew_main` for `<crew> workspace resolve|init|files|verify|rebuild|apply|upgrade|interview|onboard|extract` |
+| `crewkit.rebuild` | A workspace rebuilt from what made it: the layout's `generate:` (functions returning derived files; `map` is crewkit's) and `files:` (glob, kind source, template or junk, and who writes it). `build`, `verify` (two builds in a scratch folder, sources linked; a fixed point passes), `apply` (refresh derived files in place), `restart` (the onboarding round trip), `describe` and `init` (a workspace is the folder holding the layout's settings file, found from inside it or from the folder that holds it; the layout's `workspace:` `resolve` fields and `describe` hook), `upgrade` (the layout's `upgrades:` steps newer than the release that built it), `migrate` (crewkit.migrate on the workspace: `--from`, `--sdlc`, `--apply`), a crew's own words from `workspace.commands`, `crew_main` for `<crew> workspace resolve|init|files|verify|rebuild|apply|upgrade|migrate|interview|onboard|extract` |
 | `crewkit.onboard` | Onboarding answers to and from a workspace's YAML, comments kept: `set_text(text, dotted, value)`, `apply(ws, layout, answers)` through the layout's `onboard.writes` (a field `.` the whole file, `{dotted}` path parts from the answers), `after` (the layout's `onboard.after` steps), `extract(ws, layout)`; `crewkit onboard add` (a question, its `writes` row and the template's field) |
 | `crewkit.tool` | `crewkit tool add` (the tool interview's answers to a module, its test, the spec's `cli:` entry, the teaching paragraph and the layout rule) and `crewkit tool check` (every command taught, every taught command real, and no `cli.commands` entry that runs crewkit's code: crewkit's commands run under crewkit's names in every crew) |
 | `crewkit.flow` | `<crew> flow <name> [<words>]` (a flow's head and sections, or `rules`) and `crewkit flow add` (a flow's frame, given to a role in the spec) |
@@ -526,19 +526,18 @@ A user with access to the crew's repo clones it anywhere, tells their Claude Cod
 A crew with a spec writes these tables from it. When the spec's `install:` is a mapping, `crewkit spec generate`
 writes what every crew installs (`[tool.crewkit]` from the name, skill and command; `[tool.crewkit.flows]`; the guard
 on `PreToolUse` with one matcher for every crew, and on `SubagentStop` when `guard:` has a `stop`; the stopline; the
-wake check, scoped to the layout's workspace marker), and the mapping names only what is the crew's own:
+wake check, scoped to the layout's settings file), and the mapping names only what is the crew's own:
 
 ```yaml
 install:
   repo: owner/examplecrew                 # optional
   hook: uv run --project {crew_path} examplecrew memory state   # optional SessionStart command
   permissions: ["Bash(examplecrew *)"]    # optional
-  flows: skills/example/modes/{flow}.md   # optional; default skills/<skill>/flows/{flow}.md
   hooks: [{event: Notification, command: "..."}]                  # optional, after crewkit's
   prerequisites: [{name: poppler, level: soft, binaries: [pdftotext], hint: brew install poppler}]
 ```
 
-`install:` as text is spliced in as written, for a crew that keeps its tables by hand. Every table, either way:
+The tables it writes:
 
 ```toml
 [tool.crewkit]
@@ -554,7 +553,7 @@ permissions = ["Bash(uv run *)"]  # optional settings.json permissions.allow ent
 bin = ["<console script>"]        # optional: a launcher in ~/.local/bin (or $CREWKIT_BIN) running
                                  # `uv run --quiet --project <clone> <script> "$@"`; doctor warns when it is off PATH;
                                  # the first is the command every hint names (without one, `uv run --directory <clone> crewkit`)
-[tool.crewkit.flows]             # optional: what `crewkit lint` checks
+[tool.crewkit.flows]             # what `crewkit lint` and `<crew> flow` read; every crew's flows are in skills/<skill>/flows/
 tools = "src/<crew>/config/tools.yaml"   # the capabilities, as crewkit.agents reads them
 crew = "src/<crew>/config/crew.yaml"     # roles.<role>.claude_code.flows names each role's flows
 path = "skills/<skill>/flows/{flow}.md"  # where a flow's file is, {flow} its name
@@ -583,7 +582,7 @@ crewkit update    [--root CLONE] [--force]
 crewkit lint      [--root CLONE]
 ```
 
-`lint` checks each role's flows against the tools the role holds (see "Flow tool declarations"), prints one `[FAIL]` row per problem and exits 1 on any. It needs the `[tool.crewkit.flows]` table.
+`lint` checks each role's flows against the tools the role holds (see "Flow tool declarations"), prints one `[FAIL]` row per problem and exits 1 on any. It reads the `[tool.crewkit.flows]` table `crewkit spec generate` writes.
 
 `update` reports, and changes nothing: whether the crew's clone is current, ahead, behind or diverged from its upstream (`git ls-remote`, no fetch, so when the remote's tip is a commit the clone hasn't fetched it can't tell behind from diverged, and says the remote has moved on since the last fetch and names the fetch that tells which), and whether the crewkit tag the crew's `[tool.uv.sources]` pins is older than crewkit's newest tag; a pin that is not an x.y.z tag, or a remote with none, reads `not checked`, since there is nothing to compare. The first line is `update: something is behind`, `update: up to date`, or, when part of the check could not run, what it did and did not look at (`update: the crewkit pin not behind; the clone not checked`), and a later line names the step to take where there is one to name (a diverged clone is the owner's to reconcile); moving the pin stays a crew change (bump, `uv lock`, tests, `install`). The answer is kept in `~/.config/<crew>/update-check.json` for the rest of the day while the clone's commit and the pin are the ones it checked, so a pull or a new pin asks again (`--force` asks again too); a check that can't reach the remote says `not checked` and is not kept. A kept answer that is JSON but not an object, today's answer without a list of lines, one that can't be read, and a remote that no longer has the branch the clone tracks each stop with one line and exit 1, writing nothing (`--force` replaces a kept answer); text that is not JSON at all, such as a write cut short, is asked again and replaced, like an answer from an earlier day, another clone, another commit or another pin. An answer that can't be written is noted under the report. A crew's skill runs it first thing in a session.
 
@@ -599,7 +598,7 @@ A crew depends on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.42.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.43.0" }
 ```
 
 ## Flow tool declarations
