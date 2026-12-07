@@ -4,6 +4,12 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.46.2 (2026-12-07)
+
+- `examples/examplecrew` regenerated at this version; 0.46.1's was written before its bump, so its own suite failed.
+
+Consumers: nothing changes; pin 0.46.2 rather than 0.46.1.
+
 ## 0.46.1 (2026-12-07)
 
 - `found_sources`, an interview function: the onboarding `sources` question's default is the folders of project
