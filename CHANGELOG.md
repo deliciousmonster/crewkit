@@ -4,6 +4,17 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.51.0 (2026-12-07)
+
+- The browser (docs/browser.md). Every onboarding asks whether Claude in Chrome is installed, and
+  `state/workspace.yaml` records it (`browser: {agent: claude-in-chrome|none, decided}`; `<crew> browser --ws <ws>
+  status | set`). `workspace resolve` carries `browser: {agent, check}`, and every crew's skill does what `check`
+  says at each session start: ask when nothing is recorded, or call `tabs_context_mcp` and hold the browser flows
+  while it fails. The generated crew skill says so.
+
+Consumers: add the `browser` question to the onboarding interview and the check to the skill's start (the template
+and the generated skill have both).
+
 ## 0.50.0 (2026-12-07)
 
 - Credentials (docs/credentials.md). A workspace's `state/workspace.yaml` names where keys are kept

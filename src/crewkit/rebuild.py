@@ -315,6 +315,9 @@ def describe(ws: Path, spec: Spec) -> dict:
 
     if (known := knowledge.summary(ws, ws / spec.path("knowledge"))) is not None:
         info["knowledge"] = known  # {sources, stale, behind}: the Lead offers `knowledge sync` or the ingest flow
+    from crewkit import browser
+
+    info["browser"] = browser.summary(settings, spec.layout.by.split()[0])  # {agent, check}: the Lead's check, every session
     if spec.settings.get("describe"):
         info.update(resolve(str(spec.settings["describe"]))(ws, info) or {})
     return info

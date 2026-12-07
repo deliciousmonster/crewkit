@@ -165,6 +165,7 @@ work. I'd start with the standard page if you're writing a crew of your own, sin
 | [docs/flows.md](docs/flows.md) | A flow's `**Tools:**` line, and how the Lead labels the agents it spawns |
 | [docs/sdlc.md](docs/sdlc.md) | The five deliverables, the three owner gates and the lint |
 | [docs/knowledge.md](docs/knowledge.md) | Knowledge sources: the folders, repositories and sites a crew or a workspace reads, kept current |
+| [docs/browser.md](docs/browser.md) | Whether the owner has Claude in Chrome, asked once and checked at every session start |
 | [docs/credentials.md](docs/credentials.md) | Where a workspace keeps keys: named so a source can connect with one, and never read by an agent |
 | [docs/usage.md](docs/usage.md) | Tokens and API price per cycle and per ticket |
 | [docs/background.md](docs/background.md) | Background work, the guard's rules for it, and the wake hook |

@@ -27,3 +27,13 @@ questions:
     ask: Where do you keep keys or credentials the crew may use but must never read? Files or folders, like ~/.ssh/ or a project's .env; none is fine.
     why: Each is named in state/workspace.yaml (`<crew> credentials --ws <ws> list`). The guard refuses any agent that would read one, and crewkit uses one only where a knowledge source names it.
     default: []
+
+  - id: browser
+    fills: browser
+    type: choice
+    ask: Is the Claude in Chrome extension installed in your Chrome? The crew drives it for anything that reads or fills a web page.
+    why: It is recorded in state/workspace.yaml, and the Lead checks it is connected at the start of every session.
+    options:
+      - {value: claude-in-chrome, label: Installed, description: "Claude in Chrome, signed in to the same claude.ai account as this session."}
+      - {value: none, label: Not installed, description: "No browser; a flow that needs one stops at that step and says so."}
+    default: {fn: from_file, args: {path: ../state/workspace.yaml, field: browser.agent}}

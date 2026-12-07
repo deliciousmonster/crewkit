@@ -10,7 +10,7 @@
 # A command's target is a module, run as __main__ with the arguments (its argparse reads them), or `module:attr`:
 # a click command or group (anything with .main), or a callable taking the argument list and returning an exit code.
 # A module with `crew_main(argv, root, prog)` (crewkit's flow, upload, usage, questions, mail, workspace, sdlc,
-# knowledge, credentials) is called
+# knowledge, credentials, browser) is called
 # with the crew's clone and command instead, since it reads the crew's spec, layout and skills. crewkit's commands run
 # under crewkit's names in every crew; a crew's own commands run its own code.
 import importlib
@@ -25,7 +25,7 @@ INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "unins
 CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console", "workspace": "crewkit.rebuild",
            "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions",
            "mail": "crewkit.mail", "knowledge": "crewkit.knowledge",
-           "credentials": "crewkit.credentials"}
+           "credentials": "crewkit.credentials", "browser": "crewkit.browser"}
 
 
 def table(commands: dict) -> dict:
