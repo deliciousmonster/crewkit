@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.44.2 (2026-12-06)
+
+- `sdlc next`, `status` and the session line name each deliverable by its workspace path (`sdlc/brief.md`,
+  `sdlc/<slug>/brief.md`), so an agent reading them writes into `sdlc/`.
+
+Consumers: none.
+
 ## 0.44.1 (2026-12-06)
 
 - `BASE` names each deliverable again (`brief`, `interview`, `requirements`, `design`, `development`), now under

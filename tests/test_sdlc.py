@@ -404,7 +404,7 @@ class Applies(unittest.TestCase):
         cover(p, "alpha")
         edit(p / "development.md", "| pass |", "| fail |")
         self.assertEqual(sdlc.next_gate(p), "Development: the crew finishes 0 of 1 task(s); 1 must requirement(s) lack a "
-                         "passing Acceptance row; 1 must requirement(s) left out by `applies: alpha` in development.md.")
+                         "passing Acceptance row; 1 must requirement(s) left out by `applies: alpha` in sdlc/development.md.")
 
     def test_a_listed_value_or_all_applies_in_any_case(self):
         p = self.shared("acceptance")

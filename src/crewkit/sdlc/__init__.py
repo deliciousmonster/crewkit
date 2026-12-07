@@ -182,15 +182,16 @@ def next_gate(project: Path) -> str:
     """One sentence: what is missing before the next gate, and who acts."""
     s = Set(project)
     stage = s.stage()
+    at = where(Path(project))
     if stage == "brief":
-        return "Brief: the owner and the agent write brief.md and set status: ready."
+        return f"Brief: the owner and the agent write {at}brief.md and set status: ready."
     if stage == "interview" and not s.interview:
-        return "Interview: the agent writes interview.md from the brief and asks the owner its questions."
+        return f"Interview: the agent writes {at}interview.md from the brief and asks the owner its questions."
     if stage == "interview":
         n = len(s.open_questions())
-        return f"Interview: the agent asks the owner the {n} open question(s), then sets interview.md status: complete."
+        return f"Interview: the agent asks the owner the {n} open question(s), then sets {at}interview.md status: complete."
     if stage in GATES:
-        what = {"requirements": "requirements.md", "design": "design/", "acceptance": "the delivery"}[stage]
+        what = {"requirements": f"{at}requirements.md", "design": f"{at}design/", "acceptance": "the delivery"}[stage]
         return f"{GATES[stage]}: the owner approves {what}; the Lead records it with `sdlc approve {stage}`."
     if stage == "development":
         tasks = s.tasks()
@@ -200,11 +201,16 @@ def next_gate(project: Path) -> str:
     return "Done: the owner accepted the delivery."
 
 
+def where(project: Path) -> str:
+    """The project's folder as the workspace names it: `sdlc/`, or `sdlc/<slug>/`."""
+    return f"{FOLDER}/" if project.name == FOLDER else f"{FOLDER}/{project.name}/"
+
+
 def left_out(s: Set) -> str:
     """A clause naming how many musts the `applies` setting leaves out, or nothing when it leaves none."""
     if not (out := s.musts(applying=False)):
         return ""
-    return f"; {len(out)} must requirement(s) left out by `applies: {', '.join(sorted(s.covers() or ()))}` in development.md"
+    return f"; {len(out)} must requirement(s) left out by `applies: {', '.join(sorted(s.covers() or ()))}` in {where(s.root)}development.md"
 
 
 def status(project: Path) -> Status:
