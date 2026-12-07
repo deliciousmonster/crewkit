@@ -189,6 +189,9 @@ class Drafts(unittest.TestCase):
         self.assertTrue(any("names plans/" in p for p in crewspec.check(spec)))
         spec["flows"][flow]["starts"] = "The owner names a file under the project's app/ folder, or a docs/ page."
         self.assertFalse(any("names" in p for p in crewspec.check(spec)))
+        spec["flows"][flow]["starts"] = "A lane branches from origin/dev and pushes lane/x; the notes in plans/a.md."
+        self.assertEqual([p for p in crewspec.check(spec) if "names" in p],
+                         [f"flows.{flow}: names plans/, which no flow writes; add it to a flow's outputs, or name what holds it"])
 
 
 class FromSpec(Crew):

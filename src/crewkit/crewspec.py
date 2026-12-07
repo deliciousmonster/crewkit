@@ -55,7 +55,10 @@ SUBAGENTS_NEVER = ["Bash(git commit *)", "Bash(git push *)"]
 # Project folders a flow may name that are the project's, not the workspace's.
 PROJECT_FOLDERS = {"app", "src", "lib", "pages", "public", "components", "tests", "test", "docs", "scripts", "api",
                    "styles", "packages", "apps", "node_modules", "dist", "build", "out"}
-FOLDER = re.compile(r"(?<![\w./:@<>-])([a-z][a-z0-9_-]*)/(?![\w-]*\.(?:com|dev|org|io)\b)")
+# A folder a flow names: `plans/` before a space, a placeholder or punctuation, or before a file (`plans/a.md`);
+# never a ref or a path into something else (`origin/dev`, `lane/x`), nor a host (`example.com/docs`).
+FOLDER = re.compile(r"(?<![\w./:@<>-])([a-z][a-z0-9_-]*)/(?=[\s<`'\"*),;:]|\.(?:\s|$)|$|[\w-]+\.[a-z]{1,5}\b)"
+                    r"(?![\w-]*\.(?:com|dev|org|io)\b)")
 
 
 def connection_never(spec: dict) -> list[str]:

@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.5 (2026-12-07)
+
+- A flow names a folder only where the slash ends the word or leads to a file (`plans/ entry`, `changes/<date>`,
+  `plans/a.md`); 0.53.4 read a git ref like `origin/dev` as a folder `origin/` and refused the flow.
+
+Consumers: none.
+
 ## 0.53.4 (2026-12-07)
 
 Two live crew interviews from the same answers drafted different flows, connections, roles and `never` lists. Each
