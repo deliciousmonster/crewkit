@@ -140,7 +140,9 @@ class Workspace(Crew):
         self.assertEqual(self.answer("browser", "none")["id"], "vcs")
         self.assertEqual(self.answer("vcs")["id"], "vcs_base")  # a folder outside git: none
         self.assertEqual(self.answer("vcs_base")["id"], "vcs_merge")
-        self.assertEqual(self.answer("vcs_merge").get("done"), True)
+        self.assertEqual(self.answer("vcs_merge")["id"], "account_github")
+        self.answer("account_github", "")
+        self.assertEqual(self.answer("account_git_author", "").get("done"), True)
         self.assertEqual(self.run_crew("workspace", "onboard", str(self.ws))[0], 0)
         info = json.loads(self.run_crew("workspace", "resolve", str(self.ws / "journal"))[1])
         self.assertEqual((info["ws"], info["owner"], info["goal"]),
@@ -158,6 +160,8 @@ class Workspace(Crew):
         self.answer("vcs")
         self.answer("vcs_base")
         self.answer("vcs_merge")
+        self.answer("account_github", "")
+        self.answer("account_git_author", "")
         self.run_crew("workspace", "onboard", str(self.ws))
         again = self.ws.parent / "again"
         self.run_crew("workspace", "init", str(again))
@@ -203,6 +207,8 @@ class Grow(Crew):
         self.answer("vcs")
         self.answer("vcs_base")
         self.answer("vcs_merge")
+        self.answer("account_github", "")
+        self.answer("account_git_author", "")
         self.assertTrue(self.answer("cadence").get("done"))  # no answer takes the default
         self.run_crew("workspace", "onboard", str(self.ws))
         settings = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())

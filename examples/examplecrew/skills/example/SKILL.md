@@ -19,6 +19,8 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
    Then do what `workspace resolve`'s `browser.check` says, every session: ask the owner whether Claude in Chrome is
    installed when nothing is recorded, or call its `tabs_context_mcp` and hold the browser flows while it fails.
+   Before anything writes to GitHub or commits, check it acts as `resolve`'s `account`: `gh api user --jq .login`
+   prints its `github`, and each commit is authored as its `git_author`; when either differs, stop and tell the owner.
 3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
    `<crew>/skills/example/flows/<flow>.md` before you brief it. Pass the table's model as the Agent tool's `model` when
    it is a Claude alias; a model at another provider is the role's to call, and its brief says how. On an agent

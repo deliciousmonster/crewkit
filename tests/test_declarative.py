@@ -212,13 +212,45 @@ class Record(Crew):
         self.assertIn('"default": "trunk"', out)
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
                                         "credentials": [], "browser": "none", "vcs": "commit",
-                                        "vcs_base": "trunk", "vcs_merge": "direct"}))
+                                        "vcs_base": "trunk", "vcs_merge": "direct",
+                                        "account_github": "acme-bot", "account_git_author": "Acme Bot <bot@example.com>"}))
         self.assertEqual(self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))[0], 0)
         vcs = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())["vcs"]
         self.assertEqual({k: vcs[k] for k in ("kind", "base", "merge")},
                          {"kind": "git", "base": "trunk", "merge": "direct"})
         self.assertEqual((vcs["commit"], vcs["push"]), (True, False))  # yes and no, as YAML reads them
+        settings = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())
+        self.assertEqual(settings["account"], {"github": "acme-bot", "git_author": "Acme Bot <bot@example.com>"})
         self.assertEqual(self.run_crew("workspace", "verify", str(self.ws))[0], 0)
+
+
+class Standing(unittest.TestCase):
+    def spec(self, **conn):
+        spec = new.example()
+        name = next(n for n, c in spec["connections"].items() if c.get("writes"))
+        spec["connections"][name].update(conn)
+        role = next(r for r in spec["roles"])
+        spec["roles"][role].setdefault("capabilities", []).append(name)
+        return spec, name, role
+
+    def test_a_role_holds_a_writing_connection_only_by_a_standing_approval(self):
+        spec, name, role = self.spec()
+        self.assertTrue(any(p.startswith(f"connections.{name}: {role} holds") for p in crewspec.check(spec)))
+        spec["connections"][name]["standing"] = "Yes for its own branches, while the gate passes."
+        spec["approvals"] = {}
+        self.assertEqual([p for p in crewspec.check(spec) if name in p], [])
+        caps = crewspec.config(spec)["tools"]["capabilities"]
+        self.assertIn(role, caps[name]["roles"])
+        self.assertNotIn(f"approve_{name}", caps)
+        self.assertIn("while the gate passes", crewspec.skill_file(spec))
+
+    def test_a_standing_approval_is_not_also_asked_and_needs_words(self):
+        spec, name, _ = self.spec(standing="Yes.")
+        self.assertIn(f"approvals.send: {name} has a standing approval; it is not also asked each time",
+                      crewspec.check(spec))
+        spec, name, _ = self.spec(standing=" ")
+        spec["approvals"] = {}
+        self.assertTrue(any(p.startswith(f"connections.{name}.standing:") for p in crewspec.check(spec)))
 
 
 class FromSpec(Crew):
@@ -226,7 +258,8 @@ class FromSpec(Crew):
         spec = self.ws.parent / "ws.spec.yaml"
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
                                         "credentials": [], "browser": "none", "vcs": "none",
-                                        "vcs_base": "", "vcs_merge": "direct"}))
+                                        "vcs_base": "", "vcs_merge": "direct",
+                                        "account_github": "", "account_git_author": ""}))
         code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(self.run_crew("workspace", "resolve", str(self.ws))[1])["owner"], "Pat")
@@ -239,7 +272,8 @@ class FromSpec(Crew):
         self.assertIn('"id": "goal"', out)
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
                                         "credentials": [], "browser": "none", "vcs": "none",
-                                        "vcs_base": "", "vcs_merge": "direct"}))
+                                        "vcs_base": "", "vcs_merge": "direct",
+                                        "account_github": "", "account_git_author": ""}))
         code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))  # picks up where it stopped
         self.assertEqual(code, 0, out)
         spec.write_text(yaml.safe_dump({"owner": {"name": "Sam"}}))

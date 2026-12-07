@@ -311,6 +311,7 @@ def describe(ws: Path, spec: Spec) -> dict:
         info[name] = None if value is onboard.UNSET else value
     settings = ws / spec.path("settings")
     info["vcs"] = workspace.policy(ws, settings.parent)
+    info["account"] = workspace.read_yaml(settings).get("account") or {}  # who the crew acts as: github, git_author
     from crewkit import knowledge
 
     if (known := knowledge.summary(ws, ws / spec.path("knowledge"))) is not None:

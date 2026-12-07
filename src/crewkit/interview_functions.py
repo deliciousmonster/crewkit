@@ -74,13 +74,11 @@ def approvals_for(ctx: Ctx) -> dict:
     """One approval per connection that writes: every tool of a writing MCP connection, or a writing CLI's rules."""
     out = {}
     for name, c in (get(ctx.doc, "connections") or {}).items():
-        if not isinstance(c, dict) or not c.get("writes"):
-            continue
-        if c.get("kind") == "mcp":
-            rules = [f"mcp__{c['server']}__{t}" for t in c.get("tools") or []]
-        else:
-            rules = list(c.get("rules") or [f"Bash({c.get('command')} *)"])
-        out[name] = {"description": f"{c.get('summary') or name} (asked each time)", "rules": rules}
+        if not isinstance(c, dict) or not c.get("writes") or c.get("standing"):
+            continue  # a standing approval is the owner's yes in advance, not one asked each time
+        from crewkit.crewspec import connection_rules
+
+        out[name] = {"description": f"{c.get('summary') or name} (asked each time)", "rules": connection_rules(c)}
     return out
 
 
@@ -263,6 +261,26 @@ def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 def vcs_merge_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     """By a pull request when the repository has an origin, else directly."""
     return "pr" if _git_out(_vcs_folder(ctx, path, up), "remote", "get-url", "origin") else "direct"
+
+
+@function("account_github_default")
+def account_github_default(ctx: Ctx) -> str:
+    """The GitHub login `gh` is signed in as, or nothing."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("gh"):
+        return ""
+    r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+@function("account_author_default")
+def account_author_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
+    """`Name <email>` as git would author a commit in the folder, or nothing."""
+    folder = _vcs_folder(ctx, path, up)
+    name, email = _git_out(folder, "config", "user.name"), _git_out(folder, "config", "user.email")
+    return f"{name} <{email}>" if name and email else ""
 
 
 @function("found_sources")

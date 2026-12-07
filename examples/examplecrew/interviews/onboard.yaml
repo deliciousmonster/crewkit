@@ -66,3 +66,17 @@ questions:
       - {value: pr, label: By a pull request, description: "Changes go on a branch and merge by a reviewed PR."}
       - {value: direct, label: Directly, description: "Changes are committed onto the branch itself."}
     default: {fn: vcs_merge_default}
+
+  - id: account_github
+    fills: account_github
+    ask: Which GitHub account does the crew act as here? Blank when it acts on GitHub nowhere.
+    why: Written to state/workspace.yaml's `account.github`; the Lead checks `gh` is signed in as it before any write.
+    optional: true
+    default: {fn: account_github_default}
+
+  - id: account_git_author
+    fills: account_git_author
+    ask: Who authors the crew's commits ("Name <email>")? Blank when it makes none.
+    why: Written to state/workspace.yaml's `account.git_author`; every commit the crew makes carries it.
+    optional: true
+    default: {fn: account_author_default}

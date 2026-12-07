@@ -52,3 +52,5 @@ onboard:
       goal: goal
       vcs.base: vcs_base
       vcs.merge: vcs_merge
+      account.github: account_github
+      account.git_author: account_git_author

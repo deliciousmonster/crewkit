@@ -4,6 +4,21 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.55.0 (2026-12-07)
+
+- A writing connection may carry `standing:`, the owner's approval in advance in their words and with its conditions.
+  Only then may a role hold it, it gets no approval asked each time, and the skill lists it under "Acts the owner
+  approved in advance". `crewspec.check` refuses a role holding a writing connection without one, a blank one, one on
+  a connection that doesn't write, and an approval whose rules a standing connection already covers.
+  `crewspec.connection_rules` is the one place a connection's tool rules are worked out.
+- Onboarding records the account the crew acts as: `account_github` (default: the login `gh` is signed in as) and
+  `account_git_author` (default: git's `user.name <user.email>` in the folder), both optional, written to
+  state/workspace.yaml's `account:`. `workspace resolve` returns it, and the generated skill has the Lead check `gh`
+  and the commit author against it before anything writes to GitHub or commits.
+
+Consumers: optional. A crew built on the template can add the two `account_*` questions and their `onboard.writes`
+entries; a crew spec can give a connection `standing:` where its owner approved the act in advance.
+
 ## 0.54.0 (2026-12-07)
 
 Comparing a generated workspace with one a crew had kept for months showed two gaps in what `crewkit new` writes.

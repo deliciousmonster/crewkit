@@ -15,6 +15,8 @@ underscores). Each value is one of:
   summary: <one line>, writes: <true if it changes something outside the machine>, never: [<rules>]}`. A
   connection that writes lists in `never` what its command must not run for this crew: the subcommands and flags
   that reach production, publish, or delete what others share, each as a rule (`[]` only when there are none).
+  A connection that writes is the Lead's, asked each time. Give it `standing: <the owner's words and conditions>`
+  only where the purpose says the owner approved that act in advance; only then may a role hold it.
 
 Use only servers and commands listed under "what this machine has", by those exact names. List only the tools the
 flows need: reading tools apart from writing ones, so a reading role never holds a tool that sends.

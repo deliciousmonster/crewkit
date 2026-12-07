@@ -22,10 +22,13 @@ sign-in (`plan`) or its key (`api`).
     capabilities:                   what a role may use
       <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
     connections:                    what the crew reaches; each is a capability a role may hold
-      <name>: {kind: mcp, server, tools: [..], summary, writes?: bool}
-      <name>: {kind: cli, command, rules: [..], summary, writes?: bool, never?: [..]}
+      <name>: {kind: mcp, server, tools: [..], summary, writes?: bool, standing?: text}
+      <name>: {kind: cli, command, rules: [..], summary, writes?: bool, never?: [..], standing?: text}
                                     `never`: what the command must not run (required when it writes); every role is refused it
-    approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time
+                                    `standing`: the owner's standing approval of a writing connection, in their words and
+                                    with its conditions; only then may a role hold it, and it is never asked each time
+    approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time (every
+                                    writing connection without a `standing` approval)
       <act>: {description, rules: [..]}
     never: [..]                     permission rules no one runs, added to crewkit's own and to each connection's `never`
     knowledge: [..]                 optional: where the domain's knowledge lives, each a folder, git URL or site, or a
@@ -171,6 +174,20 @@ def check(spec: dict) -> list[str]:
             _rules(found, f"connections.{name}.never", c.get("never"))
         elif c.get("kind"):
             found.append(f"connections.{name}.kind: mcp or cli")
+    for name, c in conns.items():
+        if not isinstance(c, dict):
+            continue
+        if "standing" in c and (not c.get("writes") or not isinstance(c["standing"], str) or not c["standing"].strip()):
+            found.append(f"connections.{name}.standing: the owner's standing approval of a connection that writes, in "
+                         "their words with its conditions")
+        holders = [r for r, v in roles.items() if isinstance(v, dict) and name in (v.get("capabilities") or [])]
+        if c.get("writes") and not c.get("standing") and holders:
+            found.append(f"connections.{name}: {', '.join(holders)} holds a connection that writes; it is the Lead's, "
+                         "asked each time, unless the owner gives it a `standing` approval")
+        asked = [a for a, v in (spec.get("approvals") or {}).items()
+                 if isinstance(v, dict) and set(v.get("rules") or []) & set(connection_rules(c))]
+        if c.get("standing") and asked:
+            found.append(f"approvals.{asked[0]}: {name} has a standing approval; it is not also asked each time")
     for act, a in _map(found, "approvals", spec.get("approvals") or {}).items():
         a = _map(found, f"approvals.{act}", a, ("description", "rules"))
         _rules(found, f"approvals.{act}.rules", a.get("rules"))
@@ -267,6 +284,13 @@ def choices(spec: dict) -> tuple[dict, dict]:
 
 
 # ---- generation -------------------------------------------------------------------------------------------------------
+
+def connection_rules(c: dict) -> list[str]:
+    """The tool rules a connection's use matches: every tool of an MCP server, or a CLI's rules."""
+    if c.get("kind") == "mcp":
+        return [f"mcp__{c.get('server')}__{t}" for t in c.get("tools") or []]
+    return list(c.get("rules") or [f"Bash({c.get('command')} *)"])
+
 
 def capabilities(spec: dict) -> dict:
     """tools.yaml's capabilities: the spec's, each connection's, and each approval as the Lead's alone."""
@@ -372,7 +396,9 @@ def config(spec: dict) -> dict:
               # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
               "onboard": {"interview": "interviews/onboard.yaml", "answers": "state/onboard.yaml",
                           "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal",
-                                                              "vcs.base": "vcs_base", "vcs.merge": "vcs_merge"}}}}
+                                                              "vcs.base": "vcs_base", "vcs.merge": "vcs_merge",
+                                                              "account.github": "account_github",
+                                                              "account.git_author": "account_git_author"}}}}
     return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
 
 
@@ -403,6 +429,12 @@ def skill_file(spec: dict) -> str:
                      f"{v.get('parallel', 1)} | {_line(flows[f]['description'])} |"
                      for r, v in roles.items() for f in v.get("flows") or [])
     approvals = "\n".join(f"- {_line(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
+    standing = "\n".join(
+        f"- {_line(c['summary'])} ({', '.join(r for r, v in roles.items() if n in (v.get('capabilities') or []))}): "
+        f"{_line(c['standing'])}" for n, c in (spec.get("connections") or {}).items() if c.get("standing"))
+    standing_text = ("\n## Acts the owner approved in advance\n\nThese need no yes each time, only while their "
+                     f"conditions hold; when one doesn't, it waits for the owner like the acts above.\n\n{standing}\n"
+                     ) if standing else ""
     scheds = "\n".join(f"- `{x['cron']}`: {flows[x['flow']]['title']} ({x['name']})"
                        for x in spec.get("schedules") or [])
     sched_text = ("\n## Schedules\n\nWhile a session is open, arm each with this agent's scheduler (Claude Code: "
@@ -429,6 +461,8 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
    Then do what `workspace resolve`'s `browser.check` says, every session: ask the owner whether Claude in Chrome is
    installed when nothing is recorded, or call its `tabs_context_mcp` and hold the browser flows while it fails.
+   Before anything writes to GitHub or commits, check it acts as `resolve`'s `account`: `gh api user --jq .login`
+   prints its `github`, and each commit is authored as its `git_author`; when either differs, stop and tell the owner.
 3. Run each flow by spawning its role with the Agent tool and a brief naming the material and the output; read
    `<crew>/skills/{s}/flows/<flow>.md` before you brief it. Pass the table's model as the Agent tool's `model` when
    it is a Claude alias; a model at another provider is the role's to call, and its brief says how. On an agent
@@ -444,7 +478,7 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 Stop before each of these, show exactly what would happen, and go on only on the owner's yes:
 
 {approvals}
-{sched_text}"""
+{standing_text}{sched_text}"""
 
 
 def files(spec: dict) -> dict[str, str]:

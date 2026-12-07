@@ -80,5 +80,5 @@ Crews depend on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.54.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.55.0" }
 ```
