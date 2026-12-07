@@ -4,6 +4,15 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.49.0 (2026-12-07)
+
+- A source note's frontmatter is the one every workspace note has: `name` (its file's), `description` and
+  `metadata.type: reference`, then `sources:`. It had been `summary` and `load_when`, a second shape in the same
+  folder; no source notes existed yet. `knowledge check` holds the new shape, and `knowledge/sources.md` lists each
+  note by its description.
+
+Consumers: none; write source notes in the shape `knowledge guide` gives.
+
 ## 0.48.1 (2026-12-07)
 
 - `knowledge add` refuses a name whose notes folder, `knowledge/<name>/`, already holds something else (a crew's

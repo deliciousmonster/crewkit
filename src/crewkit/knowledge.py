@@ -470,12 +470,15 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
 
 # ---- notes ------------------------------------------------------------------------------------------------------------
 #
-# A source's notes are knowledge/<source>/<topic>.md, each opening with frontmatter that says what it holds, when to
-# read it, and what it was drawn from:
+# A source's notes are knowledge/<source>/<topic>.md, each opening with the frontmatter every workspace note has
+# (its kebab-case name, a description specific enough to decide whether to load it, and its type: `reference` for a
+# note drawn from a source), and the files it was drawn from:
 #
 #   ---
-#   summary: How a table replicates between nodes, and what a write waits for.
-#   load_when: designing anything that writes on more than one node
+#   name: table-replication
+#   description: "How a table replicates between nodes and what a write waits for; read before designing a write path"
+#   metadata:
+#     type: reference
 #   sources:
 #     - {source: harper-docs, path: docs/replication/overview.md}
 #   ---
@@ -514,7 +517,8 @@ def root_of(home: Path, kdir: Path, source: dict) -> Path:
 
 
 def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
-    """Every note under a source's folder opens with a summary, a load_when and its citations, and each citation
+    """Every note under a source's folder opens with its name (its file's), a description, `metadata.type: reference`
+    and its citations, and each citation
     names a declared source and, where that source is here to read, a file in it; the index is current."""
     home, kdir = Path(home), Path(kdir)
     named = {str(s.get("name")): s for s in sources}
@@ -524,9 +528,14 @@ def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
             rel = f.relative_to(home)
             fm = front(f.read_text())
             if fm is None:
-                out.append(f"{rel}: opens with no frontmatter (summary, load_when, sources)")
+                out.append(f"{rel}: opens with no frontmatter (name, description, metadata.type, sources)")
                 continue
-            out += [f"{rel}: no `{k}`" for k in ("summary", "load_when") if not str(fm.get(k) or "").strip()]
+            if str(fm.get("name") or "") != f.stem:
+                out.append(f"{rel}: its `name` is not its file's name, {f.stem}")
+            if not str(fm.get("description") or "").strip():
+                out.append(f"{rel}: no `description`")
+            if ((fm.get("metadata") or {}) if isinstance(fm.get("metadata"), dict) else {}).get("type") != "reference":
+                out.append(f"{rel}: `metadata.type` is not `reference`, the type of a note drawn from a source")
             cites = fm.get("sources")
             if not isinstance(cites, list) or not cites:
                 out.append(f"{rel}: cites nothing; `sources:` names each file a claim came from")
@@ -550,7 +559,7 @@ def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
 def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
     lines = ["# Knowledge sources", "",
              "<!-- Rewritten by `knowledge index` from sources.yaml and each note's frontmatter; never by hand. -->", "",
-             "Read a note when its load-when applies. The sources are in priority order, the first the primary one: "
+             "Read a note when its description fits the work. The sources are in priority order, the first the primary one: "
              "where two disagree, the earlier wins, and a workspace's note outranks the crew's (its domain).", ""]
     for s in sources:
         where_ = s.get("url") or s.get("path")
@@ -560,8 +569,7 @@ def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
         found = notes(kdir, str(s.get("name")))
         for f in found:
             fm = front(f.read_text()) or {}
-            summary, when = " ".join(str(fm.get("summary") or "").split()), " ".join(str(fm.get("load_when") or "").split())
-            lines.append(f"- `{f.relative_to(kdir)}`: {summary} Load when: {when}.")
+            lines.append(f"- `{f.relative_to(kdir)}`: {' '.join(str(fm.get('description') or '').split())}")
         lines += (["- no notes yet; the ingest flow (`knowledge guide`) draws them"] if not found else []) + [""]
     return "\n".join(lines).rstrip("\n") + "\n"
 

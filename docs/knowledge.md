@@ -67,22 +67,29 @@ where two sources disagree the earlier one wins, and `knowledge list` and `knowl
 ## Notes
 
 Sources are reference; the knowledge base is the notes drawn from them. Each note is a file in
-`knowledge/<source>/<topic>.md`, with the frontmatter developercrew's knowledge already uses and a citation for each
-claim:
+`knowledge/<source>/<topic>.md`. It opens with the frontmatter every workspace note already has (its name, a
+description specific enough to decide whether to load it, and its type, `reference` for a note drawn from a
+source), then the files it was drawn from:
 
 ```markdown
 ---
-summary: How Harper replicates a table between nodes, and what a write waits for.
-load_when: designing anything that writes on more than one node
+name: table-replication
+description: "How Harper replicates a table between nodes and what a write waits for; read before designing a write path"
+metadata:
+  type: reference
 sources:
-  - {source: harper-docs, path: docs/replication/overview.md, commit: 3f2c9e1}
+  - {source: harper-docs, path: docs/replication/overview.md}
 ---
 ```
+
+The design first gave these notes a `summary` and a `load_when` of their own. But a workspace's `knowledge/` already
+held 249 notes in the other shape, and two shapes in one folder is the duplication the standard forbids, so the
+source notes took the workspace's.
 
 `knowledge/sources.md` is derived: one line a note, from that frontmatter, rewritten by `knowledge index` the way a
 workspace's map is, and `knowledge check` fails while it is out of date. (It isn't `index.md` because a workspace
 may already keep an `INDEX.md`, and macOS's disk doesn't tell the two apart.) A role reads the list first, then a
-note only when its `load_when` applies. When a project note and a domain note both speak to one point, the project note wins, since a project's own
+note only when its description fits the work. When a project note and a domain note both speak to one point, the project note wins, since a project's own
 decision overrides what its platform does by default.
 
 ## Commands

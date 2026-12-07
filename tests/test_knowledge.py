@@ -220,8 +220,10 @@ class Web(Base):
 
 
 NOTE = """---
-summary: What A says.
-load_when: reading about A
+name: a
+description: "What A says; read about A"
+metadata:
+  type: reference
 sources:
   - {source: up, path: docs/a.md}
 ---
@@ -260,23 +262,26 @@ class Notes(Base):
         notes.mkdir()
         (notes / "a.md").write_text(NOTE)
         (notes / "bare.md").write_text("# no frontmatter\n")
-        (notes / "wrong.md").write_text(NOTE.replace("docs/a.md", "docs/nope.md").replace("source: up", "source: up"))
-        (notes / "other.md").write_text(NOTE.replace("source: up", "source: elsewhere"))
+        (notes / "wrong.md").write_text(NOTE.replace("docs/a.md", "docs/nope.md").replace("name: a", "name: wrong"))
+        (notes / "other.md").write_text(NOTE.replace("source: up", "source: elsewhere").replace("name: a", "name: other"))
+        (notes / "typed.md").write_text(NOTE.replace("type: reference", "type: project").replace("name: a", "name: misnamed"))
         code, out = run("--ws", str(self.ws), "check")
         self.assertEqual(code, 1)
         self.assertIn("bare.md: opens with no frontmatter", out)
         self.assertIn("cites up:docs/nope.md, which is not in it", out)
         self.assertIn("cites 'elsewhere', which is not a source here", out)
         self.assertIn("sources.md: not current", out)
-        for f in ("bare.md", "wrong.md", "other.md"):
+        self.assertIn("typed.md: its `name` is not its file's name", out)
+        self.assertIn("typed.md: `metadata.type` is not `reference`", out)
+        for f in ("bare.md", "wrong.md", "other.md", "typed.md"):
             (notes / f).unlink()
         self.assertEqual(run("--ws", str(self.ws), "index")[0], 0)
         index = (self.kdir / "sources.md").read_text()
         self.assertIn("## up", index)
-        self.assertIn("- `up/a.md`: What A says. Load when: reading about A.", index)
+        self.assertIn("- `up/a.md`: What A says; read about A", index)
         code, out = run("--ws", str(self.ws), "check")
         self.assertEqual(code, 0, out)
-        (notes / "a.md").write_text(NOTE.replace("What A says.", "What A says now."))
+        (notes / "a.md").write_text(NOTE.replace("What A says;", "What A says now;"))
         self.assertIn("not current", "\n".join(knowledge.problems(self.ws)))
 
     def test_resolve_says_which_sources_are_behind_or_stale(self):

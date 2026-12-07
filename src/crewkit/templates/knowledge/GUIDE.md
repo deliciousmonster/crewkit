@@ -33,8 +33,10 @@ you mean on every call. The Lead runs it when the owner asks, when `workspace re
 
   ```markdown
   ---
-  summary: One sentence: what the note holds.
-  load_when: when a role should read it, in the words of the work ("designing a write path across nodes")
+  name: <the file's name, without .md>
+  description: "<one line: what it holds and when to read it, specific enough to decide whether to load it>"
+  metadata:
+    type: reference
   sources:
     - {source: <name>, path: <the file, relative to the source's root>}
   ---
