@@ -25,7 +25,8 @@ MAP_CLOSE = "<!-- /map -->"
 BASE: dict = {
     "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
               "decisions": "state/decisions.md", "journal": "journal", "evidence": "evidence", "knowledge": "knowledge",
-              "archive": "archive", "sdlc": "sdlc"},
+              "archive": "archive", "sdlc": "sdlc", "brief": "sdlc/brief.md", "interview": "sdlc/interview.md",
+              "requirements": "sdlc/requirements.md", "design": "sdlc/design", "development": "sdlc/development.md"},
     "files": [{"path": "**/__pycache__/", "kind": "junk", "by": "Python's bytecode cache"},
               {"path": "**/.venv/", "kind": "junk", "by": "a virtualenv a tool made; `uv sync` remakes it"},
               {"path": "**/node_modules/", "kind": "junk", "by": "npm; `npm install` remakes it"},

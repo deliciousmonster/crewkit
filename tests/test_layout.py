@@ -25,6 +25,7 @@ class Layout(unittest.TestCase):
                                "files": [{"path": "sdlc/", "kind": "source", "by": "the crew"}]})
         self.assertEqual((lay.paths["state"], lay.paths["facts"], lay.paths["journal"], lay.paths["map"]),
                          (Path("now.md"), Path("facts.yaml"), Path("journal"), Path("AGENTS.md")))
+        self.assertEqual((lay.paths["sdlc"], lay.paths["interview"]), (Path("sdlc"), Path("sdlc/interview.md")))
         rules = [r["path"] for r in lay.data["files"]]
         self.assertEqual(rules[0], "sdlc/")  # the crew's rule first, and BASE's for that path left out
         self.assertEqual(rules.count("sdlc/"), 1)
