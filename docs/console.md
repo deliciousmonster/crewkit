@@ -116,22 +116,22 @@ A `questions` view reads a provider that prints `{"questions": [{id, topic, ques
 state}]}` and saves each answer by running its `answer` command with the owner's words on stdin, `{id}` and
 `{state}` (answered, or deferred for Not now) filled in. That serves questions left for an owner who wasn't there:
 crewkit's own `sdlc questions` and `sdlc answer` over `sdlc/interview.md`, and a crew's own store, such as employmentcrew's
-fact bank. The rest of this section is about questions a running flow asks.
+fact bank. From here on, this section is about questions a running flow asks.
 
 Every crew flow already asks its owner through `AskUserQuestion`: up to four questions, each with a header, two to
-four options with descriptions, multi-select where answers coexist, and a free "Other" answer. The console renders
-that shape and doesn't ask flows to change.
+four options with descriptions, multi-select where answers coexist, and a free "Other" answer. Rather than ask flows to change,
+the console renders that shape.
 
 Each `flow` run passes a `can_use_tool` callback to the Agent SDK. When the flow calls `AskUserQuestion`, the callback
 writes the questions to the `asks` folder (`<id>.json`: the run, the flow, the questions, asked when), the page shows
-them, and the callback waits. The answers go back as the tool's input, and the flow carries on as if they'd
+them, and the callback waits. When the owner submits, the answers go back as the tool's input, and the flow carries on as if they'd
 answered in a terminal. Any permission the crew's tools mark `ask`, or an act the guard holds for the owner, comes
 through the same callback and shows as an approval: what will happen, where, and Approve or Decline.
 
 Owners answer when they get to it, perhaps the next morning, so a question waits in the `asks` folder, not in memory.
 If the console stops while a run waits, the next start resumes the flow's session from its id, with the answers as
 the owner's next message. Any question older than the crew's limit (a week by default) is closed, and the flow's
-record says it went unanswered. Beside every view the page shows a count of what's waiting on the owner beside every view, so a question asked by a scout run is seen
+record says it went unanswered. Beside every view the page shows a count of what's waiting on the owner, so a question asked by a scout run is seen
 as soon as the owner opens the page.
 
 ## Updates
@@ -152,7 +152,7 @@ Chrome extension. `<crew> console [--ws PATH] [--port N] [--open]` serves one by
 
 ## Forms and secrets
 
-An action may declare fields, which turn its button into a form. A `secret` field is a password box: what the owner
+Fields are optional; declaring them turns an action's button into a form. A `secret` field is a password box: what the owner
 types goes from the page to the server to the command's stdin, as JSON, and nowhere else. It is not in the command's
 arguments (which other processes can read), the run record the page polls, or any file, and the page clears the
 box once it sends. An agent working in the workspace never sees it, because it is never written where the agent
