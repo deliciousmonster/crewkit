@@ -212,6 +212,91 @@ class Web(Base):
         self.assertFalse(knowledge.stale({"name": "s", "fetched": "2020-01-01"}))
 
 
+NOTE = """---
+summary: What A says.
+load_when: reading about A
+sources:
+  - {source: up, path: docs/a.md}
+---
+# A
+"""
+
+
+class Notes(Base):
+    def setUp(self):
+        super().setUp()
+        self.up = upstream(self.root)
+        code, out = run("--ws", str(self.ws), "add", f"file://{self.up}", "--name", "up", "--path", "docs")
+        self.assertEqual(code, 0, out)
+        self.kdir = self.ws / "knowledge"
+
+    def plan(self):
+        return knowledge.plan(self.ws, self.kdir, self.sources()[0])
+
+    def test_plan_lists_every_file_until_done_then_only_what_changed(self):
+        self.assertEqual(self.plan(), ["docs/a.md"])
+        code, out = run("--ws", str(self.ws), "done", "up")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.plan(), [])
+        (self.up / "docs" / "b.md").write_text("# B\n")
+        (self.up / "docs" / "logo.png").write_bytes(b"x")
+        git("rm", "-q", "docs/a.md", cwd=self.up)
+        git("add", "-A", cwd=self.up)
+        git("commit", "-q", "-m", "two", cwd=self.up)
+        run("--ws", str(self.ws), "sync")
+        self.assertEqual(self.plan(), ["docs/a.md (gone)", "docs/b.md"])
+        code, out = run("--ws", str(self.ws), "list")
+        self.assertIn("notes behind", out)
+
+    def test_check_holds_each_note_to_its_frontmatter_and_citations_and_index_writes_the_list(self):
+        notes = self.kdir / "up"
+        notes.mkdir()
+        (notes / "a.md").write_text(NOTE)
+        (notes / "bare.md").write_text("# no frontmatter\n")
+        (notes / "wrong.md").write_text(NOTE.replace("docs/a.md", "docs/nope.md").replace("source: up", "source: up"))
+        (notes / "other.md").write_text(NOTE.replace("source: up", "source: elsewhere"))
+        code, out = run("--ws", str(self.ws), "check")
+        self.assertEqual(code, 1)
+        self.assertIn("bare.md: opens with no frontmatter", out)
+        self.assertIn("cites up:docs/nope.md, which is not in it", out)
+        self.assertIn("cites 'elsewhere', which is not a source here", out)
+        self.assertIn("sources.md: not current", out)
+        for f in ("bare.md", "wrong.md", "other.md"):
+            (notes / f).unlink()
+        self.assertEqual(run("--ws", str(self.ws), "index")[0], 0)
+        index = (self.kdir / "sources.md").read_text()
+        self.assertIn("## up", index)
+        self.assertIn("- `up/a.md`: What A says. Load when: reading about A.", index)
+        code, out = run("--ws", str(self.ws), "check")
+        self.assertEqual(code, 0, out)
+        (notes / "a.md").write_text(NOTE.replace("What A says.", "What A says now."))
+        self.assertIn("not current", "\n".join(knowledge.problems(self.ws)))
+
+    def test_resolve_says_which_sources_are_behind_or_stale(self):
+        self.assertEqual(knowledge.summary(self.ws, self.kdir), {"sources": 1, "stale": [], "behind": ["up"]})
+        run("--ws", str(self.ws), "done", "up")
+        self.assertEqual(knowledge.summary(self.ws, self.kdir)["behind"], [])
+        self.assertIsNone(knowledge.summary(self.root, self.root / "knowledge"))
+
+    def test_a_folder_is_behind_by_what_changed_since_done(self):
+        (self.ws / "ctx").mkdir()
+        (self.ws / "ctx" / "a.md").write_text("a")
+        run("--ws", str(self.ws), "add", "ctx")
+        s = next(s for s in self.sources() if s["name"] == "ctx")
+        self.assertEqual(knowledge.plan(self.ws, self.kdir, s), ["a.md"])
+        run("--ws", str(self.ws), "done", "ctx")
+        s = next(s for s in self.sources() if s["name"] == "ctx")
+        self.assertEqual(knowledge.plan(self.ws, self.kdir, s), [])
+        os.utime(self.ws / "ctx" / "a.md", (2_000_000_000, 2_000_000_000))
+        self.assertEqual(knowledge.plan(self.ws, self.kdir, s), ["a.md"])
+
+    def test_the_guide_is_the_ingest_flow(self):
+        code, out = run("guide")
+        self.assertEqual(code, 0)
+        self.assertIn("# Ingest", out)
+        self.assertIn("knowledge --ws <ws> done <name>", out)
+
+
 class Interviews(Base):
     def test_onboarding_declares_the_sources_answer(self):
         (self.root / "docs").mkdir()

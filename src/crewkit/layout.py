@@ -39,7 +39,9 @@ BASE: dict = {
               {"path": "knowledge/sources/", "kind": "source",
                "by": "crewkit knowledge: each git source's checkout, a submodule pinned by `knowledge sync`"},
               {"path": "state/onboard*.yaml", "kind": "source",
-               "by": "crewkit onboard: the onboarding interview's answers and their record"}],
+               "by": "crewkit onboard: the onboarding interview's answers and their record"},
+              {"path": "knowledge/", "kind": "source",
+               "by": "the crew and the ingest flow: notes, each source's under knowledge/<source>/, and their index"}],
 }
 
 

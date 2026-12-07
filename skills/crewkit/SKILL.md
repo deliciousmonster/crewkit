@@ -64,8 +64,9 @@ parts that need judgment (the flows, the connections, the roles) for the owner t
 4. Run `crewkit new <name> --spec <scratch>/crew.spec.yaml`. It writes the crew into the crews folder as a new git
    repository with one commit: its version-2 `crew.spec.yaml`, the config and frame generated from it, its skill and
    flows, rendered briefs, and a contract test. The domain sources the owner named are declared in its
-   `knowledge/sources.yaml`; fetch them with `crewkit knowledge --crew <crews folder>/<name> sync`, then commit
-   (`git -C <it> add -A && git -C <it> commit -m "knowledge: fetch the domain sources"`).
+   `knowledge/sources.yaml`; fetch them with `crewkit knowledge --crew <crews folder>/<name> sync`, then draw the
+   crew's notes from them with the ingest flow (`crewkit knowledge guide`, run with `--crew`), and commit
+   (`git -C <it> add -A && git -C <it> commit -m "knowledge: the domain sources and their notes"`).
 5. Ask whether to install it for this agent now (`crewkit install <crews folder>/<name> --yes` after showing the
    plan), and separately whether to create a GitHub repository for it. A new repository is private unless the owner
    says otherwise, and is created only with `gh repo create` on their yes.

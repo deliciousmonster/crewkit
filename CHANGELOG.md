@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.47.0 (2026-12-07)
+
+- Knowledge sources, release two: the notes. A source's notes sit in `knowledge/<source>/<topic>.md`, each opening
+  with a summary, a load_when and its citations. `knowledge plan` lists the files to read (only what changed since
+  `knowledge done`), `knowledge index` writes `knowledge/sources.md`, and `knowledge check` (with `lint` and
+  `workspace verify`) fails on a note without its frontmatter, a citation that doesn't resolve, or an out-of-date
+  list. `knowledge guide` prints the ingest flow every crew carries.
+- `workspace resolve` carries a `knowledge` field, `{sources, stale, behind}`, when the workspace declares sources.
+  It replaces the wake row the design named, since the wake hook never runs on a schedule.
+- The layout's BASE gives `knowledge/` a file rule, so a crew's layout needn't name it.
+
+Consumers: have the Lead read `knowledge` from `workspace resolve` and offer `knowledge sync` or the ingest flow
+(`<crew> knowledge guide`) for what it names.
+
 ## 0.46.2 (2026-12-07)
 
 - `examples/examplecrew` regenerated at this version; 0.46.1's was written before its bump, so its own suite failed.

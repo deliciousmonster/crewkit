@@ -1,7 +1,7 @@
 # Knowledge sources
 
-> Approved by the owner on 2026-12-07. Release one (sources) shipped in crewkit 0.46.0; release two (ingest)
-> follows, and the Notes and Ingest sections describe it.
+> Approved by the owner on 2026-12-07. Sources shipped in crewkit 0.46.0, and the notes and the ingest
+> flow in 0.47.0.
 
 Every project starts with an interview, and the facts a crew learns come from the owner's answers. That's enough for a
 job search, where the owner is the source. It isn't enough for a crew pointed at a product whose `docs/` folder
@@ -40,7 +40,7 @@ sources:
     scope: https://docs.example.com/   # only pages under this prefix are crawled
     limit: 500                         # pages, at most
     fetched: 2026-12-07
-    refresh: 7d                        # optional: the wake offers a sync once the source is this old
+    refresh: 7d                        # optional: `workspace resolve` names it as stale once it is this old
   - name: project-docs
     kind: dir
     path: ../docs                # read in place, relative to the workspace (or the crew's clone)
@@ -65,9 +65,10 @@ sources:
 ---
 ```
 
-`knowledge/index.md` is derived: one line a note, from that frontmatter, rewritten by `knowledge index` the way a
-workspace's map is. Each role's prompt names the index, and a role reads a note only when its `load_when` applies.
-When the project index and the domain index both speak to one point, the project note wins, since a project's own
+`knowledge/sources.md` is derived: one line a note, from that frontmatter, rewritten by `knowledge index` the way a
+workspace's map is, and `knowledge check` fails while it is out of date. (It isn't `index.md` because a workspace
+may already keep an `INDEX.md`, and macOS's disk doesn't tell the two apart.) A role reads the list first, then a
+note only when its `load_when` applies. When a project note and a domain note both speak to one point, the project note wins, since a project's own
 decision overrides what its platform does by default.
 
 ## Commands
@@ -80,9 +81,11 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 | `knowledge add <dir \| url> [--name n]` | Adds a source (kind from the argument: a folder, a git URL, or any other URL as `web`) and fetches it |
 | `knowledge list` | Each source, its kind, what was fetched and when, and whether its notes are behind it |
 | `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed |
-| `knowledge plan [name]` | The files changed since `ingested`, for the ingest flow to read (release two) |
-| `knowledge check` | sources.yaml's shape (release one); then every note's frontmatter and citations (release two) |
-| `knowledge index` | Rewrites `knowledge/index.md` (release two) |
+| `knowledge plan [name] [--json]` | The files changed since `ingested` (every file before the first ingest), for the ingest flow to read |
+| `knowledge done <name>` | The notes are drawn: `ingested` moves to what was read |
+| `knowledge check` | sources.yaml's shape, every note's frontmatter and citations, and whether the list is current |
+| `knowledge index` | Rewrites `knowledge/sources.md` |
+| `knowledge guide` | The ingest flow, for the Lead |
 
 ## The interviews
 
@@ -91,13 +94,15 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 
 ## Ingest
 
-Ingest is a flow every crew inherits from crewkit, as it inherits the SDLC. First the Lead runs `knowledge plan`, then
-spawns readers for the changed files, split by folder so the copies do about the same work. Each reader writes or
-updates notes with citations, the Lead runs `knowledge check` and `knowledge index`, and `ingested` moves to the
-commit read. For a big source the first ingest is expensive, and I'd expect the Harper docs to take a few hundred
+Ingest is a flow every crew inherits from crewkit, as it inherits the SDLC, and `<crew> knowledge guide` prints it.
+First the Lead runs `knowledge plan`, then spawns readers for the changed files, split by folder so the copies do
+about the same work. Each reader writes or updates notes with citations, the Lead runs `knowledge check` and
+`knowledge index`, and `knowledge done` moves `ingested` to what was read. For a big source the first ingest is expensive, and I'd expect the Harper docs to take a few hundred
 thousand tokens (an estimate, not measured). After that, a sync that moves a few files costs a few files.
-Live sources stay live through the wake hook: when a crew's sources are older than their `refresh` (say, `7d`), its
-next wake gets a `knowledge sync` row, and the owner decides whether to ingest what moved.
+Live sources stay live through the start of each run. `workspace resolve`, which every Lead runs first, carries a
+`knowledge` field naming the sources older than their `refresh` (say, `7d`) and those with files their notes
+haven't been drawn from, so the Lead offers a sync or an ingest and the owner decides. The design first put this
+in the wake hook, but that hook watches one session's background tasks and never runs on a schedule.
 
 ## Requirements
 
@@ -118,7 +123,8 @@ It ships as two crewkit releases, each followed by both crews. The first is usef
 source is already something a role can read:
 
 1. **Sources.** `sources.yaml`, `add`, `list`, `sync`, the layout's rules for `knowledge/sources/` and the cache, the standard and its checks, and both interview questions. After it, sources can be declared and fetched, though nothing is ingested yet.
-2. **Ingest.** The notes' frontmatter and citations, `plan`, `check`, `index`, the ingest flow, and the wake row for stale sources.
+2. **Ingest.** The notes' frontmatter and citations, `plan`, `done`, `check`, `index`, the ingest flow, and the
+   stale and behind sources in `workspace resolve`.
 
 ## Decisions
 

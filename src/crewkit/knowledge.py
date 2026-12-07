@@ -93,7 +93,7 @@ def problems(home: Path, kdir: Path | None = None) -> list[str]:
         if kind == "web" and (kdir / FOLDER / name).exists():
             out.append(f"{rel}: {name}: its pages are under {FOLDER}/{name}/; a web source's pages stay in the cache "
                        "and are never kept")
-    return out
+    return out + note_problems(home, kdir, sources)
 
 
 # ---- where a source sits ----------------------------------------------------------------------------------------------
@@ -446,6 +446,180 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
         sorted(f"{r} (gone)" for r in set(before) - set(pages))
 
 
+# ---- notes ------------------------------------------------------------------------------------------------------------
+#
+# A source's notes are knowledge/<source>/<topic>.md, each opening with frontmatter that says what it holds, when to
+# read it, and what it was drawn from:
+#
+#   ---
+#   summary: How a table replicates between nodes, and what a write waits for.
+#   load_when: designing anything that writes on more than one node
+#   sources:
+#     - {source: harper-docs, path: docs/replication/overview.md}
+#   ---
+#
+# knowledge/sources.md is derived from that frontmatter by `knowledge index`: one line a note, by source.
+
+INDEX = "sources.md"
+NOT_TEXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".bmp", ".tif", ".tiff", ".woff", ".woff2",
+            ".ttf", ".otf", ".eot", ".zip", ".gz", ".tgz", ".tar", ".jar", ".bin", ".exe", ".dll", ".so", ".dylib",
+            ".mp3", ".mp4", ".mov", ".webm", ".lock", ".pyc", ".class", ".o"}
+FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+
+
+def front(text: str) -> dict | None:
+    m = FRONT.match(text)
+    if not m:
+        return None
+    try:
+        doc = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def notes(kdir: Path, name: str) -> list[Path]:
+    d = Path(kdir) / name
+    return sorted(f for f in d.rglob("*.md") if f.is_file()) if d.is_dir() else []
+
+
+def root_of(home: Path, kdir: Path, source: dict) -> Path:
+    """The folder a source's files are read from: the checkout, the folder, or the cached pages."""
+    return cached(source) if source.get("kind") == "web" else where(home, kdir, source)
+
+
+def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
+    """Every note under a source's folder opens with a summary, a load_when and its citations, and each citation
+    names a declared source and, where that source is here to read, a file in it; the index is current."""
+    home, kdir = Path(home), Path(kdir)
+    named = {str(s.get("name")): s for s in sources}
+    out = []
+    for s in sources:
+        for f in notes(kdir, str(s.get("name"))):
+            rel = f.relative_to(home)
+            fm = front(f.read_text())
+            if fm is None:
+                out.append(f"{rel}: opens with no frontmatter (summary, load_when, sources)")
+                continue
+            out += [f"{rel}: no `{k}`" for k in ("summary", "load_when") if not str(fm.get(k) or "").strip()]
+            cites = fm.get("sources")
+            if not isinstance(cites, list) or not cites:
+                out.append(f"{rel}: cites nothing; `sources:` names each file a claim came from")
+                continue
+            for c in cites:
+                c = c if isinstance(c, dict) else {}
+                src, path = named.get(str(c.get("source"))), str(c.get("path") or "")
+                if src is None:
+                    out.append(f"{rel}: cites {c.get('source')!r}, which is not a source here")
+                elif not path:
+                    out.append(f"{rel}: a citation of {src['name']} names no path")
+                elif (root := root_of(home, kdir, src)).is_dir() and not (root / path).exists():
+                    out.append(f"{rel}: cites {src['name']}:{path}, which is not in it")
+    index = kdir / INDEX
+    if (index.is_file() or any(notes(kdir, str(s.get("name"))) for s in sources)) and \
+            (not index.is_file() or index.read_text() != index_text(home, kdir, sources)):
+        out.append(f"{index.relative_to(home)}: not current; `knowledge index` rewrites it")
+    return out
+
+
+def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
+    lines = ["# Knowledge sources", "",
+             "<!-- Rewritten by `knowledge index` from sources.yaml and each note's frontmatter; never by hand. -->", "",
+             "Read a note when its load-when applies. On one point, a workspace's note outranks the crew's (its "
+             "domain).", ""]
+    for s in sources:
+        where_ = s.get("url") or s.get("path")
+        at = f", at {str(s['commit'])[:7]}" if s.get("commit") else (f", fetched {s['fetched']}" if s.get("fetched") else "")
+        lines += [f"## {s.get('name')}", "", f"{s.get('kind')}: {where_}{at}.", ""]
+        found = notes(kdir, str(s.get("name")))
+        for f in found:
+            fm = front(f.read_text()) or {}
+            summary, when = " ".join(str(fm.get("summary") or "").split()), " ".join(str(fm.get("load_when") or "").split())
+            lines.append(f"- `{f.relative_to(kdir)}`: {summary} Load when: {when}.")
+        lines += (["- no notes yet; the ingest flow (`knowledge guide`) draws them"] if not found else []) + [""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def write_index(home: Path, kdir: Path) -> Path:
+    f = Path(kdir) / INDEX
+    f.write_text(index_text(home, kdir, load(kdir)))
+    return f
+
+
+def plan(home: Path, kdir: Path, source: dict) -> list[str]:
+    """The files of a source to read for its notes: those changed since `ingested` (every file before the first
+    ingest), less images, fonts, archives and binaries; a removed file as `<path> (gone)`."""
+    root, kind = root_of(home, kdir, source), source.get("kind")
+    if not root.is_dir():
+        return []
+    keep = (lambda p: Path(p.removesuffix(" (gone)")).suffix.lower() not in NOT_TEXT)
+    ingested = source.get("ingested")
+    if kind == "git":
+        if not source.get("commit") or str(ingested) == str(source["commit"]):
+            return []
+        paths = [str(p) for p in source.get("paths") or []]
+        if ingested:
+            out = []
+            for line in _git(["diff", "--name-status", str(ingested), "HEAD", "--", *paths], cwd=root).stdout.splitlines():
+                status, _, name = line.partition("\t")
+                name = name.split("\t")[-1]
+                out.append(f"{name} (gone)" if status.startswith("D") else name)
+        else:
+            out = _git(["ls-files", "--", *paths], cwd=root).stdout.splitlines()
+    elif kind == "web":
+        pages = json.loads((root / "pages.json").read_text()) if (root / "pages.json").is_file() else {}
+        snap = root / "pages.ingested.json"
+        before = json.loads(snap.read_text()) if snap.is_file() and ingested else {}
+        out = [r for r, p in pages.items() if (before.get(r) or {}).get("sha") != p.get("sha")]
+        out += [f"{r} (gone)" for r in before if r not in pages]
+    else:
+        since = dt.datetime.fromisoformat(str(ingested)).timestamp() if ingested else 0.0
+        out = [str(f.relative_to(root)) for f in sorted(root.rglob("*"))
+               if f.is_file() and not any(part.startswith(".") for part in f.relative_to(root).parts)
+               and f.stat().st_mtime > since]
+    return sorted(p for p in out if p and keep(p))
+
+
+def done(home: Path, kdir: Path, source: dict) -> None:
+    """The notes are drawn from what `plan` listed: `ingested` moves to what was read."""
+    kind = source.get("kind")
+    if kind == "git":
+        if not source.get("commit"):
+            raise Refused(f"{source['name']}: not fetched; `knowledge sync` first")
+        source["ingested"] = source["commit"]
+    elif kind == "web":
+        root = cached(source)
+        if not (root / "pages.json").is_file():
+            raise Refused(f"{source['name']}: not fetched; `knowledge sync` first")
+        (root / "pages.ingested.json").write_text((root / "pages.json").read_text())
+        source["ingested"] = source.get("fetched")
+    else:
+        source["ingested"] = dt.datetime.now().isoformat()
+
+
+def summary(home: Path, kdir: Path) -> dict | None:
+    """For `workspace resolve`: how many sources, which are older than their refresh, and which have files their
+    notes have not been drawn from. None when the home declares no sources."""
+    if not path_of(kdir).is_file():
+        return None
+    try:
+        sources = load(kdir)
+    except Refused:
+        return None
+    behind = []
+    for s in sources:
+        try:
+            if plan(home, kdir, s):
+                behind.append(s["name"])
+        except Refused:
+            continue
+    return {"sources": len(sources), "stale": [s["name"] for s in sources if stale(s)], "behind": behind}
+
+
+def guide() -> str:
+    return (Path(__file__).parent / "templates" / "knowledge" / "GUIDE.md").read_text()
+
+
 # ---- reading them back ------------------------------------------------------------------------------------------------
 
 def rows(home: Path, kdir: Path) -> list[str]:
@@ -467,7 +641,7 @@ def rows(home: Path, kdir: Path) -> list[str]:
         if s.get("refresh") and stale(s):
             state += f"; older than {s['refresh']}"
         notes = "no notes yet" if not s.get("ingested") else (
-            "notes current" if s.get("ingested") in (s.get("commit"), s.get("fetched")) else "notes behind")
+            "notes behind" if plan(home, kdir, s) else "notes current")
         out.append(f"{name:<20} {kind:<4} {shown}\n{'':<25} {state}; {notes}")
     return out
 
@@ -494,7 +668,14 @@ def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
     p = sub.add_parser("sync", help="fetch each source (or the one named) and list what changed")
     p.add_argument("name", nargs="?")
     p.add_argument("--force", action="store_true", help="web: recrawl even when it is not yet stale")
-    sub.add_parser("check", help="sources.yaml's shape")
+    p = sub.add_parser("plan", help="the files to read for each source's notes: those changed since its last ingest")
+    p.add_argument("name", nargs="?")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("done", help="the notes are drawn: move the source's `ingested` to what was read")
+    p.add_argument("name")
+    sub.add_parser("check", help="sources.yaml's shape, every note's frontmatter and citations, and the index")
+    sub.add_parser("index", help=f"rewrite knowledge/{INDEX} from the notes' frontmatter")
+    sub.add_parser("guide", help="the ingest flow: how the Lead and its readers draw notes from the sources")
     return ap
 
 
@@ -518,10 +699,35 @@ def main(argv: list[str] | None = None, home_of=None, kdir_of=None, prog: str = 
 
 
 def _run(a: argparse.Namespace, home: Path, kdir: Path) -> int:
+    if a.cmd == "guide":
+        print(guide(), end="")
+        return 0
+    if a.cmd == "index":
+        print(f"wrote {write_index(home, kdir)}")
+        return 0
+    if a.cmd in ("plan", "done"):
+        sources = load(kdir)
+        picked = [s for s in sources if not a.name or s.get("name") == a.name]
+        if a.name and not picked:
+            raise Refused(f"{a.name}: no such source; `knowledge list`")
+        if a.cmd == "done":
+            done(home, kdir, picked[0])
+            save(kdir, sources)
+            print(f"{a.name}: ingested at {picked[0]['ingested']}")
+            return 0
+        found = [{"name": s["name"], "kind": s["kind"], "root": str(root_of(home, kdir, s)),
+                  "files": plan(home, kdir, s)} for s in picked]
+        if a.json:
+            print(json.dumps({"sources": found}, indent=1))
+        for f in [] if a.json else found:
+            print(f"{f['name']} ({f['kind']}, {f['root']}): " + (f"{len(f['files'])} files to read" if f["files"]
+                                                                 else "notes current"))
+            print("".join(f"  {x}\n" for x in f["files"]), end="")
+        return 0
     if a.cmd == "check":
-        found = problems(home, kdir)
-        print("\n".join(found) or f"knowledge: {len(load(kdir))} sources hold their shape")
-        return 1 if found else 0
+        off = problems(home, kdir)
+        print("\n".join(off) or f"knowledge: {len(load(kdir))} sources and their notes hold their shape")
+        return 1 if off else 0
     if a.cmd == "list":
         print("\n".join(rows(home, kdir)) or f"knowledge: no sources in {path_of(kdir)}; `knowledge add <dir | url>`")
         return 0
@@ -580,5 +786,5 @@ def onboarded(ws: Path, answers: dict, kdir: Path | None = None) -> list[str]:
     return out
 
 
-__all__ = ["KINDS", "Refused", "crawl", "declare", "load", "main", "onboarded", "problems", "rows", "save", "stale",
-           "sync_one", "to_markdown"]
+__all__ = ["KINDS", "Refused", "crawl", "declare", "done", "front", "guide", "index_text", "load", "main", "notes",
+           "onboarded", "plan", "problems", "rows", "save", "stale", "summary", "sync_one", "to_markdown", "write_index"]

@@ -185,7 +185,8 @@ requirements the owner signs, the design and the development plan. `<crew> sdlc 
 
 A crew knows its domain and a workspace knows its project from the sources each declares in
 `knowledge/sources.yaml`: folders, git repositories and documentation sites, which `<crew> knowledge sync` keeps
-current. `crewkit new` and every crew's onboarding ask for them ([docs/knowledge.md](docs/knowledge.md)).
+current. An ingest flow every crew carries (`<crew> knowledge guide`) draws notes from them, each citing the file
+it came from. `crewkit new` and every crew's onboarding ask for them ([docs/knowledge.md](docs/knowledge.md)).
 
 ## Development
 
