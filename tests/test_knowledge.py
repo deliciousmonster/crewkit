@@ -371,5 +371,47 @@ class Interviews(Base):
         self.assertIn("knowledge: a list", "\n".join(crewspec.check(spec | {"knowledge": "x"})))
 
 
+
+class Outline(unittest.TestCase):
+    def test_every_page_is_indexed_with_links_to_the_original(self):
+        home = Path(tempfile.mkdtemp())
+        kdir = home / "knowledge"
+        docs = home / "docs"
+        (docs / "guide").mkdir(parents=True)
+        (docs / "guide" / "start.md").write_text("# Start | Docs\n\n## Install\n\n```\n# not a heading\n```\n### On macOS\n"
+                                                 "## Install\n")
+        (docs / "top.md").write_text("no heading here\n")
+        knowledge.save(kdir, [{"name": "local", "kind": "dir", "path": "docs"}])
+        written = knowledge.outline(home, kdir, knowledge.load(kdir)[0])
+        self.assertEqual(sorted(w.name for w in written), ["outline-guide.md", "outline-top.md"])
+        text = (kdir / "local" / "outline-guide.md").read_text()
+        self.assertIn("- [Start](../../docs/guide/start.md) `guide/start.md`", text)
+        self.assertIn("  - [Install](../../docs/guide/start.md#install)", text)
+        self.assertIn("    - [On macOS](../../docs/guide/start.md#on-macos)", text)
+        self.assertNotIn("not a heading", text)
+        self.assertIn("  - [Install](../../docs/guide/start.md#install-1)", text)
+        self.assertIn("1 page (Start)", text)
+        self.assertIn("- [top](../../docs/top.md)", (kdir / "local" / "outline-top.md").read_text())
+        (docs / "guide" / "start.md").unlink()
+        (docs / "guide").rmdir()
+        knowledge.outline(home, kdir, knowledge.load(kdir)[0])
+        self.assertFalse((kdir / "local" / "outline-guide.md").exists())  # its folder is gone
+        knowledge.write_index(home, kdir)
+        self.assertEqual(knowledge.problems(home, kdir), [])
+
+    def test_a_big_folder_splits_by_subfolder(self):
+        files = [f"connectors/{c}/p{i}.md" for c in ("a", "b") for i in range(80)] + ["connectors/c/x.md", "x.md"]
+        got = knowledge.groups(files)
+        self.assertEqual(sorted(got), ["connectors-a", "connectors-b", "connectors-more", "top"])
+
+    def test_web_links_are_the_pages_own(self):
+        src = {"name": "w", "kind": "web", "url": "https://d.example/"}
+        self.assertEqual(knowledge.link_of(src, "a.md", Path("/r"), Path("/k"), {"a.md": {"url": "https://d.example/a"}}),
+                         "https://d.example/a")
+        git = {"name": "g", "kind": "git", "url": "https://github.com/o/r.git", "commit": "abc"}
+        self.assertEqual(knowledge.link_of(git, "d/x.md", Path("/r"), Path("/k"), {}),
+                         "https://github.com/o/r/blob/abc/d/x.md")
+
+
 if __name__ == "__main__":
     unittest.main()

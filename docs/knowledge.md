@@ -82,6 +82,13 @@ sources:
 ---
 ```
 
+Two kinds of note sit in a source's folder. `knowledge outline` writes an index of the whole source, one
+`outline-<folder>.md` for each of its folders, listing every page's title and sections. Each links to the live
+page, to the file on GitHub at the pinned commit, or to the file itself for a folder. Readers write the rest: an
+index of one topic with detail on its key points, each point linked to its place in the original. On 2026-12-07 the
+owner chose the outline alone for the two 2,000-page vendor sites, about 12M tokens to read in full, with topic
+notes written later as the work reaches each area.
+
 The design first gave these notes a `summary` and a `load_when` of their own. But a workspace's `knowledge/` already
 held 249 notes in the other shape, and two shapes in one folder is the duplication the standard forbids, so the
 source notes took the workspace's.
@@ -102,6 +109,7 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 | `knowledge add <dir \| url> [--name n]` | Adds a source (kind from the argument: a folder, a git URL, or any other URL as `web`) and fetches it |
 | `knowledge list` | Each source, its kind, what was fetched and when, and whether its notes are behind it |
 | `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed |
+| `knowledge outline [name]` | Writes `outline-<folder>.md` for every folder of a source: each page's title and sections, linked to the original. No reader, no tokens |
 | `knowledge plan [name] [--json]` | The files changed since `ingested` (every file before the first ingest), for the ingest flow to read |
 | `knowledge done <name>` | The notes are drawn: `ingested` moves to what was read |
 | `knowledge credential <name> <path> --use <how>` | Names the key a workspace source connects with ([credentials](credentials.md)); `--clear` drops it |

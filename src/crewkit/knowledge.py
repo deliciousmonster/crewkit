@@ -668,6 +668,128 @@ def write_index(home: Path, kdir: Path) -> Path:
     return f
 
 
+# ---- the outline: an index of the whole source, written by crewkit, no reader needed --------------------------------
+
+OUTLINE = "outline-"  # an outline note's file name starts with this; `knowledge outline` owns every such file
+BIG = 150  # a folder with more pages than this is outlined by its subfolders
+SMALL = 8  # subfolders with fewer pages than this share one note
+HEADING = re.compile(r"^(#{1,3})\s+(.+?)\s*$")
+ANCHOR = re.compile(r"\[\u200b?\]\((\S+?)\)")
+
+
+def every_file(home: Path, kdir: Path, source: dict) -> list[str]:
+    """Every text file of a source, as `plan` lists them before the first ingest."""
+    return [f for f in plan(home, kdir, {**source, "ingested": None, "commit": source.get("commit") or "x"})
+            if not f.endswith(" (gone)")]
+
+
+def link_of(source: dict, rel: str, root: Path, note_dir: Path, pages: dict) -> str:
+    """Where a file can be read at its original location: the page's URL, the file on GitHub at the pinned commit,
+    or (a folder, or a repository elsewhere) the file's path from the note."""
+    kind, url = source.get("kind"), str(source.get("url") or "")
+    if kind == "web":
+        return str((pages.get(rel) or {}).get("url") or url)
+    m = re.match(r"^(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$", url) if kind == "git" else None
+    if m and source.get("commit"):
+        return f"https://github.com/{m.group(1)}/blob/{source['commit']}/{rel}"
+    return os.path.relpath(Path(root).resolve() / rel, Path(note_dir).resolve())
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "top"
+
+
+def sections(text: str, base: str) -> tuple[str, list[tuple[str, str]]]:
+    """(title, [(heading, link)]) of a markdown page: its first heading, and its second- and third-level headings,
+    each linked to its anchor (the page's own anchor link where it carries one)."""
+    title, fence = "", False
+    found: list[tuple[str, str]] = []
+    seen: dict[str, int] = {}  # a repeated heading's anchor is numbered, as GitHub numbers it
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fence = not fence
+        m = None if fence else HEADING.match(line)
+        if not m:
+            continue
+        anchor = ANCHOR.search(m.group(2))
+        words = " ".join(ANCHOR.sub("", m.group(2)).replace("\u200b", "").split()).strip("# ")
+        if not words:
+            continue
+        if not title and len(m.group(1)) == 1:
+            title = re.split(r"\s+\|\s+", words)[0]
+            continue
+        if len(m.group(1)) in (2, 3) and len(found) < 24:
+            slug = _slug(words)
+            n, seen[slug] = seen.get(slug, 0), seen.get(slug, 0) + 1
+            link = anchor.group(1) if anchor else f"{base}#{slug}{f'-{n}' if n else ''}"
+            found.append(("  " * (len(m.group(1)) - 2) + words, link))
+    return title, found
+
+
+def groups(files: list[str]) -> dict[str, list[str]]:
+    """The files by folder, a big folder by its subfolders and its small subfolders together."""
+    out: dict[str, list[str]] = {}
+    for f in files:
+        out.setdefault(f.split("/")[0] if "/" in f else "top", []).append(f)
+    for top in [k for k, v in out.items() if len(v) > BIG]:
+        subs: dict[str, list[str]] = {}
+        for f in out.pop(top):
+            parts = f.split("/")
+            subs.setdefault(f"{top}-{parts[1]}" if len(parts) > 2 else top, []).append(f)
+        for k, v in subs.items():
+            out.setdefault(k if len(v) >= SMALL or k == top else f"{top}-more", []).extend(v)
+    return {k: sorted(v) for k, v in sorted(out.items())}
+
+
+def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
+    """Write `knowledge/<source>/outline-<folder>.md` for every folder of the source: each page's title and
+    sections, linked to the original. Rewrites every outline note, and removes those whose folder is gone."""
+    home, kdir = Path(home), Path(kdir)
+    root, name = root_of(home, kdir, source), str(source["name"])
+    if not root.is_dir():
+        raise Refused(f"{name}: nothing fetched yet; `knowledge sync {name}` first")
+    pages = json.loads((root / "pages.json").read_text()) if (root / "pages.json").is_file() else {}
+    files = every_file(home, kdir, source)
+    if source.get("kind") == "web" and source.get("via"):
+        files = [Path(str(source["copy"])).name]
+    files = [f for f in files if Path(f).suffix.lower() in (".md", ".markdown", ".txt", ".rst", "")] or files
+    folder = kdir / name
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for group, members in groups(files).items():
+        note = folder / f"{OUTLINE}{_slug(group)}.md"
+        lines, cites, titles = [], [], []
+        for rel in members:
+            f = root / rel
+            text = f.read_text(errors="replace") if f.is_file() else ""
+            base = link_of(source, rel, root, folder, pages)
+            here = os.path.relpath(f.resolve(), folder.resolve()) if source.get("via") else base  # a flow's copy: its sections are here
+            title, heads = sections(text, here)
+            title = title or Path(rel).stem.replace("-", " ").replace("_", " ")
+            titles.append(title)
+            cites.append({"source": name, "path": rel})
+            lines.append(f"- [{title}]({base})" + (f" `{rel}`" if source.get("kind") != "web" else ""))
+            lines += [f"  - [{h.lstrip()}]({link})" if not h.startswith("  ") else f"    - [{h.lstrip()}]({link})"
+                      for h, link in heads]
+        shown = "; ".join(dict.fromkeys(titles[:4]))
+        fm = {"name": note.stem,
+              "description": f"Index of {name}, {group}: {len(members)} {'page' if len(members) == 1 else 'pages'} ({shown}"
+                             f"{', and more' if len(members) > 4 else ''}), each with its sections, linked to the "
+                             "original; read to find where the source covers a topic",
+              "metadata": {"type": "reference"}, "generated": "knowledge outline"}
+        body = (f"# {name}: {group}\n\nWritten by `knowledge outline` from every page of this folder; never edit it. "
+                "Each entry links to the original, and each section to its place on the page. The notes beside this "
+                "one carry the detail on key points.\n\n" + "\n".join(lines) + "\n")
+        cited = "".join(f"  - {{source: {json.dumps(c['source'])}, path: {json.dumps(c['path'])}}}\n" for c in cites)
+        note.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, width=10_000)
+                        + "sources:\n" + cited + "---\n\n" + body)
+        written.append(note)
+    for old in folder.glob(f"{OUTLINE}*.md"):
+        if old not in written:
+            old.unlink()
+    return written
+
+
 def plan(home: Path, kdir: Path, source: dict) -> list[str]:
     """The files of a source to read for its notes: those changed since `ingested` (every file before the first
     ingest), less images, fonts, archives and binaries; a removed file as `<path> (gone)`."""
@@ -802,6 +924,8 @@ def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("done", help="the notes are drawn: move the source's `ingested` to what was read")
     p.add_argument("name")
+    p = sub.add_parser("outline", help="write each source's index: every page's title and sections, linked to the original")
+    p.add_argument("name", nargs="?")
     p = sub.add_parser("credential", help="name the file a source connects with (crewkit reads it; no agent does)")
     p.add_argument("name")
     p.add_argument("path", nargs="?", help="the file, under one of the workspace's `credentials:` locations")
@@ -865,6 +989,13 @@ def credential(home: Path, kdir: Path, settings: Path | None, name: str, path: s
 
 
 def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = None) -> int:
+    if a.cmd == "outline":
+        for s in [s for s in load(kdir) if not a.name or s.get("name") == a.name]:
+            written = outline(home, kdir, s)
+            cited = sum(len((front(w.read_text()) or {}).get("sources") or []) for w in written)
+            print(f"{s['name']}: {len(written)} outline notes, from {cited} files")
+        write_index(home, kdir)
+        return 0
     if a.cmd == "credential":
         s = credential(home, kdir, settings, a.name, a.path, a.use, a.clear)
         print(f"{s['name']}: " + (f"connects with the {s['credential']['use']} at {s['credential']['path']}"

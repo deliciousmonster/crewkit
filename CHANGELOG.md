@@ -4,6 +4,18 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.52.0 (2026-12-07)
+
+- `knowledge outline [name]` indexes a whole source without a reader: one `knowledge/<source>/outline-<folder>.md`
+  for each folder (a folder of more than 150 pages by its subfolders), listing every page's title and its second-
+  and third-level sections, each linked to the original: the live page and its anchors for a site, the file on
+  GitHub at the pinned commit for a repository, the file itself for a folder, and the saved copy's sections for a
+  page a crew flow reads. Run after every sync; the next run rewrites it.
+- The ingest guide's notes are an index of their topic with detail on its key points, each point linked to its
+  place in the original, copied from the outline. A note's name never starts with `outline-`.
+
+Consumers: none; `knowledge outline` is new, and the guide says when to run it.
+
 ## 0.51.0 (2026-12-07)
 
 - The browser (docs/browser.md). Every onboarding asks whether Claude in Chrome is installed, and
