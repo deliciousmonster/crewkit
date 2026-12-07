@@ -127,13 +127,14 @@ EDGE = r"(?<![\w./~-]){}(?![\w-]|\.[\w-])"  # a whole path: not another path's t
 
 def _sdlc(planned: dict, layout: Layout) -> dict:
     """Add a scaffold step for each missing SDLC deliverable, and a review line for each draft source found."""
-    from crewkit.sdlc import DELIVERABLES, md_files, template_text
+    from crewkit.sdlc import DELIVERABLES, FOLDER, md_files, template_text
 
     ws = planned["ws"]
-    missing = [rel for rel in DELIVERABLES if not os.path.lexists(ws / rel)]
+    missing = [rel for rel in DELIVERABLES if not os.path.lexists(ws / FOLDER / rel)]
     if not missing:
         return planned
-    planned["steps"] = [*planned["steps"], *({"kind": "scaffold", "to": ws / rel, "text": template_text(rel)} for rel in missing)]
+    planned["steps"] = [*planned["steps"], *({"kind": "scaffold", "to": ws / FOLDER / rel, "text": template_text(rel)}
+                                             for rel in missing)]
     planned["review"] = [r for r in planned["review"] if "nothing to do" not in r]
     found = list(md_files(ws)) if layout.sdlc_sources else []
     for pattern, into in layout.sdlc_sources.items():

@@ -65,12 +65,12 @@ class ReviewRound1(unittest.TestCase):
             sdlc.approve(p, "design", "owner", "ok")
 
     def test_approve_acceptance_needs_every_task_done(self):
-        p = build(self.tmp / "a", "development")
+        p = build(self.tmp / "a/sdlc", "development")
         with self.assertRaisesRegex(sdlc.Refused, "stage development"):
             sdlc.approve(p, "acceptance", "owner", "ok")
         out = io.StringIO()
         with contextlib.redirect_stderr(out):
-            self.assertEqual(cli(["--ws", str(p), "approve", "acceptance", "--words", "ok"]), 1)
+            self.assertEqual(cli(["--ws", str(p.parent), "approve", "acceptance", "--words", "ok"]), 1)
         self.assertIn("stage development", out.getvalue())
 
     def test_a_gate_signed_before_its_stage_is_out_of_order(self):
@@ -119,11 +119,11 @@ class ReviewRound1(unittest.TestCase):
         self.assertEqual(codes(p).get("unreadable"), "error")
 
     def test_an_existing_project_is_chosen(self):
-        build(self.tmp / "projects/a", "brief")
+        build(self.tmp / "sdlc/a", "brief")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli(["--ws", str(self.tmp), "--project", "a", "status"]), 0)
-        self.assertIn("projects/a: stage brief", out.getvalue())
+        self.assertIn("sdlc/a: stage brief", out.getvalue())
 
     def test_a_bad_rev_refuses_a_cr_approval(self):
         p = self.signed()

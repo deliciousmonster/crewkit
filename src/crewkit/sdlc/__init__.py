@@ -1,6 +1,7 @@
 """The agent SDLC every crew follows: five deliverables per project, three owner gates, and a lint over them.
 
-A project is a folder holding `brief.md`: the workspace root, or `projects/<slug>/` under it. Everything here reads
+The deliverables live in the workspace's `sdlc/` folder. A project is a folder holding `brief.md`: `sdlc/` itself, or
+`sdlc/<slug>/` when a workspace holds several. Everything here reads
 only the deliverables, never `journal/`, `evidence/` or `archive/`, so it costs the same in any size of workspace.
 """
 from __future__ import annotations
@@ -19,13 +20,14 @@ STAGES = ("brief", "interview", "requirements", "design", "development", "accept
 GATES = {"requirements": "G1", "design": "G2", "acceptance": "G3"}
 DELIVERABLES = ("brief.md", "interview.md", "requirements.md", "design/index.md", "design/feedback.md", "development.md")
 HISTORY = ("journal", "evidence", "archive")
+FOLDER = "sdlc"  # the workspace's folder for the deliverables
 SDLC_MAP = {
-    "brief.md": "The owner's narrative of what to deliver: informal requirements, sources, outputs, constraints.",
-    "interview.md": "The agent's questions and the owner's quoted answers, one Q-n entry each.",
-    "requirements.md": "REQ-n entries with success and acceptance, the owner's sign-off, and change requests.",
-    "design/": "The design the owner reviews as a set: index.md, one doc per component, feedback.md by round.",
-    "development.md": "TASK-n rows tracked to done, acceptance per requirement, and the delivery sign-off.",
-    "projects/<slug>/": "The same five deliverables for each project when a workspace holds several.",
+    "sdlc/brief.md": "The owner's narrative of what to deliver: informal requirements, sources, outputs, constraints.",
+    "sdlc/interview.md": "The agent's questions and the owner's quoted answers, one Q-n entry each.",
+    "sdlc/requirements.md": "REQ-n entries with success and acceptance, the owner's sign-off, and change requests.",
+    "sdlc/design/": "The design the owner reviews as a set: index.md, one doc per component, feedback.md by round.",
+    "sdlc/development.md": "TASK-n rows tracked to done, acceptance per requirement, and the delivery sign-off.",
+    "sdlc/<slug>/": "The same five deliverables for each project when a workspace holds several.",
 }
 
 
@@ -59,12 +61,11 @@ def guide() -> str:
 
 
 def projects(ws: Path) -> list[Path]:
-    """Each folder holding a brief.md: the workspace itself, then projects/* in name order."""
-    ws = Path(ws)
-    found = [ws] if (ws / "brief.md").is_file() else []
-    sub = ws / "projects"
-    if sub.is_dir():
-        found += sorted(p for p in sub.iterdir() if p.is_dir() and (p / "brief.md").is_file())
+    """Each folder holding a brief.md: the workspace's sdlc/, then sdlc/* in name order."""
+    base = Path(ws) / FOLDER
+    found = [base] if (base / "brief.md").is_file() else []
+    if base.is_dir():
+        found += sorted(p for p in base.iterdir() if p.is_dir() and (p / "brief.md").is_file())
     return found
 
 
@@ -425,8 +426,8 @@ def line(ws: Path) -> str:
     """One line for a SessionStart hook: each project's stage and next gate."""
     found = projects(ws)
     if not found:
-        return "sdlc: no brief.md in this workspace; `sdlc init` starts one."
-    return " | ".join(f"sdlc {p.name if p != Path(ws) else 'project'}: {Set(p).stage()}; next: {next_gate(p)}" for p in found)
+        return "sdlc: no sdlc/brief.md in this workspace; `sdlc init` starts one."
+    return " | ".join(f"sdlc {p.name if p != Path(ws) / FOLDER else 'project'}: {Set(p).stage()}; next: {next_gate(p)}" for p in found)
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
@@ -452,5 +453,5 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     return code
 
 
-__all__ = ["DELIVERABLES", "SDLC_MAP", "STAGES", "Finding", "Refused", "Status", "approve", "change", "crew_main", "guide", "line",
+__all__ = ["DELIVERABLES", "FOLDER", "SDLC_MAP", "STAGES", "Finding", "Refused", "Status", "approve", "change", "crew_main", "guide", "line",
            "next_gate", "projects", "retire", "scaffold", "status"]

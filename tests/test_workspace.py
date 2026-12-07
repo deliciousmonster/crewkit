@@ -57,20 +57,21 @@ class Workspace(Base):
         self.assertEqual(workspace.policy(self.repo, ws)["commit"], "ask")
 
     def test_init_with_sdlc_writes_the_six_deliverables_and_overwrites_none(self):
-        put(self.template, "brief.md", "the crew's own brief\n")
+        put(self.template, "sdlc/brief.md", "the crew's own brief\n")
         ws = self.repo / "agents/dev"
-        put(ws, "development.md", "mine\n")
+        put(ws, "sdlc/development.md", "mine\n")
         written = workspace.init(self.repo, ws, self.template, sdlc=True)
-        self.assertEqual(sorted(w for w in written if w in sdlc.DELIVERABLES),
-                         ["brief.md", "design/feedback.md", "design/index.md", "interview.md", "requirements.md"])
-        self.assertEqual((ws / "brief.md").read_text(), "the crew's own brief\n")
-        self.assertEqual((ws / "development.md").read_text(), "mine\n")
+        self.assertEqual(sorted(w for w in written if w.startswith("sdlc/")),
+                         ["sdlc/brief.md", "sdlc/design/feedback.md", "sdlc/design/index.md", "sdlc/interview.md",
+                          "sdlc/requirements.md"])
+        self.assertEqual((ws / "sdlc/brief.md").read_text(), "the crew's own brief\n")
+        self.assertEqual((ws / "sdlc/development.md").read_text(), "mine\n")
         self.assertEqual(workspace.init(self.repo, ws, self.template, sdlc=True), [])
 
     def test_init_without_sdlc_writes_no_deliverable(self):
         ws = self.repo / "agents/dev"
         workspace.init(self.repo, ws, self.template)
-        self.assertFalse(any((ws / rel).exists() for rel in sdlc.DELIVERABLES))
+        self.assertFalse((ws / sdlc.FOLDER).exists())
 
     def test_vcs_and_workdir(self):
         self.assertEqual(workspace.vcs_of(self.tmp / "template"), "none")
@@ -228,19 +229,20 @@ class SdlcMigrate(Base):
         ws = self.repo / "agents"
         hybrid = "# Brief\n\nThe mission.\n\n## Questions and answers\n\n| Q | A |\n"
         put(ws, "state.md", "# State\n\nThe plan: targets/demo/PLAN.md.\n")
-        put(ws, "brief.md", hybrid)
+        put(ws, "sdlc/brief.md", hybrid)
         put(ws, "targets/demo/PLAN.md", "# Plan\n")
         put(ws, "journal/2026-10-01.md", "Wrote targets/demo/PLAN.md.\n")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-qm", "init")
         layout = Layout("agents", self.template, marker="state.md", sdlc=True,
-                        sdlc_sources={"**/PLAN.md": "design/index.md", "**/plan-*.md": "development.md"})
+                        sdlc_sources={"**/PLAN.md": "sdlc/design/index.md", "**/plan-*.md": "sdlc/development.md"})
         before = snapshot(ws)
         planned = migrate.plan(self.repo, layout)
         self.assertEqual(sorted(str(s["to"].relative_to(ws)) for s in planned["steps"]),
-                         ["design/feedback.md", "design/index.md", "development.md", "interview.md", "requirements.md"])
+                         ["sdlc/design/feedback.md", "sdlc/design/index.md", "sdlc/development.md", "sdlc/interview.md",
+                          "sdlc/requirements.md"])
         self.assertEqual({s["kind"] for s in planned["steps"]}, {"scaffold"})
-        self.assertIn("targets/demo/PLAN.md: draft source for design/index.md; `sdlc retire targets/demo/PLAN.md` once drafted",
+        self.assertIn("targets/demo/PLAN.md: draft source for sdlc/design/index.md; `sdlc retire targets/demo/PLAN.md` once drafted",
                       planned["review"])
         self.assertIn("scaffold: 5", migrate.summary(planned))
         migrate.apply(planned)
@@ -249,7 +251,7 @@ class SdlcMigrate(Base):
         sdlc.retire(ws, ["targets/demo/PLAN.md"])
         self.assertIn("archive/pre-sdlc/targets/demo/PLAN.md", (ws / "state.md").read_text())
         self.assertIn("Wrote targets/demo/PLAN.md.", (ws / "journal/2026-10-01.md").read_text())
-        self.assertEqual((ws / "brief.md").read_text(), hybrid)
+        self.assertEqual((ws / "sdlc/brief.md").read_text(), hybrid)
         rerun = migrate.plan(self.repo, layout)
         self.assertEqual(rerun["steps"], [])
         self.assertEqual([r for r in rerun["review"] if "draft source" in r], [])

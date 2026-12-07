@@ -20,10 +20,10 @@ class Usage(Exception):
 
 def chosen(ws: Path, slug: str | None, *, all_ok: bool, create: bool = False) -> list[Path]:
     if slug is None:
-        return sdlc.projects(ws) if all_ok else [ws]
-    if not re.fullmatch(r"[\w][\w.-]*", slug):
+        return sdlc.projects(ws) if all_ok else [ws / sdlc.FOLDER]
+    if not re.fullmatch(r"[\w][\w.-]*", slug) or slug == "design":
         raise Usage(f"--project {slug!r} is not a project name")
-    project = ws / "projects" / slug
+    project = ws / sdlc.FOLDER / slug
     if not create and not (project / "brief.md").is_file():
         raise Usage(f"no project {slug!r}: {project} holds no brief.md")
     return [project]
@@ -37,7 +37,7 @@ def _status(found: list[Path], ws: Path) -> int:
         st = sdlc.status(p)
         gates = ", ".join(f"{sdlc.GATES[g]} {'rev ' + str(r) if r else 'open'}" for g, r in st.gates.items())
         errors = sum(f.level == "error" for f in st.findings)
-        print(f"{p.relative_to(ws) if p != ws else '.'}: stage {st.stage}; {gates}; "
+        print(f"{p.relative_to(ws)}: stage {st.stage}; {gates}; "
               f"{errors} error(s), {len(st.findings) - errors} warning(s)")
         s = sdlc.Set(p)
         print(f"  brief_hash: {digest(s.brief.body) if s.brief else '-'}")
@@ -52,13 +52,12 @@ def _lint(found: list[Path], ws: Path, strict: bool, as_json: bool) -> int:
     if not found:
         print(sdlc.line(ws))
         return 1
-    results = {str(p.relative_to(ws)) if p != ws else ".": lint(p) for p in found}
+    results = {str(p.relative_to(ws)): lint(p) for p in found}
     if as_json:
         print(json.dumps({k: [asdict(f) for f in v] for k, v in results.items()}, indent=2))
     else:
         for k, findings in results.items():
-            prefix = "" if k == "." else f"{k}/"
-            print("\n".join(f"{f.level}: {prefix}{f.path}: {f.message} [{f.code}]" for f in findings) or f"{k}: clean")
+            print("\n".join(f"{f.level}: {k}/{f.path}: {f.message} [{f.code}]" for f in findings) or f"{k}: clean")
     failing = [f for v in results.values() for f in v if f.level == "error" or strict]
     return 1 if failing else 0
 
@@ -66,7 +65,7 @@ def _lint(found: list[Path], ws: Path, strict: bool, as_json: bool) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="crewkit sdlc", description="The agent SDLC: stage, next gate, lint, approvals.")
     ap.add_argument("--ws", type=Path, default=Path("."), help="the workspace (default: found from the current folder by the crew's layout, else .)")
-    ap.add_argument("--project", help="a project under projects/ (default: every project; the root for writes)")
+    ap.add_argument("--project", help="a project under sdlc/<slug>/ (default: every project; sdlc/ itself for writes)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("next")

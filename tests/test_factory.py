@@ -116,7 +116,7 @@ class Commands(Crew):
         self.assertEqual(code, 0, out)
         self.assertIn(f"map: {agents} refreshed", out)
         self.assertEqual(agents.read_text(), mapped)
-        self.assertTrue((self.ws / "brief.md").is_file())
+        self.assertTrue((self.ws / "sdlc/brief.md").is_file())
         self.assertEqual(self.run_crew("workspace", "verify", str(self.ws))[0], 0)
 
     def test_tool_check_still_holds_for_the_generated_crew(self):

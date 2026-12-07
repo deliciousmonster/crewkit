@@ -100,8 +100,8 @@ def init(workdir: Path, ws: Path, template: Path, *, sdlc: bool = False) -> list
             dst.write_text(text)
             written.append(rel)
     if sdlc:
-        from crewkit.sdlc import scaffold
-        written += scaffold(ws)
+        from crewkit.sdlc import FOLDER, scaffold
+        written += [f"{FOLDER}/{rel}" for rel in scaffold(ws / FOLDER)]
     return written
 
 

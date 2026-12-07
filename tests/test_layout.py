@@ -14,7 +14,7 @@ class Layout(unittest.TestCase):
     def test_the_map_is_the_crews_rows_then_the_sdlc_deliverables(self):
         lay = WorkspaceLayout(ROWS, by="x workspace init")
         self.assertEqual(list(lay.map), ["state/", *SDLC_MAP])
-        self.assertEqual(lay.map["brief.md"]["load_when"], "at a gate")
+        self.assertEqual(lay.map["sdlc/brief.md"]["load_when"], "at a gate")
         text = lay.render_map()
         self.assertTrue(text.startswith("<!-- map: the crew's config/layout.yaml; rewritten by x workspace init -->\n"
                                         "- `state/`: What is true now.\n"))
@@ -22,12 +22,12 @@ class Layout(unittest.TestCase):
 
     def test_a_crews_layout_is_read_over_crewkits_base(self):
         lay = WorkspaceLayout({"paths": {"state": "now.md", "facts": "facts.yaml"},
-                               "files": [{"path": "design/", "kind": "source", "by": "the crew"}]})
+                               "files": [{"path": "sdlc/", "kind": "source", "by": "the crew"}]})
         self.assertEqual((lay.paths["state"], lay.paths["facts"], lay.paths["journal"], lay.paths["map"]),
                          (Path("now.md"), Path("facts.yaml"), Path("journal"), Path("AGENTS.md")))
         rules = [r["path"] for r in lay.data["files"]]
-        self.assertEqual(rules[0], "design/")  # the crew's rule first, and BASE's for that path left out
-        self.assertEqual(rules.count("design/"), 1)
+        self.assertEqual(rules[0], "sdlc/")  # the crew's rule first, and BASE's for that path left out
+        self.assertEqual(rules.count("sdlc/"), 1)
         self.assertIn("**/__pycache__/", rules)
         self.assertFalse(any("DS_Store" in r or r.startswith("**/Icon") for r in rules), "no OS's own files")
         self.assertEqual(based(lay.data), lay.data)  # reading it again changes nothing

@@ -6,10 +6,10 @@ how progress is tracked.
 
 ## Where the documents live
 
-One project in a workspace keeps them at the workspace root: `brief.md`, `interview.md`,
-`requirements.md`, `design/` and `development.md`. Several projects each get `projects/<slug>/`
-holding the same set. `crewkit sdlc` finds a project wherever a `brief.md` sits in one of those two
-places, and reads nothing else in the workspace.
+They live in the workspace's `sdlc/` folder: `brief.md`, `interview.md`, `requirements.md`,
+`design/` and `development.md`. Several projects each get `sdlc/<slug>/` holding the same set.
+`crewkit sdlc` finds a project wherever a `brief.md` sits in one of those two places, and reads
+nothing else in the workspace.
 
 | Document | Written by | What it holds |
 |---|---|---|

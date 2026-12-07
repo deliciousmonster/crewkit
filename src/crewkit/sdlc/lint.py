@@ -208,7 +208,7 @@ class _Lint:
         s, dev = self.s, self.s.development
         if dev is None:
             return
-        ws = self.root.parent.parent if self.root.parent.name == "projects" else self.root
+        ws = self.root.parent if self.root.name == "sdlc" else self.root.parent.parent
         tracked = str(dev.meta.get("tracker") or "none") != "none"
         for t in s.tasks():
             ev = t.get("evidence", "").strip("` ")

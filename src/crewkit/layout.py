@@ -19,20 +19,17 @@ from crewkit.sdlc import SDLC_MAP
 MAP_CLOSE = "<!-- /map -->"
 
 # What every workspace has, whatever the crew: the paths crewkit's own commands name (the state, settings and decision
-# files, the journal, evidence, knowledge and archive folders, the SDLC deliverables, and the map file), the build
+# files, the journal, evidence, knowledge and archive folders, sdlc/ for the SDLC deliverables, and the map file), the build
 # output no rebuild keeps, and who writes the files crewkit's sdlc, migrate and onboard write. A crew's layout names
 # only its own. Files the machine's global gitignore matches (an OS's own, like Finder's) are never read at all.
 BASE: dict = {
     "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
               "decisions": "state/decisions.md", "journal": "journal", "evidence": "evidence", "knowledge": "knowledge",
-              "archive": "archive", "brief": "brief.md", "interview": "interview.md", "requirements": "requirements.md",
-              "design": "design", "development": "development.md"},
+              "archive": "archive", "sdlc": "sdlc"},
     "files": [{"path": "**/__pycache__/", "kind": "junk", "by": "Python's bytecode cache"},
               {"path": "**/.venv/", "kind": "junk", "by": "a virtualenv a tool made; `uv sync` remakes it"},
               {"path": "**/node_modules/", "kind": "junk", "by": "npm; `npm install` remakes it"},
-              *({"path": p, "kind": "source", "by": "crewkit sdlc: a deliverable, from `sdlc init`, then the owner"}
-                for p in ("brief.md", "interview.md", "requirements.md", "development.md")),
-              {"path": "design/", "kind": "source", "by": "crewkit sdlc: the design deliverable"},
+              {"path": "sdlc/", "kind": "source", "by": "crewkit sdlc: the deliverables, from `sdlc init`, then the owner"},
               {"path": "archive/", "kind": "source", "by": "migrate and every retirement: retired copies, never rewritten"},
               {"path": "state/onboard*.yaml", "kind": "source",
                "by": "crewkit onboard: the onboarding interview's answers and their record"}],

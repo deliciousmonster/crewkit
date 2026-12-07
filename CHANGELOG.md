@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.44.0 (2026-12-06)
+
+The SDLC deliverables in one folder, so a workspace's root is its map and folders:
+
+- `brief.md`, `interview.md`, `requirements.md`, `design/` and `development.md` live in the workspace's `sdlc/`
+  (`crewkit.sdlc.FOLDER`), and a workspace with several projects keeps each in `sdlc/<slug>/` (was `projects/<slug>/`).
+  `sdlc init`, `workspace init` and `workspace migrate --sdlc` write them there, and `sdlc status` and `lint` name
+  each project by its path (`sdlc`, `sdlc/<slug>`). `--project design` is refused.
+- `BASE` names one `sdlc` path and one `sdlc/` file rule in place of the five deliverables', and `SDLC_MAP`'s rows
+  are `sdlc/...`.
+
+Consumers: move a workspace's deliverables into `sdlc/`; write a layout's `sdlc.sources` targets as `sdlc/...`; name
+the deliverables by their `sdlc/` paths in flows and templates.
+
 ## 0.43.0 (2026-12-06)
 
 One way to find a workspace, one place for flows:

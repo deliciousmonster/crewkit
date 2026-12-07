@@ -14,7 +14,7 @@ fed by a layout file or a provider (a crew command that prints JSON), and runs i
 actions, a crew command with no model; `headless` and `session` actions are declared and shown but not yet run.
 A `questions` view shows what the crew is waiting to hear from the owner, from a provider printing
 `{"questions": [...]}`, and records each answer by running the view's `answer` command with the owner's words on
-stdin. `<crew> sdlc questions` and `<crew> sdlc answer` serve the SDLC interview.md this way.
+stdin. `<crew> sdlc questions` and `<crew> sdlc answer` serve the SDLC's sdlc/interview.md this way.
 
 The console keeps no state of its own: it reads the workspace and writes only by running the crew's commands.
 It binds 127.0.0.1, answers only requests carrying its token, and refuses a Host that isn't loopback.

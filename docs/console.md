@@ -115,7 +115,7 @@ workspace that `crewkit.wake` reads, so a terminal session and the console never
 A `questions` view reads a provider that prints `{"questions": [{id, topic, question, notes, answer, answered, by,
 state}]}` and saves each answer by running its `answer` command with the owner's words on stdin, `{id}` and
 `{state}` (answered, or deferred for Not now) filled in. That serves questions left for an owner who wasn't there:
-crewkit's own `sdlc questions` and `sdlc answer` over interview.md, and a crew's own store, such as employmentcrew's
+crewkit's own `sdlc questions` and `sdlc answer` over `sdlc/interview.md`, and a crew's own store, such as employmentcrew's
 fact bank. The rest of this section is about questions a running flow asks.
 
 Every crew flow already asks its owner through `AskUserQuestion`: up to four questions, each with a header, two to
@@ -194,7 +194,7 @@ Its views, in the order the page lists them:
   answer is saved verbatim at once (`employmentcrew facts answer`); the crew's next run turns it into facts and
   files the question, with the facts it became, in `interviews/<date>.md`. Start a round runs the Interview flow
   for new questions. A crew session with no owner present leaves its questions here instead of waiting.
-- **About the search**: the SDLC `interview.md`'s questions, which are about the search itself, answered the same
+- **About the search**: the SDLC `sdlc/interview.md`'s questions, which are about the search itself, answered the same
   way (`crewkit sdlc answer`).
 - **Inbox**: the last inbox run, what was filed and archived, the unconfirmed applications, and the drafts waiting to
   be sent from Gmail.

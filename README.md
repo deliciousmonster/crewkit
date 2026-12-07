@@ -345,7 +345,7 @@ The rest of this page documents each module.
 | `crewkit.render` | What every crew's renderer shares: `notice`, `opening`, `capabilities_section`, `pointer` (the thin agent file), `role_policy` (`.claude/roles.json`), `sync` (write or `--check`), and `standard(config, ...)`, every file a crew renders when it composes nothing of its own |
 | `crewkit.hook` | The PreToolUse guard every crew runs: `pre(event, policy, checks)` (workspace overrides, the shell reader, the never-lists, the role's tools, then the crew's own checks), `gate_stop` for a SubagentStop gate, and `main(roles, argv, checks, stop)`, which fails open |
 | `crewkit.shell` | Standard library only: `commands(text)`, every simple command a Bash line runs, through wrappers, `sh -c`, substitutions and heredocs, with short flags split, for the guard |
-| `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` read over `BASE` (the map file, state, settings, decisions, journal, evidence, knowledge, archive and the SDLC deliverables' paths; the build-output junk rules; the rules for `design/`, `archive/`, the deliverables and `state/onboard*.yaml`), as paths, the map its workspace `AGENTS.md` carries (`map: {path: {holds, load_when?}}`, the one form), `place` (the record's folder, state and settings) and `record(cwd)`; `crewkit lint` names a crew entry that repeats `BASE`, a map in any other form and a key no crewkit module reads. A file the machine's global gitignore matches (Finder's, an editor's) is never read, copied or written (`crewkit.workspace.machine_ignores`) |
+| `crewkit.layout` | `WorkspaceLayout`: a crew's `layout.yaml` read over `BASE` (the map file, state, settings, decisions, journal, evidence, knowledge, archive and `sdlc/` paths; the build-output junk rules; the rules for `sdlc/`, `archive/` and `state/onboard*.yaml`), as paths, the map its workspace `AGENTS.md` carries (`map: {path: {holds, load_when?}}`, the one form), `place` (the record's folder, state and settings) and `record(cwd)`; `crewkit lint` names a crew entry that repeats `BASE`, a map in any other form and a key no crewkit module reads. A file the machine's global gitignore matches (Finder's, an editor's) is never read, copied or written (`crewkit.workspace.machine_ignores`) |
 | `crewkit.app` | `main(prog, root, commands, argv, default)`: a crew's console script, crewkit's installer words and its commands (`sdlc`, `wake`, `console`, `workspace`, `flow`, `upload`, `usage`, `questions`, `mail`) under crewkit's names, then the crew's own command table |
 | `crewkit.schema` | `load(config_dir)` and `check(config)`: the crew contract, each file's shape and how they agree (roles, tiers, providers, permission rules) |
 | `crewkit.new` | `crewkit new <name> [--spec crew.spec.yaml]`: a crew on crewkit from a spec and `templates/crew/`, a new git repository, rendered and passing its own tests; `--guide` prints the spec format |
@@ -390,7 +390,7 @@ one process per call.
 
 ## The agent SDLC
 
-Every crew delivers a project through five documents in its workspace: `brief.md` (what to
+Every crew delivers a project through five documents in its workspace's `sdlc/` folder: `brief.md` (what to
 deliver, in the owner's words), `interview.md` (the agent's questions and the owner's quoted
 answers), `requirements.md` (`REQ-n` entries with success and acceptance, signed by the owner),
 `design/` (an index, one doc per component, and review rounds in `feedback.md`) and
@@ -414,7 +414,7 @@ moves a superseded plan to `archive/pre-sdlc/` and rewrites references to it out
 a requirement that does not apply is left out of the must checks. `crewkit sdlc guide` prints the
 whole process in one page.
 
-Every command reads only the deliverables, at the workspace root or under `projects/<slug>/`; a test
+Every command reads only the deliverables, in `sdlc/` or under `sdlc/<slug>/`; a test
 runs `status` and `lint` beside 30,000 files in `evidence/` and checks that none is opened. Exit
 codes are 0 clean, 1 findings or a refusal, 2 usage. Every crew built on `crewkit.app` answers `<crew> sdlc ...`;
 after `init`, it renders the workspace's map afresh through the crew's layout, so the deliverables it wrote are

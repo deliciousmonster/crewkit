@@ -132,16 +132,16 @@ class Stages(unittest.TestCase):
         self.assertEqual(sdlc.status(p).stage, "development")
         self.assertIn("1 must requirement(s) lack", sdlc.next_gate(p))
 
-    def test_projects_are_the_root_and_projects_folders(self):
-        build(self.tmp, "brief")
-        build(self.tmp / "projects/b", "brief")
-        build(self.tmp / "projects/a", "brief")
-        (self.tmp / "projects/notes").mkdir()
-        self.assertEqual(sdlc.projects(self.tmp), [self.tmp, self.tmp / "projects/a", self.tmp / "projects/b"])
+    def test_projects_are_sdlc_and_its_project_folders(self):
+        build(self.tmp / "sdlc", "brief")
+        build(self.tmp / "sdlc/b", "brief")
+        build(self.tmp / "sdlc/a", "brief")
+        (self.tmp / "sdlc/notes").mkdir()
+        self.assertEqual(sdlc.projects(self.tmp), [self.tmp / "sdlc", self.tmp / "sdlc/a", self.tmp / "sdlc/b"])
         self.assertEqual(sdlc.line(self.tmp).count(": brief; next"), 3)
 
     def test_line_without_a_brief(self):
-        self.assertIn("no brief.md", sdlc.line(self.tmp))
+        self.assertIn("no sdlc/brief.md", sdlc.line(self.tmp))
 
 
 class Gates(unittest.TestCase):
@@ -379,7 +379,7 @@ class Applies(unittest.TestCase):
 
     def shared(self, stage: str) -> Path:
         with mock.patch.dict(globals(), REQS=REQS + OTHER):
-            return build(self.tmp / stage, stage)
+            return build(self.tmp / stage / "sdlc", stage)
 
     def test_unset_every_requirement_applies(self):
         p = self.shared("acceptance")
@@ -439,7 +439,7 @@ class Applies(unittest.TestCase):
         cover(p, "alpha")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(cli(["--ws", str(p), "status"]), 0)
+            self.assertEqual(cli(["--ws", str(p.parent), "status"]), 0)
         self.assertIn("  applies: alpha (development.md); 1 must requirement(s) left out\n", out.getvalue())
 
     def test_the_guide_and_template_name_the_setting(self):
@@ -502,19 +502,19 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli("lint")[0], 1)  # no project yet
         code, out = self.run_cli("init", "--profile", "light")
         self.assertEqual((code, out.count("wrote")), (0, 6))
-        self.assertIn("profile: light", (self.ws / "brief.md").read_text())
+        self.assertIn("profile: light", (self.ws / "sdlc/brief.md").read_text())
         self.assertIn("nothing written", self.run_cli("init")[1])
         code, out = self.run_cli("status", via_crewkit=True)
-        self.assertIn(".: stage brief; G1 open, G2 open, G3 open; 0 error(s), 0 warning(s)", out)
+        self.assertIn("sdlc: stage brief; G1 open, G2 open, G3 open; 0 error(s), 0 warning(s)", out)
         self.assertIn("brief_hash: ", out)
         self.assertTrue(self.run_cli("next")[1].startswith("Brief:"))
-        self.assertEqual(self.run_cli("lint"), (0, ".: clean\n"))
+        self.assertEqual(self.run_cli("lint"), (0, "sdlc: clean\n"))
         self.assertIn("# The agent SDLC", self.run_cli("guide")[1])
 
     def test_the_crews_layout_names_the_workspace_and_without_one_the_path_is_it(self):
         from crewkit.layout import WorkspaceLayout
 
-        build(self.ws / "agents", "brief")
+        build(self.ws / "agents/sdlc", "brief")
         (self.ws / "agents/state").mkdir(parents=True, exist_ok=True)
         (self.ws / "agents/state/workspace.yaml").write_text("vcs: {kind: none}\n")
         out = io.StringIO()
@@ -524,17 +524,17 @@ class Cli(unittest.TestCase):
         self.assertNotIn("stage brief", self.run_cli("status")[1], "no guess: the path given is the workspace")
 
     def test_lint_exit_codes_and_json(self):
-        p = build(self.ws, "requirements")
+        p = build(self.ws / "sdlc", "requirements")
         edit(p / "requirements.md", "## Out of scope", REQS.replace("- Success: the page lists the last seven exports\n", "") + "\n## Out of scope")
         self.assertEqual(self.run_cli("lint")[0], 0)
         self.assertEqual(self.run_cli("lint", "--strict")[0], 1)
         code, out = self.run_cli("lint", "--json")
-        self.assertEqual(json.loads(out)["."][0]["code"], "req-incomplete")
+        self.assertEqual(json.loads(out)["sdlc"][0]["code"], "req-incomplete")
         edit(p / "requirements.md", "### REQ-002", "### REQ-001")
         self.assertEqual(self.run_cli("lint")[0], 1)
 
     def test_approve_change_and_refusal(self):
-        build(self.ws, "design")
+        build(self.ws / "sdlc", "design")
         self.assertEqual(self.run_cli("approve", "design", "--words", "")[0], 1)
         code, out = self.run_cli("change", "Hourly", "--affects", "REQ-001")
         self.assertEqual((code, out.strip()), (0, "CR-001"))
