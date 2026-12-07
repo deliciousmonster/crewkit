@@ -202,6 +202,17 @@ class Record(Crew):
             self.assertIn(path, mapped)
         self.assertIn("templates/workspace/state/decisions.md", new.plan(spec))
 
+    def test_the_vcs_defaults_keep_what_the_workspace_records(self):
+        from crewkit import interview_functions as f
+
+        state = self.ws / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        ctx = type("Ctx", (), {"folder": state})()
+        git(self.ws, "init", "-q", "-b", "trunk")
+        self.assertEqual((f.vcs_base_default(ctx), f.vcs_merge_default(ctx)), ("trunk", "direct"))
+        (state / "workspace.yaml").write_text("vcs: {base: origin/dev, merge: pr}\n")
+        self.assertEqual((f.vcs_base_default(ctx), f.vcs_merge_default(ctx)), ("origin/dev", "pr"))
+
     def test_onboarding_records_how_the_folder_is_versioned(self):
         git(self.ws.parent, "init", "-q", "-b", "trunk")
         spec = self.ws.parent / "ws.spec.yaml"

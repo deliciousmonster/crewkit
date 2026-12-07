@@ -7,6 +7,8 @@ import os
 import shutil
 from pathlib import Path
 
+import yaml
+
 from crewkit import crewspec
 from crewkit.interview import Ctx, function, get
 from crewkit.knowledge import DOC_FOLDERS
@@ -248,10 +250,23 @@ def _vcs_folder(ctx: Ctx, path: str, up: bool) -> Path:
     return folder.parent if up else folder
 
 
+def _recorded(ctx: Ctx, key: str) -> str | None:
+    """The workspace's own `vcs.<key>` in workspace.yaml beside the interview's output, when it records one."""
+    f = ctx.folder / "workspace.yaml"
+    try:
+        vcs = (yaml.safe_load(f.read_text()) or {}).get("vcs") or {} if f.is_file() else {}
+    except yaml.YAMLError:
+        return None
+    value = vcs.get(key) if isinstance(vcs, dict) else None
+    return str(value) if value else None
+
+
 @function("vcs_base_default")
 def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
-    """The branch the record's changes reach: origin's default branch (`origin/main`), else the branch checked out,
-    else nothing (a folder outside git)."""
+    """The branch the record's changes reach: what the workspace records, else origin's default branch
+    (`origin/main`), else the branch checked out, else nothing (a folder outside git)."""
+    if recorded := _recorded(ctx, "base"):
+        return recorded
     folder = _vcs_folder(ctx, path, up)
     head = _git_out(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     return head or _git_out(folder, "branch", "--show-current") or ""
@@ -259,7 +274,9 @@ def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 
 @function("vcs_merge_default")
 def vcs_merge_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
-    """By a pull request when the repository has an origin, else directly."""
+    """What the workspace records, else by a pull request when the repository has an origin, else directly."""
+    if recorded := _recorded(ctx, "merge"):
+        return recorded
     return "pr" if _git_out(_vcs_folder(ctx, path, up), "remote", "get-url", "origin") else "direct"
 
 

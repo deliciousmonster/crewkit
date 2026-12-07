@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.55.1 (2026-12-07)
+
+- `vcs_base_default` and `vcs_merge_default` offer what the workspace's state/workspace.yaml already records before
+  reading git, so onboarding a workspace again keeps the owner's base branch and merge rule.
+
+Consumers: none.
+
 ## 0.55.0 (2026-12-07)
 
 - A writing connection may carry `standing:`, the owner's approval in advance in their words and with its conditions.
