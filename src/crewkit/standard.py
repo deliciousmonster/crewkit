@@ -95,7 +95,10 @@ def repo_problems(root: Path, kind: str) -> list[str]:
                 out.append(f"{name}: does not open with a `# ` title")
             out += [f"{name}: {p}" for p in in_order(sections(text), want)]
     if kind == "crew":
+        from crewkit import knowledge
+
         out += [f"templates/workspace/{p}" for p in workspace_problems(root / "templates" / "workspace")]
+        out += knowledge.problems(root)
     log, v = root / "CHANGELOG.md", version(root)
     if log.is_file() and v and not re.search(rf"(?m)^## {re.escape(v)}\b", log.read_text()):
         out.append(f"CHANGELOG.md: no `## {v}` entry for the version pyproject.toml names")
@@ -103,7 +106,8 @@ def repo_problems(root: Path, kind: str) -> list[str]:
 
 
 def workspace_problems(ws: Path) -> list[str]:
-    """Where a workspace (or a crew's template for one) leaves the standard's two top-level files."""
+    """Where a workspace (or a crew's template for one) leaves the standard's two top-level files, or its knowledge
+    sources their shape."""
     ws, out = Path(ws), []
     if not (ws / "AGENTS.md").is_file():
         out.append("AGENTS.md: missing; it is the workspace's map")
@@ -112,7 +116,9 @@ def workspace_problems(ws: Path) -> list[str]:
         out.append("CLAUDE.md: missing; it holds `@AGENTS.md`")
     elif claude.read_text() != CLAUDE:
         out.append("CLAUDE.md: holds anything but `@AGENTS.md`; what it says belongs in AGENTS.md")
-    return out
+    from crewkit import knowledge
+
+    return out + knowledge.problems(ws)
 
 
 def top(path: str) -> str | None:

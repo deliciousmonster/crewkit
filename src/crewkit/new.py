@@ -91,7 +91,17 @@ def create(target: Path, spec: dict) -> list[str]:
                 echo=lambda _: None)
     WorkspaceLayout.load(config / "layout.yaml", by=f"{spec['name']} workspace init").write_map(
         target / "templates" / "workspace")
-    return sorted([*files, *rendered])
+    return sorted([*files, *rendered, *sources(target, spec.get("knowledge") or [])])
+
+
+def sources(target: Path, known: list[str]) -> list[str]:
+    """Declare the spec's domain sources in the crew's knowledge/sources.yaml, unfetched (`crewkit knowledge --crew
+    <clone> sync` fetches them); the file written, if any. From then on the file holds them, not the spec."""
+    from crewkit import knowledge
+
+    for k in known:
+        knowledge.declare(target, target / "knowledge", k)
+    return [f"knowledge/{knowledge.FILE}"] if known else []
 
 
 def commit(target: Path, name: str) -> str:

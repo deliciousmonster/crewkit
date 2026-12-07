@@ -917,7 +917,7 @@ wheels = [
 
 [[package]]
 name = "crewkit"
-version = "0.45.2"
+version = "0.46.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },

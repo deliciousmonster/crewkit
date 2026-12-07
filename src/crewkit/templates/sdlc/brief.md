@@ -18,7 +18,8 @@ here; those live in interview.md, state and the journal.
 
 ## Sources
 
-Data, systems and links the work reads from.
+Data, systems and links the work reads from. Name the workspace's knowledge sources here by the names
+`<crew> knowledge list` gives them.
 
 ## Outputs
 

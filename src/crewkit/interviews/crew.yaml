@@ -8,6 +8,14 @@ questions:
     ask: What work should the crew do, for whom, and what does a good week of it produce?
     why: It opens the crew's skill, and every role's goal is drawn from it.
 
+  - id: knowledge
+    fills: knowledge
+    type: list
+    needs: [purpose]
+    ask: Where does knowledge of this domain already live? Folders, git repositories or documentation sites, as many as you like; none is fine.
+    why: Each becomes one of the crew's domain sources (knowledge/sources.yaml), fetched and kept current, so every workspace the crew serves starts knowing the domain.
+    default: []
+
   - id: name
     fills: name
     needs: [purpose]

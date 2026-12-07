@@ -309,6 +309,8 @@ class CrewInterview(Base):
             raise AssertionError(prompt[:80])
         it = iv.Interview(iv.find("crew"), self.tmp / "crew.spec.yaml", infer=infer, today="2026-12-04")
         v = it.answer("purpose", example["purpose"])["next"]
+        self.assertEqual((v["id"], v["default"]), ("knowledge", []))
+        v = it.answer("knowledge")["next"]
         self.assertEqual((v["id"], v["default"]), ("name", "deskcrew"))
         v = it.answer("name")["next"]
         self.assertEqual((v["id"], v["default"]), ("skill", "desk"))
@@ -378,6 +380,7 @@ class CrewInterview(Base):
             return "deskcrew" if prompt.startswith("A short") else "research: {title: R}"
         it = iv.Interview(iv.find("crew"), self.tmp / "crew.spec.yaml", infer=infer)
         it.answer("purpose", "A desk.")
+        it.answer("knowledge")
         it.answer("name")
         v = it.answer("skill")["next"]
         self.assertEqual(v["kind"], "ask")

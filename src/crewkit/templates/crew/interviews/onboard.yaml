@@ -12,3 +12,11 @@ questions:
     fills: goal
     ask: What should the crew help with here, in a sentence?
     why: The Lead reads it at the start of every run, before it picks a flow.
+
+  - id: sources
+    fills: sources
+    type: list
+    needs: [goal]
+    ask: Where does this project's own knowledge already live? Folders (docs/, ADRs, requirements), git repositories or documentation sites; none is fine.
+    why: Each becomes a knowledge source of this workspace, read and kept current, apart from what the crew knows of its domain.
+    default: []

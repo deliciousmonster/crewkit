@@ -164,6 +164,7 @@ work. I'd start with the standard page if you're writing a crew of your own, sin
 | [docs/install.md](docs/install.md) | What `crewkit install` adds to an agent, and the `[tool.crewkit]` tables behind it |
 | [docs/flows.md](docs/flows.md) | A flow's `**Tools:**` line, and how the Lead labels the agents it spawns |
 | [docs/sdlc.md](docs/sdlc.md) | The five deliverables, the three owner gates and the lint |
+| [docs/knowledge.md](docs/knowledge.md) | Knowledge sources: the folders, repositories and sites a crew or a workspace reads, kept current |
 | [docs/usage.md](docs/usage.md) | Tokens and API price per cycle and per ticket |
 | [docs/background.md](docs/background.md) | Background work, the guard's rules for it, and the wake hook |
 | [docs/console.md](docs/console.md) | A crew's local web console over one workspace |
@@ -180,8 +181,11 @@ Every crew works in a folder of the same shape. At its top sit `AGENTS.md` (the 
 `<crew> workspace verify` fails on any file no rule names ([docs/standard.md](docs/standard.md)).
 
 In `sdlc/`, every crew delivers a project through the same five documents: the brief, the interview, the
-requirements the owner signs, the design and the development plan. `<crew> sdlc status` says where a project stands
-and what's next ([docs/sdlc.md](docs/sdlc.md)).
+requirements the owner signs, the design and the development plan. `<crew> sdlc status` says where a project stands and what's next ([docs/sdlc.md](docs/sdlc.md)).
+
+A crew knows its domain and a workspace knows its project from the sources each declares in
+`knowledge/sources.yaml`: folders, git repositories and documentation sites, which `<crew> knowledge sync` keeps
+current. `crewkit new` and every crew's onboarding ask for them ([docs/knowledge.md](docs/knowledge.md)).
 
 ## Development
 

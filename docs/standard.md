@@ -53,7 +53,9 @@ A workspace's top level is its map and its folders:
 - `AGENTS.md`, the map: what each folder and file holds, rendered from the crew's layout between its `<!-- map -->`
   markers, and `CLAUDE.md`, which holds `@AGENTS.md`.
 - crewkit's folders, the same in every workspace: `state/`, `journal/`, `evidence/`, `knowledge/`, `archive/` and
-  `sdlc/` (the SDLC deliverables).
+  `sdlc/` (the SDLC deliverables). `knowledge/sources.yaml` declares the project's knowledge sources and
+  `knowledge/sources/` holds each git source's checkout ([knowledge sources](knowledge.md)); a crew repository's
+  `knowledge/` holds its domain sources the same way.
 - the crew's own folders, each a row of the map.
 - `.claude/` and `.gitignore` when the owner keeps them.
 

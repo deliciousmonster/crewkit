@@ -20,7 +20,7 @@ MAP_CLOSE = "<!-- /map -->"
 
 # What every workspace has, whatever the crew: the paths crewkit's own commands name (the state, settings and decision
 # files, the journal, evidence, knowledge and archive folders, sdlc/ for the SDLC deliverables, and the map file), the build
-# output no rebuild keeps, and who writes the files crewkit's sdlc, migrate and onboard write. A crew's layout names
+# output no rebuild keeps, and who writes the files crewkit's sdlc, knowledge, migrate and onboard write. A crew's layout names
 # only its own. Files the machine's global gitignore matches (an OS's own, like Finder's) are never read at all.
 BASE: dict = {
     "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
@@ -34,6 +34,10 @@ BASE: dict = {
               {"path": "**/node_modules/", "kind": "junk", "by": "npm; `npm install` remakes it"},
               {"path": "sdlc/", "kind": "source", "by": "crewkit sdlc: the deliverables, from `sdlc init`, then the owner"},
               {"path": "archive/", "kind": "source", "by": "migrate and every retirement: retired copies, never rewritten"},
+              {"path": "knowledge/sources.yaml", "kind": "source",
+               "by": "crewkit knowledge: the sources declared here, from `knowledge add` and `sync`"},
+              {"path": "knowledge/sources/", "kind": "source",
+               "by": "crewkit knowledge: each git source's checkout, a submodule pinned by `knowledge sync`"},
               {"path": "state/onboard*.yaml", "kind": "source",
                "by": "crewkit onboard: the onboarding interview's answers and their record"}],
 }

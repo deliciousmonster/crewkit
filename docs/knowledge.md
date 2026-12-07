@@ -1,11 +1,12 @@
 # Knowledge sources
 
-> Approved by the owner on 2026-12-07. Release one (sources) is in progress; release two (ingest) follows.
+> Approved by the owner on 2026-12-07. Release one (sources) shipped in crewkit 0.46.0; release two (ingest)
+> follows, and the Notes and Ingest sections describe it.
 
 Every project starts with an interview, and the facts a crew learns come from the owner's answers. That's enough for a
-job search, where the owner is the source. It isn't enough for a crew pointed at Yeti, whose `docs/` folder already
-says most of what an interview would ask, or at a Workato project, where the vendor's documentation site is the
-reference everyone works from. This page proposes one way to declare those sources, fetch them, keep them current, and
+job search, where the owner is the source. It isn't enough for a crew pointed at a product whose `docs/` folder
+already says most of what an interview would ask, or at an integration project, where the vendor's documentation
+site is the reference everyone works from. This page proposes one way to declare those sources, fetch them, keep them current, and
 turn them into knowledge with citations, at two levels kept apart:
 
 - **Domain knowledge** belongs to a crew. Because its repository declares Harper's documentation, a harpercrew knows Harper, and every workspace that crew serves reads it.
@@ -33,16 +34,16 @@ sources:
     paths: [docs/]               # optional: read only these
     commit: 3f2c9e1              # written by sync: what was last fetched
     ingested: 3f2c9e1            # written by ingest: what the notes were last drawn from
-  - name: workato
+  - name: vendor-docs
     kind: web
-    url: https://docs.workato.com/
-    scope: https://docs.workato.com/   # only pages under this prefix are crawled
+    url: https://docs.example.com/
+    scope: https://docs.example.com/   # only pages under this prefix are crawled
     limit: 500                         # pages, at most
     fetched: 2026-12-07
     refresh: 7d                        # optional: the wake offers a sync once the source is this old
   - name: project-docs
     kind: dir
-    path: ../docs                # read in place, relative to the project root
+    path: ../docs                # read in place, relative to the workspace (or the crew's clone)
 ```
 
 - **`git`** checks out as a submodule at `knowledge/sources/<name>/` when the crew repository or the workspace is a git repository, pinned to `commit`, so what the crew read is reproducible from the repository alone. Otherwise it's cloned into `~/.cache/crewkit/sources/` instead. In developercrew's case the submodule sits in the project's own repository at `agents/knowledge/sources/<name>/`.
@@ -79,9 +80,9 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 | `knowledge add <dir \| url> [--name n]` | Adds a source (kind from the argument: a folder, a git URL, or any other URL as `web`) and fetches it |
 | `knowledge list` | Each source, its kind, what was fetched and when, and whether its notes are behind it |
 | `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed |
-| `knowledge plan [name]` | The files changed since `ingested`, for the ingest flow to read |
-| `knowledge check` | Every note has its frontmatter, and every citation names a source and a path that exist |
-| `knowledge index` | Rewrites `knowledge/index.md` |
+| `knowledge plan [name]` | The files changed since `ingested`, for the ingest flow to read (release two) |
+| `knowledge check` | sources.yaml's shape (release one); then every note's frontmatter and citations (release two) |
+| `knowledge index` | Rewrites `knowledge/index.md` (release two) |
 
 ## The interviews
 
@@ -124,5 +125,5 @@ source is already something a role can read:
 The owner settled the open questions on 2026-12-07.
 
 - **employmentcrew's `context/`** stays a folder and becomes a `dir` source in each workspace's `sources.yaml`, so its files gain notes with citations like any other source.
-- **Web sources are crawled by crewkit itself**, with stdlib HTTP, robots.txt honored, a scope prefix and a page limit, pages converted to markdown in the cache. WebFetch was the other option, but its pages arrive summarized and each fetch costs tokens.
+- **Web sources are crawled by crewkit itself**, with stdlib HTTP, robots.txt honored, a scope prefix and a page limit, pages converted to markdown in the cache by Python's own HTML parser, so it adds no dependency. WebFetch was the other option, but its pages arrive summarized and each fetch costs tokens.
 - **One source list per workspace.** A deployed crew keeps no state outside its workspace, and a developercrew workspace working on several repositories declares their docs as sources in its one `knowledge/sources.yaml`. A list per `targets/<repo>/` can come later if one workspace's list gets crowded.

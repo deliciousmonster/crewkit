@@ -27,6 +27,8 @@ sign-in (`plan`) or its key (`api`).
     approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time
       <act>: {description, rules: [..]}
     never: [..]                     permission rules no one runs
+    knowledge: [..]                 optional: where the domain's knowledge lives (folders, git URLs, sites); `crewkit new`
+                                    declares each in the crew's knowledge/sources.yaml, which holds them from then on
     outputs: {<path>: what it holds} the workspace's folders
     schedules: [{name, cron, flow}] what runs on its own while a session is open
 """
@@ -147,6 +149,9 @@ def check(spec: dict) -> list[str]:
         a = _map(found, f"approvals.{act}", a, ("description", "rules"))
         _rules(found, f"approvals.{act}.rules", a.get("rules"))
     _rules(found, "never", spec.get("never"))
+    known = spec.get("knowledge")
+    if known is not None and (not isinstance(known, list) or not all(isinstance(k, str) and k.strip() for k in known)):
+        found.append("knowledge: a list of folders, git URLs or documentation sites")
     for path, holds in _map(found, "outputs", spec.get("outputs") or {}).items():
         if not isinstance(holds, str) or not holds.strip():
             found.append(f"outputs.{path}: say what it holds")

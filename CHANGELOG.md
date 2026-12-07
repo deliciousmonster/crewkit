@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.46.0 (2026-12-07)
+
+- Knowledge sources, release one of [docs/knowledge.md](docs/knowledge.md). A crew's clone and a workspace each
+  declare sources in `knowledge/sources.yaml`: a folder read in place, a git repository (a submodule pinned in the
+  home when it's in git, a cached clone otherwise), or a documentation site crawled into crewkit's cache and never
+  committed. `<crew> knowledge --ws <ws> | --crew <clone> add | list | sync | check`, and `crewkit knowledge` with
+  no crew. `sync` lists only what changed since the last fetch.
+- `crewkit new`'s interview asks where the domain's knowledge lives, and the crew template's onboarding asks where
+  the project's does; each answer is declared as a source. The layout's BASE rules name `knowledge/sources.yaml` and
+  `knowledge/sources/`, and `lint` and `workspace verify` check sources.yaml's shape.
+- `scripts/push.sh` runs `crewkit denylist` first and refuses to push on a hit. The design page went out
+  with two private terms in it, which this would have stopped.
+
+Consumers: add the `sources` question to `interviews/onboard.yaml` (as crewkit's template has it), and mention
+`<crew> knowledge` where your skill lists crewkit's commands.
+
 ## 0.45.2 (2026-12-07)
 
 - The crew template's README named `sdlc status --ws <folder>`, which the CLI refuses; it's `sdlc --ws <folder>

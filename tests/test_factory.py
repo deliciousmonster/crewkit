@@ -134,7 +134,8 @@ class Workspace(Crew):
         q = json.loads(self.run_crew("workspace", "interview", str(self.ws), "next")[1])
         self.assertEqual(q["id"], "owner")
         self.answer("owner", "Pat Example")
-        self.assertEqual(self.answer("goal", "Weekly briefs on battery chemistry.").get("done"), True)
+        self.assertEqual(self.answer("goal", "Weekly briefs on battery chemistry.")["id"], "sources")
+        self.assertEqual(self.answer("sources").get("done"), True)  # none is the default
         self.assertEqual(self.run_crew("workspace", "onboard", str(self.ws))[0], 0)
         info = json.loads(self.run_crew("workspace", "resolve", str(self.ws / "journal"))[1])
         self.assertEqual((info["ws"], info["owner"], info["goal"]),
@@ -146,6 +147,7 @@ class Workspace(Crew):
         self.run_crew("workspace", "init", str(self.ws))
         self.answer("owner", "Pat Example")
         self.answer("goal", "Weekly briefs.")
+        self.answer("sources")
         self.run_crew("workspace", "onboard", str(self.ws))
         again = self.ws.parent / "again"
         self.run_crew("workspace", "init", str(again))
@@ -185,6 +187,7 @@ class Grow(Crew):
         self.run_crew("workspace", "init", str(self.ws))
         self.answer("owner", "Pat")
         self.answer("goal", "Briefs.")
+        self.answer("sources")
         self.assertTrue(self.answer("cadence").get("done"))  # no answer takes the default
         self.run_crew("workspace", "onboard", str(self.ws))
         settings = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())

@@ -5,9 +5,9 @@
 There's no PyPI release; a crew depends on crewkit from its git tag.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.45.2"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.46.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.45.2"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.46.0"
 ```
 
 It needs Python 3.11 or newer, on macOS or Linux, and its `agent-sdk` extra pins

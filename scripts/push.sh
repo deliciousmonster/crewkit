@@ -24,4 +24,8 @@ case "$visibility" in
     *) echo "push.sh: repository visibility is $visibility, not PRIVATE or PUBLIC" >&2; exit 2 ;;
 esac
 
+# Private names and paths never leave the machine: the denylist scans every tracked file first.
+(cd "$REPO_DIR" && uv run --quiet crewkit denylist >/dev/null) || {
+    echo "push.sh: crewkit denylist found private terms in tracked files; run it, fix them, then push" >&2; exit 2; }
+
 git -C "$REPO_DIR" push origin "$@"

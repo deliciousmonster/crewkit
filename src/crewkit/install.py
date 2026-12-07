@@ -544,14 +544,15 @@ def standard_problems(root: Path, config: Path) -> list[str]:
 
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
              "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
-             "flow": "crewkit.flow", "onboard": "crewkit.onboard"}
+             "flow": "crewkit.flow", "onboard": "crewkit.onboard",
+             "knowledge": "crewkit.knowledge"}
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     """`crewkit`: with no word, setup; `setup | list | upgrade | remove`, `install <source>` and `uninstall <crew>` (remove's
     other name) manage the crews on this
     machine (crewkit.manage); `install | uninstall | doctor | update | lint` act on the crew clone at or above --root
-    (default: the cwd), and `sdlc | denylist | new` need no crew. A crew's own CLI passes its `root`, so its command is
+    (default: the cwd), and `sdlc | denylist | new | knowledge` need no crew. A crew's own CLI passes its `root`, so its command is
     `<crew-cli> install`."""
     args = sys.argv[1:] if argv is None else list(argv)
     if root is None:
