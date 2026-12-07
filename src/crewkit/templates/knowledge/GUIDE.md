@@ -7,7 +7,8 @@ you mean on every call. The Lead runs it when the owner asks, when `workspace re
 `knowledge.behind`, or right after a source is added.
 
 1. **Bring the sources current.** For a source under `knowledge.stale`, or one the owner named,
-   `<crew> knowledge --ws <ws> sync [<name>]`. It fetches, moves the pin and lists what changed.
+   `<crew> knowledge --ws <ws> sync [<name>]`. It fetches, moves the pin and lists what changed. A source with `via`
+   is fetched by that crew flow: run the flow first, then `sync` reads the copy it saved.
 2. **See what to read.** `<crew> knowledge --ws <ws> plan --json` gives each source's `root` (the folder its files are
    read from) and its `files`: everything before the first ingest, and only what changed since the last one after
    that. A file marked `(gone)` was removed upstream; the notes that cite it are corrected or retired.
@@ -44,5 +45,6 @@ you mean on every call. The Lead runs it when the owner asks, when `workspace re
 - Keep what a role acts on: the mechanism, the limits and defaults with their numbers, the trade-offs, and what the
   source says not to do. Leave out the marketing, the navigation and what any engineer already knows.
 - Mark what the source left unsettled, or where two of its files disagree, rather than choosing quietly.
-- A project's notes win over the crew's domain notes on the same point; a reader for a workspace source that
+- Sources are in priority order, the first the primary one: where two disagree, the earlier wins, and the note
+  says so. A project's notes win over the crew's domain notes on the same point; a reader for a workspace source that
   contradicts the domain says so in the note.

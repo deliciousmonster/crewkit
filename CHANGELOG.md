@@ -4,6 +4,16 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.48.0 (2026-12-07)
+
+- A web source a crew flow fetches: `knowledge add <url> --via <flow> --copy <file>` declares a page behind a
+  sign-in (a LinkedIn profile), and crewkit reads the copy that flow saves instead of crawling. `sync` refuses
+  until the copy exists.
+- Sources are in priority order: the first is the primary one (`knowledge add --first`), marked by `list` and
+  `knowledge/sources.md`, and the ingest guide has the earlier source win where two disagree.
+
+Consumers: nothing to change; declare a page your crew reads in the owner's browser with `--via` and `--copy`.
+
 ## 0.47.0 (2026-12-07)
 
 - Knowledge sources, release two: the notes. A source's notes sit in `knowledge/<source>/<topic>.md`, each opening

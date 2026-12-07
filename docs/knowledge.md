@@ -50,6 +50,20 @@ sources:
 - **`web`** is crawled into `~/.cache/crewkit/sources/<name>/`, one markdown file a page, and that cache is never committed. Docs sites are big and usually copyrighted, and a committed copy would republish them the first time the repository is pushed. Only the notes drawn from the pages are kept.
 - **`dir`** is read where it is. Nothing is copied, which suits a project's own `docs/`, ADRs or requirements.
 
+Some pages can't be crawled. A LinkedIn profile sits behind a sign-in, and its robots.txt forbids it anyway. When a crew already reads such a page in the owner's browser it declares it as a `web` source with `via` (the flow that reads
+it) and `copy` (the file that flow saves), and crewkit reads that file instead of crawling:
+
+```yaml
+  - name: linkedin
+    kind: web
+    url: https://www.linkedin.com/in/<someone>/
+    via: profile-sync              # employmentcrew's flow, in the owner's Chrome
+    copy: profile/linkedin.live.md
+```
+
+Sources are listed in priority order, with the primary one first (`knowledge add --first` puts a source there), so
+where two sources disagree the earlier one wins, and `knowledge list` and `knowledge/sources.md` mark it.
+
 ## Notes
 
 Sources are reference; the knowledge base is the notes drawn from them. Each note is a file in

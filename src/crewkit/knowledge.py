@@ -7,6 +7,10 @@
 #         file a page. The pages are never committed: only the notes drawn from them are.
 #   dir   a folder read where it is, relative to the home (the workspace, or the crew's clone).
 #
+# A web page behind a sign-in (a LinkedIn profile) is fetched by one of the crew's own flows in the owner's browser:
+# its source names the flow (`via`) and the file it saves (`copy`), and crewkit reads that file rather than crawl.
+# The list is in priority order: the first source is the primary one, and its notes win where two disagree.
+#
 # `<crew> knowledge --ws <ws> add | list | sync` works on a workspace's sources, `--crew <clone>` on a crew's. Standard
 # library and pyyaml only.
 from __future__ import annotations
@@ -158,8 +162,10 @@ def name_of(target: str) -> str:
 
 def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kind: str | None = None,
             track: str | None = None, paths: list[str] | None = None, scope: str | None = None,
-            limit: int | None = None, refresh: str | None = None) -> dict:
-    """Add a source to sources.yaml without fetching it; the source as written."""
+            limit: int | None = None, refresh: str | None = None, via: str | None = None,
+            copy: str | None = None, first: bool = False) -> dict:
+    """Add a source to sources.yaml without fetching it (at the top with `first`: the primary source); the source as
+    written. A web source with `via` is fetched by that crew flow into `copy`, a path in the home."""
     home, kdir = Path(home), Path(kdir)
     kind = kind or kind_of(target, home)
     if kind not in KINDS:
@@ -183,14 +189,18 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
             source["track"] = track
         if paths:
             source["paths"] = list(paths)
-    if kind == "web":
+    if (via or copy) and (kind != "web" or not (via and copy)):
+        raise Refused("--via and --copy go together, on a web source a crew flow fetches")
+    if kind == "web" and via:
+        source["via"], source["copy"] = via, copy
+    elif kind == "web":
         source["scope"] = scope or _scope(target)
         source["limit"] = limit or 500
     if refresh:
         if not re.fullmatch(r"\d+[dh]", refresh):
             raise Refused(f"--refresh {refresh}: a count of days or hours, like 7d or 12h")
         source["refresh"] = refresh
-    save(kdir, [*sources, source])
+    save(kdir, [source, *sources] if first else [*sources, source])
     return source
 
 
@@ -223,6 +233,15 @@ def sync_one(home: Path, kdir: Path, source: dict, force: bool = False, fetch=No
         return []
     if kind == "git":
         return _sync_git(Path(home), Path(kdir), source)
+    if kind == "web" and source.get("via"):
+        f = Path(home) / str(source["copy"])
+        if not f.is_file():
+            raise Refused(f"{source['name']}: fetched by the crew's `{source['via']}` flow, which hasn't saved "
+                          f"{source['copy']} yet; run it")
+        when = dt.date.fromtimestamp(f.stat().st_mtime).isoformat()
+        moved = when != source.get("fetched")
+        source["fetched"] = when
+        return [f.name] if moved else []
     if kind == "web":
         if not force and source.get("fetched") and not stale(source):
             return []
@@ -484,7 +503,10 @@ def notes(kdir: Path, name: str) -> list[Path]:
 
 
 def root_of(home: Path, kdir: Path, source: dict) -> Path:
-    """The folder a source's files are read from: the checkout, the folder, or the cached pages."""
+    """The folder a source's files are read from: the checkout, the folder, the cached pages, or the folder holding
+    the copy a crew flow saved."""
+    if source.get("kind") == "web" and source.get("via"):
+        return (Path(home) / str(source["copy"])).parent
     return cached(source) if source.get("kind") == "web" else where(home, kdir, source)
 
 
@@ -525,10 +547,11 @@ def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
 def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
     lines = ["# Knowledge sources", "",
              "<!-- Rewritten by `knowledge index` from sources.yaml and each note's frontmatter; never by hand. -->", "",
-             "Read a note when its load-when applies. On one point, a workspace's note outranks the crew's (its "
-             "domain).", ""]
+             "Read a note when its load-when applies. The sources are in priority order, the first the primary one: "
+             "where two disagree, the earlier wins, and a workspace's note outranks the crew's (its domain).", ""]
     for s in sources:
         where_ = s.get("url") or s.get("path")
+        where_ = f"{where_}, saved by the `{s['via']}` flow to {s['copy']}" if s.get("via") else where_
         at = f", at {str(s['commit'])[:7]}" if s.get("commit") else (f", fetched {s['fetched']}" if s.get("fetched") else "")
         lines += [f"## {s.get('name')}", "", f"{s.get('kind')}: {where_}{at}.", ""]
         found = notes(kdir, str(s.get("name")))
@@ -566,7 +589,7 @@ def plan(home: Path, kdir: Path, source: dict) -> list[str]:
                 out.append(f"{name} (gone)" if status.startswith("D") else name)
         else:
             out = _git(["ls-files", "--", *paths], cwd=root).stdout.splitlines()
-    elif kind == "web":
+    elif kind == "web" and not source.get("via"):
         pages = json.loads((root / "pages.json").read_text()) if (root / "pages.json").is_file() else {}
         snap = root / "pages.ingested.json"
         before = json.loads(snap.read_text()) if snap.is_file() and ingested else {}
@@ -576,7 +599,8 @@ def plan(home: Path, kdir: Path, source: dict) -> list[str]:
         since = dt.datetime.fromisoformat(str(ingested)).timestamp() if ingested else 0.0
         out = [str(f.relative_to(root)) for f in sorted(root.rglob("*"))
                if f.is_file() and not any(part.startswith(".") for part in f.relative_to(root).parts)
-               and f.stat().st_mtime > since]
+               and f.stat().st_mtime > since
+               and (not source.get("via") or f.name == Path(str(source["copy"])).name)]
     return sorted(p for p in out if p and keep(p))
 
 
@@ -587,7 +611,7 @@ def done(home: Path, kdir: Path, source: dict) -> None:
         if not source.get("commit"):
             raise Refused(f"{source['name']}: not fetched; `knowledge sync` first")
         source["ingested"] = source["commit"]
-    elif kind == "web":
+    elif kind == "web" and not source.get("via"):
         root = cached(source)
         if not (root / "pages.json").is_file():
             raise Refused(f"{source['name']}: not fetched; `knowledge sync` first")
@@ -624,9 +648,9 @@ def guide() -> str:
 
 def rows(home: Path, kdir: Path) -> list[str]:
     out = []
-    for s in load(kdir):
+    for i, s in enumerate(load(kdir)):
         kind, name = s.get("kind"), s.get("name")
-        at = where(home, kdir, s)
+        at = Path(home) / str(s["copy"]) if s.get("via") else where(home, kdir, s)
         shown = str(at).replace(str(Path.home()), "~")
         if at.resolve().is_relative_to(Path(home).resolve().parent):
             shown = os.path.relpath(at, home)
@@ -635,6 +659,9 @@ def rows(home: Path, kdir: Path) -> list[str]:
         elif kind == "git":
             state = f"at {s['commit'][:7]} of {s.get('track')}, fetched {s.get('fetched')}" if s.get("commit") \
                 else "not fetched; `knowledge sync`"
+        elif s.get("via"):
+            state = f"saved by the `{s['via']}` flow, fetched {s.get('fetched')}" if s.get("fetched") \
+                else f"not fetched; the crew's `{s['via']}` flow saves it"
         else:
             n = len(json.loads((at / "pages.json").read_text())) if (at / "pages.json").is_file() else 0
             state = f"{n} pages, fetched {s.get('fetched')}" if s.get("fetched") else "not fetched; `knowledge sync`"
@@ -642,7 +669,7 @@ def rows(home: Path, kdir: Path) -> list[str]:
             state += f"; older than {s['refresh']}"
         notes = "no notes yet" if not s.get("ingested") else (
             "notes behind" if plan(home, kdir, s) else "notes current")
-        out.append(f"{name:<20} {kind:<4} {shown}\n{'':<25} {state}; {notes}")
+        out.append(f"{name:<20} {kind:<4} {shown}{'  (primary)' if i == 0 else ''}\n{'':<25} {state}; {notes}")
     return out
 
 
@@ -663,6 +690,9 @@ def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
     p.add_argument("--scope", help="web: only pages under this URL prefix (default: the URL's folder)")
     p.add_argument("--limit", type=int, help="web: pages at most (default 500)")
     p.add_argument("--refresh", help="the age, like 7d, after which the wake offers a sync")
+    p.add_argument("--via", help="web: the crew's flow that fetches it in the owner's browser (a page behind a sign-in)")
+    p.add_argument("--copy", help="web, with --via: the file that flow saves, a path in the home")
+    p.add_argument("--first", action="store_true", help="put it first: the primary source")
     p.add_argument("--no-fetch", action="store_true", help="declare it only; `sync` fetches it")
     sub.add_parser("list", help="each source, where it is read from, and how current it is")
     p = sub.add_parser("sync", help="fetch each source (or the one named) and list what changed")
@@ -733,9 +763,9 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path) -> int:
         return 0
     if a.cmd == "add":
         s = declare(home, kdir, a.target, name=a.name, kind=a.kind, track=a.track, paths=a.paths, scope=a.scope,
-                    limit=a.limit, refresh=a.refresh)
+                    limit=a.limit, refresh=a.refresh, via=a.via, copy=a.copy, first=a.first)
         print(f"added {s['name']} ({s['kind']}) to {path_of(kdir)}")
-        if a.no_fetch or s["kind"] == "dir":
+        if a.no_fetch or s["kind"] == "dir" or s.get("via"):
             return 0
         a.name, a.force = s["name"], True
     sources = load(kdir)

@@ -297,6 +297,33 @@ class Notes(Base):
         self.assertIn("knowledge --ws <ws> done <name>", out)
 
 
+class Flow(Base):
+    def test_a_page_behind_a_sign_in_is_read_from_the_copy_its_flow_saves_and_can_be_made_primary(self):
+        (self.ws / "context").mkdir()
+        run("--ws", str(self.ws), "add", "context")
+        code, out = run("--ws", str(self.ws), "add", "https://www.linkedin.com/in/someone/", "--name", "linkedin",
+                        "--via", "profile-sync", "--copy", "profile/linkedin.live.md", "--first")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([s["name"] for s in self.sources()], ["linkedin", "context"])
+        code, out = run("--ws", str(self.ws), "sync", "linkedin")
+        self.assertEqual(code, 1)
+        self.assertIn("`profile-sync` flow", out)
+        (self.ws / "profile").mkdir()
+        (self.ws / "profile" / "linkedin.live.md").write_text("# Someone\n")
+        (self.ws / "profile" / "linkedin.md").write_text("derived\n")
+        code, out = run("--ws", str(self.ws), "sync", "linkedin")
+        self.assertEqual(code, 0, out)
+        s = self.sources()[0]
+        self.assertEqual(knowledge.plan(self.ws, self.ws / "knowledge", s), ["linkedin.live.md"])
+        run("--ws", str(self.ws), "done", "linkedin")
+        self.assertEqual(knowledge.plan(self.ws, self.ws / "knowledge", self.sources()[0]), [])
+        code, out = run("--ws", str(self.ws), "list")
+        self.assertIn("(primary)", out.splitlines()[0])
+        self.assertIn("saved by the `profile-sync` flow", out)
+        with self.assertRaises(knowledge.Refused):
+            knowledge.declare(self.ws, self.ws / "knowledge", "https://x.example/", via="f")
+
+
 class Interviews(Base):
     def test_onboarding_declares_the_sources_answer(self):
         (self.root / "docs").mkdir()
