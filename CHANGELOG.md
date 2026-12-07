@@ -4,6 +4,15 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.46.1 (2026-12-07)
+
+- `found_sources`, an interview function: the onboarding `sources` question's default is the folders of project
+  knowledge the workspace already holds (`docs/`, `adr/`, `requirements/`, `context/` and their like), and with
+  `up: true` the working folder that holds it. The crew template's onboarding uses it.
+
+Consumers: `default: {fn: found_sources}` on your onboarding's `sources` question (`args: {up: true}` when the
+workspace sits in its project's `agents/`).
+
 ## 0.46.0 (2026-12-07)
 
 - Knowledge sources, release one of [docs/knowledge.md](docs/knowledge.md). A crew's clone and a workspace each

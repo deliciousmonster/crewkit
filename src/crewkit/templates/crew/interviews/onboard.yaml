@@ -19,4 +19,4 @@ questions:
     needs: [goal]
     ask: Where does this project's own knowledge already live? Folders (docs/, ADRs, requirements), git repositories or documentation sites; none is fine.
     why: Each becomes a knowledge source of this workspace, read and kept current, apart from what the crew knows of its domain.
-    default: []
+    default: {fn: found_sources}

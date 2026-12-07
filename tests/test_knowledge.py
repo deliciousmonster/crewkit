@@ -221,6 +221,18 @@ class Interviews(Base):
         onboard.after(self.ws, {}, {"sources": ["docs"]})
         self.assertEqual(len(self.sources()), 2)
 
+    def test_the_onboarding_default_is_the_knowledge_folders_already_here(self):
+        from crewkit import interview_functions as fns
+        from crewkit.interview import Ctx
+
+        (self.ws / "state").mkdir()
+        (self.ws / "context").mkdir()
+        (self.root / "docs").mkdir()
+        (self.root / "src").mkdir()
+        ctx = Ctx({}, {}, mock.Mock(out=self.ws / "state" / "onboard.yaml"))
+        self.assertEqual(fns.found_sources(ctx), ["context"])
+        self.assertEqual(fns.found_sources(ctx, up=True), ["context", "../docs"])
+
     def test_a_new_crew_declares_the_spec_s_domain_sources(self):
         from crewkit import crewspec, new
 

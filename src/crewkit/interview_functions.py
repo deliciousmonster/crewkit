@@ -231,3 +231,19 @@ def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: li
     """The newest of files_at's files, offered as the default; None when there is none."""
     found = files_at(ctx, path, types, exclude)
     return found[0]["value"] if found else None
+
+
+KNOWLEDGE_FOLDERS = ("docs", "doc", "documentation", "adr", "adrs", "rfcs", "design", "requirements", "specs", "context")
+
+
+@function("found_sources")
+def found_sources(ctx: Ctx, path: str = "..", up: bool = False) -> list[str]:
+    """The onboarding `sources` default: the folders of project knowledge the workspace already holds (docs/, adr/,
+    requirements/ and their like), as paths from the workspace (`path` from the output's folder); with `up`, the
+    working folder that holds the workspace too (a project's docs/ beside its agents/)."""
+    ws = (ctx.folder / path).resolve()
+    out = []
+    for base, prefix in ((ws, ""), *(((ws.parent, "../"),) if up else ())):
+        out += [f"{prefix}{f.name}" for f in sorted(base.iterdir()) if f.is_dir() and f.name.lower() in KNOWLEDGE_FOLDERS] \
+            if base.is_dir() else []
+    return out
