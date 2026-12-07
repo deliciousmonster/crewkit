@@ -105,6 +105,13 @@ class Dir(Base):
         self.assertEqual(code, 1)
         self.assertIn("already a source", out)
 
+    def test_a_name_that_would_share_a_folder_with_other_notes_is_refused(self):
+        (self.ws / "docs").mkdir()
+        (self.ws / "knowledge" / "roles").mkdir(parents=True)
+        for name in ("roles", "sources"):
+            with self.assertRaises(knowledge.Refused):
+                knowledge.declare(self.ws, self.ws / "knowledge", "docs", name=name)
+
     def test_a_missing_folder_is_a_problem(self):
         knowledge.save(self.ws / "knowledge", [{"name": "gone", "kind": "dir", "path": "gone"}])
         self.assertIn("not a folder", "\n".join(knowledge.problems(self.ws)))

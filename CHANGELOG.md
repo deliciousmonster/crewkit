@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.48.1 (2026-12-07)
+
+- `knowledge add` refuses a name whose notes folder, `knowledge/<name>/`, already holds something else (a crew's
+  `roles/`, say), and the names `sources`.
+
+Consumers: nothing to change.
+
 ## 0.48.0 (2026-12-07)
 
 - A web source a crew flow fetches: `knowledge add <url> --via <flow> --copy <file>` declares a page behind a

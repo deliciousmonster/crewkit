@@ -176,6 +176,9 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
         raise Refused(f"{name}: a name is lowercase letters, digits, dots and dashes (--name)")
     if any(s.get("name") == name for s in sources):
         raise Refused(f"{name}: already a source here; give another --name")
+    if name in (FOLDER, Path(FILE).stem, Path(INDEX).stem) or (kdir / name).exists():
+        raise Refused(f"{name}: knowledge/{name} is already taken here, and a source's notes need a folder of their "
+                      "own; give another --name")
     source: dict = {"name": name, "kind": kind}
     if kind == "dir":
         folder = folder_of(target, home)
