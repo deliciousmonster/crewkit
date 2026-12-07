@@ -285,7 +285,7 @@ class Refused(unittest.TestCase):
             with self.subTest(text):
                 self.keep(text)
                 self.asks_again()
-        readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
+        readme = (Path(__file__).resolve().parents[1] / "docs" / "install.md").read_text()
         para = next(p for p in readme.split("\n\n") if p.startswith("`update` reports"))
         self.assertIn("text that is not JSON", para)
         self.assertIn("asked again and replaced", para)

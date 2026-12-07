@@ -173,12 +173,6 @@ config:
     - path: briefs/
       kind: source
       by: The briefs, one file each, by date and topic.
-    - path: '*.md'
-      kind: source
-      by: 'crewkit sdlc: the owner''s deliverables'
-    - path: projects/
-      kind: source
-      by: 'crewkit sdlc: each project''s deliverables'
     - path: state/
       kind: source
       by: 'the Lead: what is true now, at each milestone'

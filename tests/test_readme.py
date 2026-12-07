@@ -1,4 +1,4 @@
-"""The README's Quickstart block, run as written against the fake CLI with an exported key."""
+"""docs/library.md's one gated call, run as written against the fake CLI with an exported key."""
 
 import contextlib
 import io
@@ -18,12 +18,13 @@ except ModuleNotFoundError as e:
         raise
     Fake = None
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "docs" / "library.md"
 
 
 def quickstart() -> str:
     text = README.read_text(encoding="utf-8")
-    section = text[text.index("## Quickstart"):]
+    section = text[text.index("## One gated call"):]
     return re.search(r"```python\n(.*?)```", section, re.S).group(1)
 
 
@@ -53,13 +54,13 @@ class Quickstart(unittest.TestCase):
 
 
 def sdlc_block() -> list[list[str]]:
-    text = README.read_text(encoding="utf-8")
-    block = re.search(r"```sh\n(.*?)```", text[text.index("## The agent SDLC"):], re.S).group(1)
+    text = (ROOT / "docs" / "sdlc.md").read_text(encoding="utf-8")
+    block = re.search(r"```sh\n(.*?)```", text, re.S).group(1)
     return [shlex.split(line, comments=True) for line in block.splitlines() if line.strip()]
 
 
 class SdlcBlock(unittest.TestCase):
-    """The README's sdlc lines, run as written in an empty folder; core only."""
+    """docs/sdlc.md's lines, run as written in an empty folder; core only."""
 
     def test_the_lines_run(self):
         from crewkit.install import main
@@ -77,11 +78,18 @@ class BackgroundSection(unittest.TestCase):
     def test_the_section_quotes_the_shape_the_guard_names_and_the_hook_command(self):
         from crewkit import guard, wake
 
-        text = README.read_text(encoding="utf-8")
-        section = text[text.index("## Background work and wake-ups"):]
+        section = (ROOT / "docs" / "background.md").read_text(encoding="utf-8")
         self.assertIn(f"> {guard.BACKGROUND_SHAPE}\n", section)
         self.assertIn(wake.COMMAND.replace("{crew}", "<crew>"), section)
         self.assertIn("cron `4,19,34,49 * * * *`", section)
+
+
+class Links(unittest.TestCase):
+    def test_every_relative_link_in_the_readme_and_docs_resolves(self):
+        for f in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
+            for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", f.read_text(encoding="utf-8")):
+                if not re.match(r"[a-z]+:", target):
+                    self.assertTrue((f.parent / target).exists(), f"{f.relative_to(ROOT)} links to {target}")
 
 
 if __name__ == "__main__":

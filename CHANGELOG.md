@@ -4,6 +4,27 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.45.0 (2026-12-06)
+
+One standard for every repository and workspace, written once and checked:
+
+- `crewkit.standard` and `docs/standard.md`: what sits at the top of crewkit, a crew and a workspace; the sections a
+  README (Quickstart, Usage, How it works, Workspace, Development, License) and an AGENTS.md (What this is, Install,
+  Layout, Rules for working here) hold; CLAUDE.md as `@AGENTS.md` alone; a CHANGELOG entry for the current version.
+- `crewkit lint` checks a crew's repository and its layout against it: a stray top-level file, a missing one, a file
+  rule for a top-level pattern (`*.md`) or a folder the map does not name. `<crew> workspace verify` checks the
+  workspace's AGENTS.md and CLAUDE.md.
+- `BASE` names `.claude/` and `**/.gitignore`, so no crew repeats them; the generated layout no longer writes the
+  `*.md` and `projects/` rules.
+- `crewkit new` writes AGENTS.md, CLAUDE.md, CHANGELOG.md, LICENSE, the workspace template's CLAUDE.md, and a README
+  in the standard's sections.
+- crewkit's README is the overview in those sections; the reference moved to `docs/` (models, install, flows, sdlc,
+  usage, background, library, modules, private terms, worktrees), and a test checks every relative link resolves.
+
+Consumers: add AGENTS.md, CLAUDE.md and CHANGELOG.md; fold any other top-level file into README.md or AGENTS.md; put
+the README and AGENTS.md sections in order; drop layout rules for `*.md`, `.claude/`, `**/.gitignore` and any
+unmapped folder.
+
 ## 0.44.2 (2026-12-06)
 
 - `sdlc next`, `status` and the session line name each deliverable by its workspace path (`sdlc/brief.md`,

@@ -59,7 +59,7 @@ def plan(spec: dict) -> dict:
     and flows the compact spec writes (the owner's from then on), the version-2 spec, and what it generates."""
     from crewkit import generate
 
-    vals = values(spec["name"], spec["skill"])
+    vals = values(spec["name"], spec["skill"]) | {"__PURPOSE__": " ".join(str(spec.get("purpose") or "").split())}
     out = {fill(str(f.relative_to(TEMPLATE)), vals): fill(f.read_text(), vals)
            for f in sorted(TEMPLATE.rglob("*")) if f.is_file() and "__pycache__" not in f.parts}
     out |= {k: v for k, v in crewspec.files(spec).items() if k.startswith("skills/")}

@@ -28,6 +28,8 @@ BASE: dict = {
               "archive": "archive", "sdlc": "sdlc", "brief": "sdlc/brief.md", "interview": "sdlc/interview.md",
               "requirements": "sdlc/requirements.md", "design": "sdlc/design", "development": "sdlc/development.md"},
     "files": [{"path": "**/__pycache__/", "kind": "junk", "by": "Python's bytecode cache"},
+              {"path": ".claude/", "kind": "source", "by": "Claude Code: the owner's settings and permissions for this folder"},
+              {"path": "**/.gitignore", "kind": "source", "by": "the owner: what the folder's git keeps out"},
               {"path": "**/.venv/", "kind": "junk", "by": "a virtualenv a tool made; `uv sync` remakes it"},
               {"path": "**/node_modules/", "kind": "junk", "by": "npm; `npm install` remakes it"},
               {"path": "sdlc/", "kind": "source", "by": "crewkit sdlc: the deliverables, from `sdlc init`, then the owner"},

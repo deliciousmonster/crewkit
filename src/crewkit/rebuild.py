@@ -509,7 +509,13 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         bad = workspace.settings_problems(workspace.read_yaml(settings)) if settings.is_file() else []
         print(f"settings: {spec.path('settings')} " + ("holds crewkit's shape" if not bad else
                                                         "leaves crewkit's shape:\n  " + "\n  ".join(bad)))
-        return 0 if not moved and not lost and not bad and not any(s == "unclassified" for s, _ in first.values()) else 1
+        from crewkit import standard
+
+        off = standard.workspace_problems(ws)
+        print("standard: " + ("the map and CLAUDE.md hold crewkit's standard" if not off else
+                              "leaves crewkit's standard:\n  " + "\n  ".join(off)))
+        unclassified = any(s == "unclassified" for s, _ in first.values())
+        return 0 if not moved and not lost and not bad and not off and not unclassified else 1
     if a.cmd == "rebuild":
         report = build(ws, a.out.expanduser().resolve(), spec)
         print(f"{a.out}\n" + summary(report) + f"\ndigest {digest(a.out)}")

@@ -295,8 +295,6 @@ def config(spec: dict) -> dict:
               # crewkit.rebuild: what regenerates a workspace (the map), and who writes every other file
               "generate": ["map"],
               "files": [*[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
-                        {"path": "*.md", "kind": "source", "by": "crewkit sdlc: the owner's deliverables"},
-                        {"path": "projects/", "kind": "source", "by": "crewkit sdlc: each project's deliverables"},
                         {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
                         {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
                         {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}],

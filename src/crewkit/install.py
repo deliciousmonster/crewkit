@@ -520,7 +520,26 @@ def lint(spec: Spec) -> int:
     count = sum(map(len, flows.values()))
     print(f"lint: {len(found)} problem{'s' * (len(found) != 1)} in {count} role flows" if found
           else f"lint: {count} role flows hold every tool they declare")
-    return 1 if found or problems else 0
+    off = standard_problems(spec.root, config)
+    for line in off:
+        print(f"[FAIL] {line}")
+    print(f"lint: {len(off)} place{'s' * (len(off) != 1)} the crew leaves crewkit's standard" if off
+          else "lint: the repository and its workspace layout hold crewkit's standard")
+    return 1 if found or problems or off else 0
+
+
+def standard_problems(root: Path, config: Path) -> list[str]:
+    """Where the crew's repository and its workspace layout leave crewkit's standard (crewkit.standard)."""
+    import yaml
+
+    from crewkit import standard
+
+    out = standard.repo_problems(root, "crew")
+    layout = config / "layout.yaml"
+    if layout.is_file():
+        rel = layout.relative_to(root)
+        out += [f"{rel}: {p}" for p in standard.layout_problems(yaml.safe_load(layout.read_text()) or {})]
+    return out
 
 
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",

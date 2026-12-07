@@ -73,7 +73,22 @@ class FlowTools(unittest.TestCase):
                          {"tailor": [Path("/c/flows/tailor.md"), Path("/c/flows/resume.md")]})
 
 
-SCHEMA_OK = "lint: config/ holds crewkit's schema\n"
+SCHEMA_OK = "lint: src/demo/config/ holds crewkit's schema\n"
+STANDARD_OK = "lint: the repository and its workspace layout hold crewkit's standard\n"
+
+
+def standard_repo(root: Path) -> None:
+    """The files crewkit's standard asks of a crew repository, at their least."""
+    from crewkit import standard
+
+    readme = "# demo\n\n" + "".join(f"## {s}\n\nx\n\n" for s in standard.README_SECTIONS)
+    agents = "# demo\n\n" + "".join(f"## {s}\n\nx\n\n" for s in standard.AGENTS_SECTIONS)
+    for rel, text in {"README.md": readme, "AGENTS.md": agents, "CLAUDE.md": standard.CLAUDE, "CHANGELOG.md": "# Changelog\n",
+                      "LICENSE": "MIT\n", ".gitignore": ".venv/\n", "crew.spec.yaml": "{}\n", "tests/__init__.py": "",
+                      ".claude/roles.json": "{}\n", "templates/workspace/AGENTS.md": "# ws\n",
+                      "templates/workspace/CLAUDE.md": standard.CLAUDE}.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
 
 
 class LintCommand(unittest.TestCase):
@@ -83,18 +98,19 @@ class LintCommand(unittest.TestCase):
         self.root = root = Path(self.tmp.name)
         (root / "skills" / "demo" / "flows").mkdir(parents=True)
         (root / "skills" / "demo" / "SKILL.md").write_text("# demo\n")
-        (root / "config").mkdir()
-        (root / "config" / "crew.yaml").write_text("roles:\n  lead: {}\n  tailor:\n    claude_code:\n"
+        standard_repo(root)
+        (root / "src/demo/config").mkdir(parents=True)
+        (root / "src/demo/config" / "crew.yaml").write_text("roles:\n  lead: {}\n  tailor:\n    claude_code:\n"
                                                    "      description: Tailors.\n      flows: [tailor]\n")
-        (root / "config" / "tools.yaml").write_text("capabilities:\n  read:\n    roles: [tailor]\n    summary: Read.\n"
+        (root / "src/demo/config" / "tools.yaml").write_text("capabilities:\n  read:\n    roles: [tailor]\n    summary: Read.\n"
                                                     "    claude_code:\n      tools: [Read]\nnever:\n  claude_code: {deny: []}\n")
         agent = "{role: R, goal: g, backstory: b, tier: deep}"
-        (root / "config" / "agents.yaml").write_text(f"lead: {agent}\ntailor: {agent}\n")
-        (root / "config" / "tasks.yaml").write_text("{}\n")
-        (root / "config" / "models.yaml").write_text("providers: {a: {deep: m}}\nruntimes: {claude_code: {provider: a}}\n")
-        (root / "config" / "layout.yaml").write_text("paths: {}\nmap: {}\n")
+        (root / "src/demo/config" / "agents.yaml").write_text(f"lead: {agent}\ntailor: {agent}\n")
+        (root / "src/demo/config" / "tasks.yaml").write_text("{}\n")
+        (root / "src/demo/config" / "models.yaml").write_text("providers: {a: {deep: m}}\nruntimes: {claude_code: {provider: a}}\n")
+        (root / "src/demo/config" / "layout.yaml").write_text("paths: {}\nmap: {}\n")
         self.pyproject = ('[project]\nname = "democrew"\n[tool.crewkit]\nskills = ["demo"]\n'
-                          '[tool.crewkit.flows]\ntools = "config/tools.yaml"\ncrew = "config/crew.yaml"\n'
+                          '[tool.crewkit.flows]\ntools = "src/demo/config/tools.yaml"\ncrew = "src/demo/config/crew.yaml"\n'
                           'path = "skills/demo/flows/{flow}.md"\n')
         (root / "pyproject.toml").write_text(self.pyproject)
 
@@ -108,19 +124,19 @@ class LintCommand(unittest.TestCase):
         flow = self.root / "skills" / "demo" / "flows" / "tailor.md"
         flow.write_text("# Tailor\n\n**Tools:** `Read`, `WebSearch`\n")
         self.assertEqual(self.run_lint(), (1, f"{SCHEMA_OK}[FAIL] tailor: skills/demo/flows/tailor.md: WebSearch is not "
-                                              "among the role's tools (Read)\nlint: 1 problem in 1 role flows\n"))
+                                              f"among the role's tools (Read)\nlint: 1 problem in 1 role flows\n{STANDARD_OK}"))
         flow.write_text("# Tailor\n\n**Tools:** `Read`\n**Tools (lead):** `WebSearch`\n")
-        self.assertEqual(self.run_lint(), (0, f"{SCHEMA_OK}lint: 1 role flows hold every tool they declare\n"))
+        self.assertEqual(self.run_lint(), (0, f"{SCHEMA_OK}lint: 1 role flows hold every tool they declare\n{STANDARD_OK}"))
 
     def test_lint_fails_on_a_config_that_breaks_the_schema(self):
         (self.root / "skills" / "demo" / "flows" / "tailor.md").write_text("# Tailor\n\n**Tools:** `Read`\n")
-        (self.root / "config" / "models.yaml").unlink()
+        (self.root / "src/demo/config" / "models.yaml").unlink()
         code, out = self.run_lint()
         self.assertEqual(code, 1)
-        self.assertTrue(out.startswith("[FAIL] config/models.yaml: missing\nlint: 1 schema problem in config/\n"), out)
+        self.assertTrue(out.startswith("[FAIL] src/demo/config/models.yaml: missing\nlint: 1 schema problem in src/demo/config/\n"), out)
 
     def test_a_flows_table_without_its_keys_is_refused(self):
-        (self.root / "pyproject.toml").write_text(self.pyproject.replace('crew = "config/crew.yaml"\n', ""))
+        (self.root / "pyproject.toml").write_text(self.pyproject.replace('crew = "src/demo/config/crew.yaml"\n', ""))
         with self.assertRaises(install.InstallError):
             install.load_spec(self.root)
 
