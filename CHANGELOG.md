@@ -4,6 +4,14 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.1 (2026-12-07)
+
+- `workspace init --spec` walks the onboarding interview from its open question, so a second run after adding the
+  answer it stopped on picks up there; an answer the workspace already holds that the spec contradicts is reported,
+  never overwritten. 0.53.0 re-answered every question and was refused on the first one already closed.
+
+Consumers: none.
+
 ## 0.53.0 (2026-12-07)
 
 Generating a crew and a workspace from files, end to end, found 25 places where a person had to step in; this

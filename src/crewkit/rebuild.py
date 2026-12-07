@@ -417,8 +417,10 @@ def interview(argv: list[str], spec: Spec, ws: Path) -> int:
 
 def from_spec(ws: Path, spec: Spec, file: Path) -> int:
     """Answer the onboarding interview from a workspace spec (the shape of state/onboard.yaml), each answer held to
-    the question's own check; then onboard. A question the spec leaves out is asked as usual: its JSON is printed, and
-    the exit code is 3 until it is answered."""
+    the question's own check; then onboard. It walks the interview from its open question, so running it again
+    picks up where the last run stopped. A question the spec leaves out is asked as usual: its JSON is printed and
+    the exit code is 3. An answer the workspace already holds that the spec contradicts is reported, never
+    overwritten."""
     import contextlib
     import io
     import json
@@ -429,26 +431,37 @@ def from_spec(ws: Path, spec: Spec, file: Path) -> int:
     if not isinstance(doc, dict):
         print(f"{file}: a workspace spec is a mapping, in the shape of state/onboard.yaml", file=sys.stderr)
         return 2
-    questions = (yaml.safe_load((spec.root / spec.onboard["interview"]).read_text()) or {}).get("questions") or []
-    for q in questions:
-        value = onboard.get(doc, str(q.get("fills") or q["id"]))
-        if value is onboard.UNSET:
-            continue
+    out = ws / spec.onboard["answers"]
+
+    def call(*argv) -> dict:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            interview(["answer", q["id"], json.dumps(value) if not isinstance(value, str) else value], spec, ws)
-        said = json.loads(buf.getvalue() or "{}")
-        if said.get("errors"):
-            print(f"{file}: {q['id']}: " + "; ".join(said["errors"]), file=sys.stderr)
+            interview(list(argv), spec, ws)
+        return json.loads(buf.getvalue() or "{}")
+
+    held = (yaml.safe_load(out.read_text()) or {}) if out.is_file() else {}
+    questions = (yaml.safe_load((spec.root / spec.onboard["interview"]).read_text()) or {}).get("questions") or []
+    differ = [f"{q['id']}: the workspace holds {json.dumps(have, default=str)}, the spec says {json.dumps(want)}"
+              for q in questions
+              if (want := onboard.get(doc, str(q.get("fills") or q["id"]))) is not onboard.UNSET
+              and (have := onboard.get(held, str(q.get("fills") or q["id"]))) is not onboard.UNSET and have != want]
+    if differ:
+        print(f"{file}: answered differently before; change the spec or the workspace's {spec.onboard['answers']}:\n"
+              + "\n".join(f"  {d}" for d in differ), file=sys.stderr)
+        return 2
+    by_id = {q["id"]: q for q in questions}
+    nxt = call("next")
+    while not nxt.get("done"):
+        q = by_id.get(nxt.get("id"), {})
+        value = onboard.get(doc, str(q.get("fills") or nxt.get("id")))
+        if value is onboard.UNSET:
+            print(json.dumps(nxt, indent=2))
+            return 3
+        nxt = call("answer", q["id"], value if isinstance(value, str) else json.dumps(value))  # the next question
+        if nxt.get("errors"):
+            print(f"{file}: {nxt.get('id', q['id'])}: " + "; ".join(nxt["errors"]), file=sys.stderr)
             return 2
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        interview(["next"], spec, ws)
-    nxt = json.loads(buf.getvalue() or "{}")
-    if not nxt.get("done"):
-        print(json.dumps(nxt, indent=2))
-        return 3
-    answers = yaml.safe_load((ws / spec.onboard["answers"]).read_text()) or {}
+    answers = yaml.safe_load(out.read_text()) or {}
     changed = onboard.apply(ws, spec.layout.data, answers)
     print("\n".join([f"wrote {c}" for c in changed] + onboard.after(ws, spec.layout.data, answers)))
     return 0

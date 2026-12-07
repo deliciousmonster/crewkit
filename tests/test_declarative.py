@@ -170,6 +170,12 @@ class FromSpec(Crew):
         code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))
         self.assertEqual(code, 3, out)
         self.assertIn('"id": "goal"', out)
+        spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
+                                        "credentials": [], "browser": "none", "vcs": "none"}))
+        code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))  # picks up where it stopped
+        self.assertEqual(code, 0, out)
+        spec.write_text(yaml.safe_dump({"owner": {"name": "Sam"}}))
+        self.assertEqual(self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))[0], 2)
 
 
 if __name__ == "__main__":
