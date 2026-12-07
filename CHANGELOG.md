@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.45.1 (2026-12-07)
+
+The README and the docs pages revised for length and plainness; no fact, command or code block changed, and the
+README no longer says the spec and the example crew twice.
+
+Consumers: nothing changes.
+
 ## 0.45.0 (2026-12-06)
 
 One standard for every repository and workspace, written once and checked:
