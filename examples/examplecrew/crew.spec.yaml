@@ -135,6 +135,9 @@ config:
         deny:
         - Bash(rm -rf *)
         - Bash(git push --force *)
+        - Bash(git push * --force *)
+        - Bash(git push -f *)
+        - Bash(git push * -f *)
         - Bash(git reset --hard *)
         - mcp__claude_ai_Gmail__send_message
       subagents:

@@ -48,18 +48,18 @@ past a text match, and the defense there is that a role has no reason to try.
 
 ## A key a command uses
 
-A command-line tool the crew drives (vercel, gh, a cloud's CLI) usually signs in with a key in an environment
+A command-line tool the crew drives (a cloud's or a platform's CLI) usually signs in with a key in an environment
 variable. A location that is one file holding one key names that variable as `env`:
 
 ```yaml
 credentials:
-  - {path: "~/.config/vercel/TOKEN", holds: "Vercel token", env: VERCEL_TOKEN}
+  - {path: "~/.config/acme/token", holds: "acme API token", env: ACME_TOKEN}
 ```
 
-`<crew> credentials --ws <ws> exec -- vercel deploy` runs the command with `VERCEL_TOKEN` set from the file, and the
+`<crew> credentials --ws <ws> exec -- acme deploy` runs the command with `ACME_TOKEN` set from the file, and the
 agent sees the command's output and never the key. The guard reads the command after `exec --` like any other, so a
-rule on `vercel deploy --prod *` still holds it, and it refuses an `exec` whose command reads variables back
-(`printenv`, `env`, `$VERCEL_TOKEN`), which would print the key. `credentials add <file> --env NAME` names one, and
+rule on `acme deploy --prod *` still holds it, and it refuses an `exec` whose command reads variables back
+(`printenv`, `env`, `$ACME_TOKEN`), which would print the key. `credentials add <file> --env NAME` names one, and
 the onboarding interview takes `{path, holds, env}` as an answer.
 
 ## A source's credential

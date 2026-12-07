@@ -88,8 +88,8 @@ questions:
     type: list
     needs: [connections]
     ask: Any tool no one in the crew may ever run (a permission rule, like mcp__claude_ai_Gmail__send_message)?
-    why: The guard refuses these for every role, the Lead included; launchers (npx, pnpm dlx) are matched by what they run.
-    default: {infer: light, prompt: "Permission rules for acts no role of this crew may ever run, given its purpose ({purpose}) and what it connects to ({connections}): a production deploy or promote, publishing, deleting shared data, anything its flows say never to do. Rules against the bare command, like Bash(vercel deploy --prod *). Answer with a YAML list only, [] when none."}
+    why: The guard refuses these for every role, the Lead included; launchers (npx, pnpm dlx) are matched by what they run. Each connection's own `never` is added already, so this list is only what goes beyond those.
+    default: {infer: light, prompt: "Permission rules for acts no role of this crew may ever run, given its purpose ({purpose}) and what it connects to ({connections}): a production deploy or promote, publishing, deleting shared data, anything its flows say never to do, beyond what each connection's own never list already holds. Rules against the bare command, like Bash(acme deploy --prod *). Answer with a YAML list only, [] when none."}
 
   - id: outputs
     fills: outputs

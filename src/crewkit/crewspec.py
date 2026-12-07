@@ -23,16 +23,18 @@ sign-in (`plan`) or its key (`api`).
       <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
     connections:                    what the crew reaches; each is a capability a role may hold
       <name>: {kind: mcp, server, tools: [..], summary, writes?: bool}
-      <name>: {kind: cli, command, rules: [..], summary, writes?: bool}
+      <name>: {kind: cli, command, rules: [..], summary, writes?: bool, never?: [..]}
+                                    `never`: what the command must not run (required when it writes); every role is refused it
     approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time
       <act>: {description, rules: [..]}
-    never: [..]                     permission rules no one runs
+    never: [..]                     permission rules no one runs, added to crewkit's own and to each connection's `never`
     knowledge: [..]                 optional: where the domain's knowledge lives, each a folder, git URL or site, or a
                                     mapping of it with the fields knowledge/sources.yaml takes ({url, name?, paths?, track?,
                                     scope?, limit?, refresh?}); `crewkit new` declares each there, which holds them from then on
     record: folder | project        where a workspace keeps the crew's record: the folder itself (folder, the default), or
                                     agents/ inside a project the crew works on, such as a code repository (project)
-    outputs: {<path>: what it holds} the workspace's folders
+    outputs: {<path>: what it holds} the workspace's folders; never one every workspace keeps, nor agents/ for a project
+                                    crew, and a flow names no folder that nothing writes (the project's own aside)
     schedules: [{name, cron, flow}] what runs on its own while a session is open
 """
 
@@ -47,8 +49,22 @@ from crewkit.schema import RULE
 
 TIERS = {"deep": ("claude-opus-5-5", "opus"), "standard": ("claude-sonnet-5-5", "sonnet"),
          "light": ("claude-haiku-5-5", "haiku")}
-NEVER = ["Bash(rm -rf *)", "Bash(git push --force *)", "Bash(git reset --hard *)"]
+NEVER = ["Bash(rm -rf *)", "Bash(git push --force *)", "Bash(git push * --force *)", "Bash(git push -f *)",
+         "Bash(git push * -f *)", "Bash(git reset --hard *)"]
 SUBAGENTS_NEVER = ["Bash(git commit *)", "Bash(git push *)"]
+# Project folders a flow may name that are the project's, not the workspace's.
+PROJECT_FOLDERS = {"app", "src", "lib", "pages", "public", "components", "tests", "test", "docs", "scripts", "api",
+                   "styles", "packages", "apps", "node_modules", "dist", "build", "out"}
+FOLDER = re.compile(r"(?<![\w./:@<>-])([a-z][a-z0-9_-]*)/(?![\w-]*\.(?:com|dev|org|io)\b)")
+
+
+def connection_never(spec: dict) -> list[str]:
+    """Every cli connection's own `never`: what its command must not run, declared beside the rules it may."""
+    out: list[str] = []
+    for c in (spec.get("connections") or {}).values():
+        if isinstance(c, dict):
+            out += [r for r in c.get("never") or [] if r not in out]
+    return out
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
@@ -146,6 +162,10 @@ def check(spec: dict) -> list[str]:
             if not c.get("command"):
                 found.append(f"connections.{name}: a cli connection names its command")
             _rules(found, f"connections.{name}.rules", c.get("rules"))
+            if c.get("writes") and "never" not in c:
+                found.append(f"connections.{name}: a connection that writes says what its command must never run "
+                             "(`never: [..]`, the acts that reach production, publish or delete; [] when none)")
+            _rules(found, f"connections.{name}.never", c.get("never"))
         elif c.get("kind"):
             found.append(f"connections.{name}.kind: mcp or cli")
     for act, a in _map(found, "approvals", spec.get("approvals") or {}).items():
@@ -164,9 +184,26 @@ def check(spec: dict) -> list[str]:
     from crewkit.layout import BASE
 
     base = {p.split("/")[0] + "/" for p in BASE["paths"].values()}
+    if spec.get("record") == "project":
+        base.add("agents/")  # the record itself
     for path in (spec.get("outputs") or {}) if isinstance(spec.get("outputs"), dict) else {}:
         if str(path) in base:
             found.append(f"outputs.{path}: every workspace already keeps {path}; an output is a folder of the crew's own")
+    flows_: dict = spec["flows"] if isinstance(spec.get("flows"), dict) else {}
+    written = {str(o) for f in flows_.values() if isinstance(f, dict) for o in f.get("outputs") or []}
+    written |= {str(o) for o in (spec.get("outputs") or {})} if isinstance(spec.get("outputs"), dict) else set()
+    sourced = {str(p).strip("/").split("/")[0] for k in known or [] if isinstance(k, dict) for p in k.get("paths") or []}
+    for name, f in flows_.items():
+        if not isinstance(f, dict):
+            continue
+        for o in f.get("outputs") or []:
+            if str(o) == "agents/" and spec.get("record") == "project":
+                found.append(f"flows.{name}.outputs: agents/ is the record itself; write a folder of the crew's own")
+        text = " ".join(str(x) for x in [f.get("starts") or "", *(f.get("steps") or [])])
+        for folder in dict.fromkeys(FOLDER.findall(text)):
+            if (f"{folder}/" not in written | base and folder not in PROJECT_FOLDERS | sourced):
+                found.append(f"flows.{name}: names {folder}/, which no flow writes; add it to a flow's outputs, or "
+                             "name what holds it")
     for path, holds in _map(found, "outputs", spec.get("outputs") or {}).items():
         if not isinstance(holds, str) or not holds.strip():
             found.append(f"outputs.{path}: say what it holds")
@@ -304,7 +341,7 @@ def config(spec: dict) -> dict:
     if spec.get("schedules"):
         crew["schedules"] = [dict(s) for s in spec["schedules"]]
     tools = {"capabilities": capabilities(spec),
-             "never": {"claude_code": {"deny": _merge(NEVER, spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
+             "never": {"claude_code": {"deny": _merge(_merge(NEVER, connection_never(spec)), spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
     models = models_config(spec)
     outputs = spec.get("outputs") or {}
     # The paths (state, settings, journal, evidence, the map file) and the junk and SDLC rules are crewkit.layout's BASE.

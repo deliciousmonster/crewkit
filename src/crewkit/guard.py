@@ -25,8 +25,8 @@ def rule_matches(rule: str, tool: str, command: str = "") -> bool:
                for form in launched(PREFIX.sub("", part.strip())))
 
 
-# A command run through a launcher is matched as itself too: `npx vercel deploy`, `pnpm dlx vercel deploy` and
-# `vercelcrew credentials --ws x exec -- vercel deploy` are each `vercel deploy`, so one rule holds them all.
+# A command run through a launcher is matched as itself too: `npx acme deploy`, `pnpm dlx acme deploy` and
+# `<crew> credentials --ws x exec -- acme deploy` are each `acme deploy`, so one rule holds them all.
 LAUNCHER = re.compile(r"^(?:npx(?:\s+(?:--yes|-y|--no-install|-p\s+\S+|--package(?:=|\s+)\S+))*"
                       r"|npm\s+exec(?:\s+(?:--yes|-y|-c|--package(?:=|\s+)\S+))*(?:\s+--)?"
                       r"|pnpm\s+(?:dlx|exec)|yarn\s+(?:dlx|exec)|bunx|bun\s+x"

@@ -35,11 +35,11 @@ def repo(path: Path) -> Path:
 class Names(unittest.TestCase):
     def test_a_default_name_is_the_brand_and_what_it_holds(self):
         self.assertEqual([knowledge.name_of(u) for u in (
-            "https://example.com/docs", "https://docs.example.org/en/", "https://github.com/a/next.js",
-            "https://example.com/blog", "../docs")], ["example-docs", "example-docs", "nextjs", "example-blog", "docs"])
+            "https://example.com/docs", "https://docs.example.org/en/", "https://github.com/a/my.lib",
+            "https://example.com/blog", "../docs")], ["example-docs", "example-docs", "mylib", "example-blog", "docs"])
 
     def test_a_name_has_no_dots(self):
-        self.assertIsNone(knowledge.NAME.match("next.js"))
+        self.assertIsNone(knowledge.NAME.match("my.lib"))
 
     def test_the_scope_is_the_url_itself_unless_it_names_a_file(self):
         self.assertEqual(knowledge._scope("https://example.com/docs"), "https://example.com/docs")
@@ -111,12 +111,12 @@ class Outline(unittest.TestCase):
 
 class Launchers(unittest.TestCase):
     def test_a_rule_holds_whatever_launches_the_command(self):
-        rule = "Bash(vercel deploy --prod *)"
-        for c in ("vercel deploy --prod", "npx vercel deploy --prod", "npm exec -- vercel deploy --prod",
-                  "pnpm dlx vercel deploy --prod", "bunx vercel deploy --prod",
-                  "vercelcrew credentials --ws ~/w exec -- vercel deploy --prod"):
+        rule = "Bash(acme deploy --prod *)"
+        for c in ("acme deploy --prod", "npx acme deploy --prod", "npm exec -- acme deploy --prod",
+                  "pnpm dlx acme deploy --prod", "bunx acme deploy --prod",
+                  "examplecrew credentials --ws ~/w exec -- acme deploy --prod"):
             self.assertTrue(guard.rule_matches(rule, "Bash", c), c)
-        self.assertFalse(guard.rule_matches(rule, "Bash", "npx vercel deploy"))
+        self.assertFalse(guard.rule_matches(rule, "Bash", "npx acme deploy"))
 
 
 class Exec(unittest.TestCase):
@@ -137,7 +137,7 @@ class Exec(unittest.TestCase):
             self.assertIsNotNone(credentials.touched({"tool_name": "Bash", "tool_input": {"command": c}}, [self.key],
                                                      self.ws), c)
         self.assertIsNone(credentials.touched(
-            {"tool_name": "Bash", "tool_input": {"command": "x credentials exec -- vercel ls"}}, [self.key], self.ws))
+            {"tool_name": "Bash", "tool_input": {"command": "x credentials exec -- acme ls"}}, [self.key], self.ws))
 
     def test_onboarding_names_a_location_with_what_it_holds(self):
         credentials.onboarded(self.ws, {"credentials": [{"path": str(self.key), "holds": "deploy key", "env": "K"}]},
@@ -159,6 +159,36 @@ class Spec(unittest.TestCase):
         self.assertIn("found_sources, args: {up: true}", files["interviews/onboard.yaml"])
         self.assertNotIn("__", files["interviews/onboard.yaml"])
         self.assertNotIn("<crew>", files["interviews/onboard.yaml"])
+
+
+class Drafts(unittest.TestCase):
+    """What a model's draft can't drop: a writing connection's own never list, and folders a flow names."""
+
+    def spec(self, **conn) -> dict:
+        return new.example() | {"never": [], "connections": {"acme_deploy": {
+            "kind": "cli", "command": "acme", "rules": ["Bash(acme deploy)"], "summary": "Deploy a preview.",
+            "writes": True, **conn}}}
+
+    def test_a_writing_connection_says_what_it_never_runs(self):
+        self.assertTrue(any("acme_deploy" in p and "never" in p for p in crewspec.check(self.spec())))
+        spec = self.spec(never=["Bash(acme deploy --prod *)", "Bash(acme * --prod *)"])
+        self.assertFalse(any("never" in p for p in crewspec.check(spec)))
+        deny = crewspec.config(spec)["tools"]["never"]["claude_code"]["deny"]
+        for c in ("acme deploy --prod", "npx acme deploy --yes --prod", "git push origin main --force"):
+            self.assertTrue(any(guard.rule_matches(r, "Bash", c) for r in deny), c)
+        self.assertFalse(any(guard.rule_matches(r, "Bash", "acme deploy") for r in deny))
+
+    def test_the_record_is_never_an_output(self):
+        spec = new.example() | {"record": "project", "outputs": {"agents/": "agent apps"}}
+        self.assertTrue(any(p.startswith("outputs.agents/") for p in crewspec.check(spec)))
+
+    def test_a_flow_names_only_folders_that_something_writes(self):
+        spec = new.example()
+        flow = next(iter(spec["flows"]))
+        spec["flows"][flow] = dict(spec["flows"][flow], starts="The owner picks the latest plans/ entry.")
+        self.assertTrue(any("names plans/" in p for p in crewspec.check(spec)))
+        spec["flows"][flow]["starts"] = "The owner names a file under the project's app/ folder, or a docs/ page."
+        self.assertFalse(any("names" in p for p in crewspec.check(spec)))
 
 
 class FromSpec(Crew):

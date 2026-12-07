@@ -167,7 +167,7 @@ def kind_of(target: str, home: Path) -> str:
 
 
 def name_of(target: str, kind: str | None = None) -> str:
-    """A source's default name: a repository's own name (`next.js` is `nextjs`), a site's brand and what it holds
+    """A source's default name: a repository's own name (`my.lib` is `mylib`), a site's brand and what it holds
     (`https://example.com/docs` and `https://docs.example.org/en/` are `example-docs`), a folder's
     own name. Lowercase letters, digits and dashes."""
     stem = target.rstrip("/").removesuffix(".git")

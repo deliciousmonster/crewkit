@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.4 (2026-12-07)
+
+Two live crew interviews from the same answers drafted different flows, connections, roles and `never` lists. Each
+run's `never` list missed a production path the other covered, and one named the record folder `agents/` as an
+output. What a draft decides stays the owner's to confirm; these checks no longer depend on it.
+
+- A cli connection that writes declares `never:`, what its command must not run (the acts that reach production,
+  publish, or delete what others share), beside the rules it may; the generated config refuses every connection's
+  `never` to every role, and `crewspec.check` refuses a writing connection without one. The connections prompt asks
+  for it. crewkit's own list adds the remaining forms of a git force-push.
+- `crewspec.check` refuses `agents/` as an output of a project crew, and a flow whose `starts` or steps name a
+  folder that no flow writes (the project's own folders, like `app/` and `docs/`, and a source's `paths` aside).
+- crewkit's prompts, comments and docs name no platform a crew might be built for; examples use a made-up `acme`.
+
+Consumers: none; it changes what `crewkit new` generates and checks.
+
 ## 0.53.3 (2026-12-07)
 
 - The crew interview's flows prompt names the folders every workspace keeps and says what the crew learns goes in
@@ -37,7 +53,7 @@ release closes them.
   submodule is marked `shallow` (`.gitmodules` is now in the crew standard). A `dir` source takes `paths`, reads only
   tracked files inside a checkout and never the workspace's own record. Declaring the project's own repository makes
   a `dir` source of the checkout. Default names are a repository's name or a site's brand and what it holds
-  (`nextjs`, `example-docs`; no dots), and a site's default scope is its URL. `knowledge sync` rewrites the outline
+  (`mylib`, `example-docs`; no dots), and a site's default scope is its URL. `knowledge sync` rewrites the outline
   and `sources.md`. A spec's `knowledge:` and the onboarding `sources` answer take mappings (`{url, paths, limit,
   refresh}`).
 - The crew spec. `record: folder | project` (a project crew keeps its record in `agents/`, and its onboarding looks

@@ -5,10 +5,10 @@
 #   credentials:
 #     - {path: ~/.ssh/, holds: "ssh keys"}
 #     - {path: ../.env, holds: "the project's API tokens"}    relative to the workspace, as a dir source is
-#     - {path: ~/.config/vercel/TOKEN, holds: "Vercel token", env: VERCEL_TOKEN}
+#     - {path: ~/.config/acme/token, holds: "acme API token", env: ACME_TOKEN}
 #
 # A location with `env` is one file holding one key, and `<crew> credentials --ws <ws> exec -- <command>` runs the
-# command with that variable set from it: how a CLI the crew drives (vercel, gh, a cloud's) signs in, while the agent
+# command with that variable set from it: how a CLI the crew drives (a cloud's, a platform's) signs in, while the agent
 # sees only the command's output. The guard matches the command after `exec --` like any other.
 #
 # crewkit's guard hook (crewkit.hook) refuses any tool call that would read one: Read, Edit, Write, Grep or Glob at or
@@ -77,7 +77,7 @@ def problems(data) -> list[str]:
         elif set(c) - {"path", "holds", "env"}:
             out.append(f"credentials: {c['path']}: only `path`, `holds` and `env`; the key itself is never written here")
         elif c.get("env") is not None and not re.fullmatch(r"[A-Z][A-Z0-9_]*", str(c["env"])):
-            out.append(f"credentials: {c['path']}: `env` is the variable the key is given as, like VERCEL_TOKEN")
+            out.append(f"credentials: {c['path']}: `env` is the variable the key is given as, like ACME_TOKEN")
     return out
 
 
@@ -104,7 +104,7 @@ def _write(settings: Path, found: list[dict]) -> None:
 def add(settings: Path, path: str, holds: str = "", env: str | None = None) -> bool:
     """Name a location; False when it is already named (its `holds` and `env` are filled in if they were empty)."""
     if env and not re.fullmatch(r"[A-Z][A-Z0-9_]*", env):
-        raise Refused(f"--env {env}: a variable name, like VERCEL_TOKEN")
+        raise Refused(f"--env {env}: a variable name, like ACME_TOKEN")
     found = locations(settings)
     same = next((c for c in found if c.get("path") == path), None)
     if same is not None:
@@ -201,7 +201,7 @@ def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
 def reason(loc: Path) -> str:
     if str(loc) == "<the keys exec sets>":
         return ("`credentials exec` gives a command the workspace's keys; a command that reads variables or the "
-                "environment back would print them. Run the tool itself (`exec -- vercel deploy`).")
+                "environment back would print them. Run the tool itself (`exec -- acme deploy`).")
     return (f"{str(loc).replace(str(Path.home()), '~', 1)} holds credentials (state/workspace.yaml, `credentials:`): "
             "no agent reads it, in any form. crewkit uses it where a source names it (`knowledge sync`); if a key is "
             "missing or wrong, ask the owner to fix it.")
@@ -244,7 +244,7 @@ def parser(prog: str) -> argparse.ArgumentParser:
     p = sub.add_parser("add", help="name a file or folder that holds keys")
     p.add_argument("path")
     p.add_argument("--holds", default="", help="what it holds, in a few words")
-    p.add_argument("--env", help="a file holding one key: the variable `exec` gives it as, like VERCEL_TOKEN")
+    p.add_argument("--env", help="a file holding one key: the variable `exec` gives it as, like ACME_TOKEN")
     p = sub.add_parser("exec", help="run a command with the keys of every location that names an --env")
     p.add_argument("command", nargs=argparse.REMAINDER)
     p = sub.add_parser("remove", help="stop naming a location")
