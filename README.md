@@ -165,6 +165,7 @@ work. I'd start with the standard page if you're writing a crew of your own, sin
 | [docs/flows.md](docs/flows.md) | A flow's `**Tools:**` line, and how the Lead labels the agents it spawns |
 | [docs/sdlc.md](docs/sdlc.md) | The five deliverables, the three owner gates and the lint |
 | [docs/knowledge.md](docs/knowledge.md) | Knowledge sources: the folders, repositories and sites a crew or a workspace reads, kept current |
+| [docs/credentials.md](docs/credentials.md) | Where a workspace keeps keys: named so a source can connect with one, and never read by an agent |
 | [docs/usage.md](docs/usage.md) | Tokens and API price per cycle and per ticket |
 | [docs/background.md](docs/background.md) | Background work, the guard's rules for it, and the wake hook |
 | [docs/console.md](docs/console.md) | A crew's local web console over one workspace |
@@ -186,7 +187,9 @@ requirements the owner signs, the design and the development plan. `<crew> sdlc 
 A crew knows its domain and a workspace knows its project from the sources each declares in
 `knowledge/sources.yaml`: folders, git repositories and documentation sites, which `<crew> knowledge sync` keeps
 current. An ingest flow every crew carries (`<crew> knowledge guide`) draws notes from them, each citing the file
-it came from. `crewkit new` and every crew's onboarding ask for them ([docs/knowledge.md](docs/knowledge.md)).
+it came from. `crewkit new` and every crew's onboarding ask for them ([docs/knowledge.md](docs/knowledge.md)). A
+source behind a login names the key it connects with, from the files the workspace says hold keys; crewkit reads the
+key, and the guard refuses any agent that would ([docs/credentials.md](docs/credentials.md)).
 
 ## Development
 

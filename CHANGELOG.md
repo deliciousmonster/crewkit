@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.50.0 (2026-12-07)
+
+- Credentials (docs/credentials.md). A workspace's `state/workspace.yaml` names where keys are kept
+  (`credentials: [{path, holds}]`), and crewkit's guard hook refuses any tool call that would read one: a file tool at
+  or under it, or a shell command naming it. `<crew> credentials --ws <ws> list | add | remove | ask`; every
+  onboarding asks for them after the knowledge sources.
+- A workspace source can name the key it connects with: `credential: {path, use}` in `knowledge/sources.yaml`, set
+  by `knowledge credential <name> <path> --use ssh-key|token|cookies|netrc`, and only under a named location.
+  crewkit's process reads it when `knowledge sync` connects; git never prompts. A sync refused for want of one
+  marks the source `blocked`, and `credentials ask` lists it. A crew's own sources take none.
+- `knowledge sync` goes on past a source that fails, and exits 1 if any did.
+
+Consumers: add the `credentials` question to the onboarding interview (the template has it).
+
 ## 0.49.0 (2026-12-07)
 
 - A source note's frontmatter is the one every workspace note has: `name` (its file's), `description` and

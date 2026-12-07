@@ -16,11 +16,15 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
+import http.cookiejar
 import json
+import netrc
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -68,7 +72,7 @@ def save(kdir: Path, sources: list[dict]) -> None:
     f.write_text(HEAD + yaml.safe_dump({"sources": sources}, sort_keys=False, allow_unicode=True, width=120))
 
 
-def problems(home: Path, kdir: Path | None = None) -> list[str]:
+def problems(home: Path, kdir: Path | None = None, crew: bool = False) -> list[str]:
     """Where a home's sources.yaml leaves its shape: each source named once, of a known kind, with what that kind
     needs, and no web page kept in the folder (they live in the cache)."""
     home = Path(home)
@@ -94,6 +98,17 @@ def problems(home: Path, kdir: Path | None = None) -> list[str]:
             out.append(f"{rel}: {name}: a dir source needs its path")
         elif kind == "dir" and not (home / str(s["path"])).is_dir():
             out.append(f"{rel}: {name}: {s['path']} is not a folder here")
+        if (c := s.get("credential")) is not None:
+            from crewkit.credentials import USES, covered
+
+            if crew:
+                out.append(f"{rel}: {name}: a crew's own sources take no credential; they must be public")
+            elif not isinstance(c, dict) or set(c) != {"path", "use"} or c["use"] not in USES.get(str(kind), ()):
+                out.append(f"{rel}: {name}: a credential is {{path, use}}, use one of "
+                           f"{', '.join(USES.get(str(kind), ())) or 'none for this kind'}")
+            elif not covered(str(c["path"]), home / "state" / "workspace.yaml", home):
+                out.append(f"{rel}: {name}: its credential {c['path']} is under none of the workspace's credential "
+                           "locations, so the guard would not keep agents out of it")
         if kind == "web" and (kdir / FOLDER / name).exists():
             out.append(f"{rel}: {name}: its pages are under {FOLDER}/{name}/; a web source's pages stay in the cache "
                        "and are never kept")
@@ -215,9 +230,14 @@ def _scope(url: str) -> str:
 
 # ---- fetching ---------------------------------------------------------------------------------------------------------
 
-def _git(args: list[str], cwd: Path | None = None, check: bool = True, url: str = "") -> subprocess.CompletedProcess:
+def _git(args: list[str], cwd: Path | None = None, check: bool = True, url: str = "",
+         auth: dict | None = None) -> subprocess.CompletedProcess:
+    """One git call that never prompts (a missing credential fails rather than waits); `auth` is the environment a
+    source's credential adds (credential_env), never printed."""
     pre = ["-c", "protocol.file.allow=always"] if url.startswith("file://") else []
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in ("GIT_SSH", "GIT_SSH_COMMAND")}
+    env |= {"GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": env.get("GIT_SSH_COMMAND") or "ssh -o BatchMode=yes"}
+    env |= auth or {}
     r = subprocess.run(["git", *pre, *args], cwd=cwd, capture_output=True, text=True, env=env)
     if check and r.returncode:
         said = (r.stderr or r.stdout).strip().splitlines()
@@ -250,26 +270,91 @@ def sync_one(home: Path, kdir: Path, source: dict, force: bool = False, fetch=No
             return []
         dest = cached(source)
         changed = crawl(str(source["url"]), str(source.get("scope") or _scope(str(source["url"]))),
-                        int(source.get("limit") or 500), dest, fetch=fetch)
+                        int(source.get("limit") or 500), dest, fetch=fetch or credential_get(home, source))
         source["fetched"] = _today()
         return changed
     raise Refused(f"{source.get('name')}: unknown kind {kind}")
 
 
+def credential_file(home: Path, source: dict) -> tuple[Path, str] | None:
+    """(the file, how it is used) a source connects with, or None. Only crewkit's process opens the file."""
+    c = source.get("credential")
+    if not c:
+        return None
+    from crewkit.credentials import expand
+
+    f = expand(str(c["path"]), Path(home))
+    if not f.is_file():
+        raise Refused(f"{source['name']}: its credential file is missing; ask the owner to put it back")
+    return f, str(c["use"])
+
+
+def credential_env(home: Path, source: dict) -> dict:
+    """The environment a git source's credential adds: an ssh key for ssh URLs, or a token as an HTTP header."""
+    found = credential_file(home, source)
+    if not found:
+        return {}
+    f, use = found
+    if use == "ssh-key":
+        return {"GIT_SSH_COMMAND": f"ssh -i {shlex.quote(str(f))} -o IdentitiesOnly=yes -o BatchMode=yes"}
+    if use == "token":
+        basic = base64.b64encode(f"x-access-token:{f.read_text().strip()}".encode()).decode()
+        return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
+                "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}"}
+    raise Refused(f"{source['name']}: a git source connects with an ssh-key or a token, not {use}")
+
+
+def credential_get(home: Path, source: dict):
+    """The page fetcher for a web source: crewkit's own, with the source's token, cookies or netrc login added."""
+    found = credential_file(home, source)
+    if not found:
+        return _get
+    f, use = found
+    headers: dict = {}
+    handlers: list = []
+    if use == "token":
+        headers["Authorization"] = f"Bearer {f.read_text().strip()}"
+    elif use == "cookies":
+        jar = http.cookiejar.MozillaCookieJar(str(f))
+        jar.load(ignore_discard=True, ignore_expires=True)
+        handlers.append(urllib.request.HTTPCookieProcessor(jar))
+    elif use == "netrc":
+        login = netrc.netrc(str(f)).authenticators(urllib.parse.urlparse(str(source["url"])).hostname or "")
+        if not login:
+            raise Refused(f"{source['name']}: its netrc file holds no login for this site")
+        headers["Authorization"] = "Basic " + base64.b64encode(f"{login[0]}:{login[2]}".encode()).decode()
+    else:
+        raise Refused(f"{source['name']}: a web source connects with a token, cookies or netrc, not {use}")
+    opener = urllib.request.build_opener(*handlers)
+
+    def get(url: str) -> tuple[str, str]:
+        req = urllib.request.Request(url, headers={"User-Agent": AGENT, **headers})
+        with opener.open(req, timeout=30) as r:
+            ctype = r.headers.get("Content-Type", "")
+            return ctype, r.read(5_000_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
+    return get
+
+
+AUTH = re.compile(r"Authentication failed|could not read Username|Permission denied \(publickey|terminal prompts "
+                  r"disabled|Repository not found|HTTP Error 40[13]|returned error: 40[13]|Host key verification")
+
+
 def _sync_git(home: Path, kdir: Path, source: dict) -> list[str]:
     url, track = str(source["url"]), source.get("track")
+    auth = credential_env(home, source)
     dest = where(home, kdir, source)
     top = toplevel(home)
     first = not (dest / ".git").exists()
     if first and top:
         rel = os.path.relpath(dest, top)
-        _git(["submodule", "add", "--quiet", *(["-b", track] if track else []), "--", url, rel], cwd=top, url=url)
+        _git(["submodule", "add", "--quiet", *(["-b", track] if track else []), "--", url, rel], cwd=top, url=url,
+             auth=auth)
     elif first:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _git(["clone", "--quiet", *(["--branch", track] if track else []), "--", url, str(dest)], url=url)
+        _git(["clone", "--quiet", *(["--branch", track] if track else []), "--", url, str(dest)], url=url, auth=auth)
     old = source.get("commit") if not first else None
     if not first:
-        _git(["fetch", "--quiet", "origin", *([track] if track else [])], cwd=dest, url=url)
+        _git(["fetch", "--quiet", "origin", *([track] if track else [])], cwd=dest, url=url, auth=auth)
         _git(["checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=dest)
     if not track:
         head = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=dest, check=False).stdout.strip()
@@ -445,7 +530,10 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
             continue
         try:
             ctype, html = fetch(url)
-        except Exception:
+        except Exception as e:
+            code = getattr(e, "code", None)
+            if url == start.split("#")[0] and code in (401, 403):
+                raise Refused(f"the start page answered HTTP {code}: the site wants a credential") from e
             continue
         if "html" not in ctype and not html.lstrip().lower().startswith(("<!doctype html", "<html")):
             continue
@@ -714,32 +802,74 @@ def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("done", help="the notes are drawn: move the source's `ingested` to what was read")
     p.add_argument("name")
+    p = sub.add_parser("credential", help="name the file a source connects with (crewkit reads it; no agent does)")
+    p.add_argument("name")
+    p.add_argument("path", nargs="?", help="the file, under one of the workspace's `credentials:` locations")
+    p.add_argument("--use", choices=("ssh-key", "token", "cookies", "netrc"))
+    p.add_argument("--clear", action="store_true", help="the source connects without one")
     sub.add_parser("check", help="sources.yaml's shape, every note's frontmatter and citations, and the index")
     sub.add_parser("index", help=f"rewrite knowledge/{INDEX} from the notes' frontmatter")
     sub.add_parser("guide", help="the ingest flow: how the Lead and its readers draw notes from the sources")
     return ap
 
 
-def main(argv: list[str] | None = None, home_of=None, kdir_of=None, prog: str = "crewkit knowledge") -> int:
-    """`home_of(ws)` resolves a workspace (a crew's layout); `kdir_of(home)` its knowledge folder."""
+def main(argv: list[str] | None = None, home_of=None, kdir_of=None, prog: str = "crewkit knowledge",
+         settings_of=None) -> int:
+    """`home_of(ws)` resolves a workspace (a crew's layout); `kdir_of(home)` its knowledge folder, `settings_of(home)`
+    its settings file (its credential locations). A crew's clone (`--crew`) has no settings: its sources are public."""
     try:
         a = parser(prog).parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else 2
+    settings: Path | None = None
     if a.crew:
         home = a.crew.expanduser().resolve()
         kdir = home / "knowledge"
     else:
         home = Path(home_of(a.ws)) if home_of else (a.ws or Path.cwd()).expanduser().resolve()
         kdir = Path(kdir_of(home)) if kdir_of else home / "knowledge"
+        settings = Path(settings_of(home)) if settings_of else home / "state" / "workspace.yaml"
     try:
-        return _run(a, home, kdir)
+        return _run(a, home, kdir, settings)
     except (Refused, OSError, yaml.YAMLError) as e:
         print(f"knowledge: {e}", file=sys.stderr)
         return 1
 
 
-def _run(a: argparse.Namespace, home: Path, kdir: Path) -> int:
+def credential(home: Path, kdir: Path, settings: Path | None, name: str, path: str | None, use: str | None,
+               clear: bool = False) -> dict:
+    """Name (or clear) the credential a source connects with; the source as written."""
+    from crewkit import credentials
+
+    sources = load(kdir)
+    s = next((x for x in sources if x.get("name") == name), None)
+    if s is None:
+        raise Refused(f"{name}: no such source; `knowledge list`")
+    if clear:
+        s.pop("credential", None)
+    else:
+        if settings is None:
+            raise Refused("a crew's own sources take no credential; they must be public")
+        if not path or not use:
+            raise Refused("credential: give the file and --use, or --clear")
+        if use not in credentials.USES.get(str(s.get("kind")), ()):
+            raise Refused(f"{name}: a {s.get('kind')} source connects with "
+                          f"{' or '.join(credentials.USES.get(str(s.get('kind')), ())) or 'nothing'}, not {use}")
+        if not credentials.covered(path, settings, home):
+            raise Refused(f"{path}: not under any of the workspace's credential locations; name the folder first "
+                          "(`credentials add <folder>`), so the guard keeps every agent out of it")
+        s["credential"] = {"path": path, "use": use}
+        s.pop("blocked", None)
+    save(kdir, sources)
+    return s
+
+
+def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = None) -> int:
+    if a.cmd == "credential":
+        s = credential(home, kdir, settings, a.name, a.path, a.use, a.clear)
+        print(f"{s['name']}: " + (f"connects with the {s['credential']['use']} at {s['credential']['path']}"
+                                  if s.get("credential") else "connects without a credential"))
+        return 0
     if a.cmd == "guide":
         print(guide(), end="")
         return 0
@@ -783,8 +913,21 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path) -> int:
     picked = [s for s in sources if not a.name or s.get("name") == a.name]
     if a.name and not picked:
         raise Refused(f"{a.name}: no such source; `knowledge list`")
+    failed = 0
     for s in picked:
-        changed = sync_one(home, kdir, s, force=a.force)
+        try:
+            changed = sync_one(home, kdir, s, force=a.force)
+        except Refused as e:
+            failed += 1
+            if AUTH.search(str(e)) or "wants a credential" in str(e):
+                s["blocked"] = str(e)
+                save(kdir, sources)
+                print(f"{s['name']}: refused for want of a credential ({e}); `credentials --ws <ws> ask` says what to "
+                      "ask the owner", file=sys.stderr)
+            else:
+                print(f"{s['name']}: {e}", file=sys.stderr)
+            continue
+        s.pop("blocked", None)
         save(kdir, sources)
         if s["kind"] == "dir":
             continue
@@ -794,7 +937,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path) -> int:
             print(f"  {c}")
         if len(changed) > 20:
             print(f"  and {len(changed) - 20} more")
-    return 0
+    return 1 if failed else 0
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
@@ -806,7 +949,8 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
         spec = rebuild.crew_spec(Path(root), prog)
     except FileNotFoundError:
         return main(argv, prog=name)
-    return main(argv, spec.root_of, lambda home: Path(home) / spec.path("knowledge"), prog=name)
+    return main(argv, spec.root_of, lambda home: Path(home) / spec.path("knowledge"), prog=name,
+                settings_of=lambda home: Path(home) / spec.path("settings"))
 
 
 def onboarded(ws: Path, answers: dict, kdir: Path | None = None) -> list[str]:

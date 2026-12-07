@@ -545,7 +545,7 @@ def standard_problems(root: Path, config: Path) -> list[str]:
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
              "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
              "flow": "crewkit.flow", "onboard": "crewkit.onboard",
-             "knowledge": "crewkit.knowledge"}
+             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials"}
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:

@@ -4,6 +4,7 @@
 #   - each Bash line read as the commands it runs (crewkit.shell), and a bare `mcp__<server>` rule naming every tool
 #     of that server, as settings.json reads it;
 #   - the subagent never-list, which binds only inside a subagent;
+#   - a workspace's `credentials:` (crewkit.credentials): no tool call reads a location it names;
 #   - a workspace's `roles:` (grant, revoke, never, allow) from the nearest record's
 #     settings, and the guarded acts a workspace's `allow:` lifts for the Lead alone;
 #   - crewkit.guard.denial: background work, attribution, the never-list, spawning, tools and capabilities;
@@ -44,6 +45,26 @@ def overrides(cwd: str, policy: dict) -> dict:
         return {}
     sub = [r for f in found for r in (f.get("subagents") or {}).get("never") or []]
     return found[0] | {"never": [r for f in found for r in f.get("never") or []], "subagents": {"never": sub}}
+
+
+def secrets(cwd: str, policy: dict) -> list[Path]:
+    """Every credential location named by a workspace at or above cwd (crewkit.credentials), as absolute paths."""
+    from crewkit.credentials import expand
+
+    found = []
+    for settings in records(cwd, policy):
+        text = settings.read_text() if settings.is_file() else ""
+        if not re.search(r"^credentials:", text, re.M):
+            continue
+        import yaml
+
+        try:
+            listed = (yaml.safe_load(text) or {}).get("credentials") or []
+        except yaml.YAMLError:
+            continue
+        ws = Path(str(settings)[: -len(policy["record"]["settings"])]) / (policy["record"].get("workspace") or "")
+        found += [expand(c["path"], ws) for c in listed if isinstance(c, dict) and c.get("path")]
+    return found
 
 
 def adjusted(policy: dict, roles: dict) -> dict:
@@ -103,6 +124,15 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
     if tool == "Bash":
         command = "\n".join(commands((event.get("tool_input") or {}).get("command") or ""))
         event = event | {"tool_input": {"command": command}}
+    if locs := secrets(event.get("cwd", ""), policy):
+        from crewkit.credentials import reason as secret, touched
+
+        probe = event  # a Bash line is read as written too: the shell reader drops redirections like `< file`
+        if tool == "Bash":
+            written = str((raw.get("tool_input") or {}).get("command") or "")
+            probe = event | {"tool_input": {"command": f"{written}\n{event['tool_input']['command']}"}}
+        if loc := touched(probe, locs, Path(event.get("cwd") or ".")):
+            return secret(loc)
     else:  # a bare `mcp__<server>` rule names every tool of that server, as settings.json reads it
         policy = policy | {"never": policy["never"] + [tool for r in policy["never"] if tool.startswith(f"{r}__")]}
     if event.get("agent_id") and tool == "Bash":

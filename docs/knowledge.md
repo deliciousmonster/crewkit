@@ -104,6 +104,7 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 | `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed |
 | `knowledge plan [name] [--json]` | The files changed since `ingested` (every file before the first ingest), for the ingest flow to read |
 | `knowledge done <name>` | The notes are drawn: `ingested` moves to what was read |
+| `knowledge credential <name> <path> --use <how>` | Names the key a workspace source connects with ([credentials](credentials.md)); `--clear` drops it |
 | `knowledge check` | sources.yaml's shape, every note's frontmatter and citations, and whether the list is current |
 | `knowledge index` | Rewrites `knowledge/sources.md` |
 | `knowledge guide` | The ingest flow, for the Lead |

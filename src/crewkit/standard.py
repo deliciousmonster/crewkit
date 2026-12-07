@@ -98,7 +98,7 @@ def repo_problems(root: Path, kind: str) -> list[str]:
         from crewkit import knowledge
 
         out += [f"templates/workspace/{p}" for p in workspace_problems(root / "templates" / "workspace")]
-        out += knowledge.problems(root)
+        out += knowledge.problems(root, crew=True)
     log, v = root / "CHANGELOG.md", version(root)
     if log.is_file() and v and not re.search(rf"(?m)^## {re.escape(v)}\b", log.read_text()):
         out.append(f"CHANGELOG.md: no `## {v}` entry for the version pyproject.toml names")

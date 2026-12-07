@@ -158,7 +158,9 @@ def settings_problems(data) -> list[str]:
                     found.append(f"{block}.{key}: `{v}` is not one of {', '.join(want)}")
             elif not isinstance(v, want):
                 found.append(f"{block}.{key}: expected {'text' if want is str else want.__name__}")
-    return found
+    from crewkit import credentials
+
+    return found + credentials.problems(data)
 
 
 def _looks_like_record(names: set[str]) -> bool:

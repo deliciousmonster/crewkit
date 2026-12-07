@@ -187,14 +187,16 @@ def after(ws: Path, layout: dict, answers: dict) -> list[str]:
     """The layout's `onboard.after` functions, run once the answers are written: each `function(ws, answers)` returns
     the lines to print (what it built from them, such as employmentcrew's record from the base resume). Then the
     `sources` answer, when there is one, is declared in the workspace's knowledge/sources.yaml (crewkit.knowledge)."""
-    from crewkit import knowledge
+    from crewkit import credentials, knowledge
     from crewkit.layout import based
     from crewkit.rebuild import resolve
 
     out: list[str] = []
     for ref in (layout.get("onboard") or {}).get("after") or []:
         out += list(resolve(str(ref))(Path(ws), answers) or [])
-    return out + knowledge.onboarded(Path(ws), answers, Path(ws) / based(layout)["paths"]["knowledge"])
+    paths = based(layout)["paths"]
+    return out + credentials.onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
+        knowledge.onboarded(Path(ws), answers, Path(ws) / paths["knowledge"])
 
 
 # ---- growing a crew's onboarding: `crewkit onboard add` --------------------------------------------------------------

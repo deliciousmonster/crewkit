@@ -8,7 +8,9 @@ you mean on every call. The Lead runs it when the owner asks, when `workspace re
 
 1. **Bring the sources current.** For a source under `knowledge.stale`, or one the owner named,
    `<crew> knowledge --ws <ws> sync [<name>]`. It fetches, moves the pin and lists what changed. A source with `via`
-   is fetched by that crew flow: run the flow first, then `sync` reads the copy it saved.
+   is fetched by that crew flow: run the flow first, then `sync` reads the copy it saved. A source refused for want
+   of a credential is marked `blocked`: `<crew> credentials --ws <ws> ask` gives the question for the owner, and
+   their answer is recorded with `knowledge --ws <ws> credential`. Never open a key file to check it.
 2. **See what to read.** `<crew> knowledge --ws <ws> plan --json` gives each source's `root` (the folder its files are
    read from) and its `files`: everything before the first ingest, and only what changed since the last one after
    that. A file marked `(gone)` was removed upstream; the notes that cite it are corrected or retired.
