@@ -350,20 +350,29 @@ def config(spec: dict) -> dict:
     # The paths (state, settings, journal, evidence, the map file) and the junk and SDLC rules are crewkit.layout's BASE.
     layout = {**({"root": "agents"} if spec.get("record") == "project" else {}),
               "map": {"state/state.md": {"holds": "What is true now, and what is next."},
+                      "state/workspace.yaml": {"holds": "The owner, the goal, how the folder is versioned, the browser "
+                                                        "and where keys are kept: the onboarding's answers."},
+                      "state/decisions.md": {"holds": "The owner's dated rulings, one heading a day."},
                       "journal/": {"holds": "One file a day: what ran and what it showed."},
                       "evidence/": {"holds": "What each run read, by date."},
+                      "knowledge/": {"holds": "Notes drawn from the sources, each citing what it came from; "
+                                              "sources.yaml declares the sources and sources.md lists the notes."},
+                      "archive/": {"holds": "Retired copies, kept rather than deleted."},
                       **{p: {"holds": _line(h)} for p, h in outputs.items()}},
               # crewkit.rebuild: what regenerates a workspace (the map), and who writes every other file
               "generate": ["map"],
               "files": [*[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
                         {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
                         {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
-                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"}],
+                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"},
+                        {"path": "knowledge/", "kind": "source", "by": "the ingest flow: notes and their sources"},
+                        {"path": "archive/", "kind": "source", "by": "the Lead: what it retires"}],
               # crewkit.rebuild: a folder is a started workspace once it holds its settings; resolve reads these
               "workspace": {"resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
               # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
               "onboard": {"interview": "interviews/onboard.yaml", "answers": "state/onboard.yaml",
-                          "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal"}}}}
+                          "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal",
+                                                              "vcs.base": "vcs_base", "vcs.merge": "vcs_merge"}}}}
     return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
 
 

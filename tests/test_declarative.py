@@ -194,11 +194,39 @@ class Drafts(unittest.TestCase):
                          [f"flows.{flow}: names plans/, which no flow writes; add it to a flow's outputs, or name what holds it"])
 
 
+class Record(Crew):
+    def test_the_map_names_every_folder_a_workspace_keeps(self):
+        spec = new.example()
+        mapped = crewspec.config(spec)["layout"]["map"]
+        for path in ("state/workspace.yaml", "state/decisions.md", "knowledge/", "archive/"):
+            self.assertIn(path, mapped)
+        self.assertIn("templates/workspace/state/decisions.md", new.plan(spec))
+
+    def test_onboarding_records_how_the_folder_is_versioned(self):
+        git(self.ws.parent, "init", "-q", "-b", "trunk")
+        spec = self.ws.parent / "ws.spec.yaml"
+        spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
+                                        "credentials": [], "browser": "none", "vcs": "commit"}))
+        code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))
+        self.assertEqual(code, 3, out)  # the base and the merge rule are asked, each with a default from git
+        self.assertIn('"default": "trunk"', out)
+        spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
+                                        "credentials": [], "browser": "none", "vcs": "commit",
+                                        "vcs_base": "trunk", "vcs_merge": "direct"}))
+        self.assertEqual(self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))[0], 0)
+        vcs = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())["vcs"]
+        self.assertEqual({k: vcs[k] for k in ("kind", "base", "merge")},
+                         {"kind": "git", "base": "trunk", "merge": "direct"})
+        self.assertEqual((vcs["commit"], vcs["push"]), (True, False))  # yes and no, as YAML reads them
+        self.assertEqual(self.run_crew("workspace", "verify", str(self.ws))[0], 0)
+
+
 class FromSpec(Crew):
     def test_a_workspace_starts_from_its_spec(self):
         spec = self.ws.parent / "ws.spec.yaml"
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
-                                        "credentials": [], "browser": "none", "vcs": "none"}))
+                                        "credentials": [], "browser": "none", "vcs": "none",
+                                        "vcs_base": "", "vcs_merge": "direct"}))
         code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(self.run_crew("workspace", "resolve", str(self.ws))[1])["owner"], "Pat")
@@ -210,7 +238,8 @@ class FromSpec(Crew):
         self.assertEqual(code, 3, out)
         self.assertIn('"id": "goal"', out)
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
-                                        "credentials": [], "browser": "none", "vcs": "none"}))
+                                        "credentials": [], "browser": "none", "vcs": "none",
+                                        "vcs_base": "", "vcs_merge": "direct"}))
         code, out = self.run_crew("workspace", "init", str(self.ws), "--spec", str(spec))  # picks up where it stopped
         self.assertEqual(code, 0, out)
         spec.write_text(yaml.safe_dump({"owner": {"name": "Sam"}}))

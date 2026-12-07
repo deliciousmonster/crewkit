@@ -15,6 +15,7 @@ only where a question says to.
         answer: ..                        produce the answer instead of asking
         check: {fn: crew_name}            a function returning the problems with an answer
         confirm: true                     show a produced answer: accept it, edit it, or redo it with a note
+        optional: true                    a text question a blank answer settles (it writes nothing)
         inputs: [resume.md]               files an inference may read, relative to the output's folder
 
 Any of `options`, `default` and `answer` is a literal, a registered function (`{fn: name, args: {..}}`, or
@@ -52,7 +53,7 @@ import yaml
 
 TYPES = ("text", "choice", "multi", "bool", "number", "cron", "path", "list", "yaml")
 PARAMS = {"id", "fills", "type", "ask", "why", "needs", "when", "options", "default", "answer", "check", "confirm",
-          "inputs", "other"}
+          "inputs", "other", "optional"}
 CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
 ID = re.compile(r"^[a-z][a-z0-9_.-]*$")
 SLOT = re.compile(r"\{([a-z_][a-z0-9_.]*)\}")
@@ -211,6 +212,8 @@ def parse(q: dict, raw: Any, options: list[dict] | None = None) -> tuple[Any, li
         raw = strip_fence(raw)
     if kind == "text":
         text = raw if isinstance(raw, str) else ("" if raw is None else show(raw))
+        if not text.strip() and q.get("optional"):
+            return "", []
         return (text.strip(), []) if text.strip() else (None, ["an answer is needed"])
     if kind == "path":
         text = str(raw or "").strip()

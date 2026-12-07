@@ -134,7 +134,9 @@ def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
     text = f.read_text() if f.is_file() else ""
     old = ((yaml.safe_load(text) or {}).get("vcs") or {}) if text else {}
     commit, push = VCS[choice]
-    vcs = {**old, "commit": commit, "push": push, "decided": dt.date.today().isoformat()}
+    kind = old.get("kind") or vcs_of(Path(ws))  # what the folder shows, unless the owner already said
+    vcs = {"kind": kind, **{k: v for k, v in old.items() if k != "kind"}, "commit": commit, "push": push,
+           "decided": dt.date.today().isoformat()}
     block = "vcs:\n" + "".join(f"  {k}: {json.dumps(str(v)) if k == 'decided' else v}\n"
                                 for k, v in vcs.items() if v is not None)
     lines = text.splitlines(keepends=True)

@@ -4,6 +4,22 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.54.0 (2026-12-07)
+
+Comparing a generated workspace with one a crew had kept for months showed two gaps in what `crewkit new` writes.
+
+- A generated crew's map names every folder a workspace keeps: `state/workspace.yaml`, `state/decisions.md`,
+  `knowledge/` and `archive/` beside `state/state.md`, `journal/` and `evidence/`, and its workspace template starts
+  `state/decisions.md`.
+- Onboarding records how the folder is versioned: `vcs.kind` from what the folder shows (git, drive or none), and two
+  questions after `vcs`, the branch the record's changes reach (`vcs_base`, default origin's default branch or the
+  branch checked out) and whether they reach it directly or by a pull request (`vcs_merge`, default `pr` when there is
+  an origin).
+- An interview's text question may be `optional: true`: a blank answer settles it.
+
+Consumers: optional. A crew built on the template can add the `vcs_base` and `vcs_merge` questions and their
+`onboard.writes` entries (`vcs.base`, `vcs.merge`); one that already asks for them keeps its own.
+
 ## 0.53.5 (2026-12-07)
 
 - A flow names a folder only where the slash ends the word or leads to a file (`plans/ entry`, `changes/<date>`,

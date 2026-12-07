@@ -64,7 +64,9 @@ def plan(spec: dict) -> dict:
     # a crew whose record sits in agents/ looks for a project's own knowledge in the project, not beside the record
     project = spec.get("record") == "project"
     vals["__FOUND_SOURCES__"] = "{fn: found_sources, args: {up: true}}" if project else "{fn: found_sources}"
-    vals["__VCS_DEFAULT__"] = "{fn: vcs_default, args: {up: true}}" if project else "{fn: vcs_default}"
+    for key, fn in (("__VCS_DEFAULT__", "vcs_default"), ("__VCS_BASE_DEFAULT__", "vcs_base_default"),
+                    ("__VCS_MERGE_DEFAULT__", "vcs_merge_default")):
+        vals[key] = f"{{fn: {fn}, args: {{up: true}}}}" if project else f"{{fn: {fn}}}"
     out = {fill(str(f.relative_to(TEMPLATE)), vals): fill(f.read_text(), vals)
            for f in sorted(TEMPLATE.rglob("*")) if f.is_file() and "__pycache__" not in f.parts}
     out |= {k: v for k, v in crewspec.files(spec).items() if k.startswith("skills/")}

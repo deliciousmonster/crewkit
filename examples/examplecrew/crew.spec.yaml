@@ -164,10 +164,20 @@ config:
     map:
       state/state.md:
         holds: What is true now, and what is next.
+      state/workspace.yaml:
+        holds: 'The owner, the goal, how the folder is versioned, the browser and where keys are kept: the onboarding''s
+          answers.'
+      state/decisions.md:
+        holds: The owner's dated rulings, one heading a day.
       journal/:
         holds: 'One file a day: what ran and what it showed.'
       evidence/:
         holds: What each run read, by date.
+      knowledge/:
+        holds: Notes drawn from the sources, each citing what it came from; sources.yaml declares the sources and sources.md
+          lists the notes.
+      archive/:
+        holds: Retired copies, kept rather than deleted.
       briefs/:
         holds: The briefs, one file each, by date and topic.
     generate:
@@ -185,6 +195,12 @@ config:
     - path: evidence/
       kind: source
       by: 'every flow: what each run read'
+    - path: knowledge/
+      kind: source
+      by: 'the ingest flow: notes and their sources'
+    - path: archive/
+      kind: source
+      by: 'the Lead: what it retires'
     workspace:
       resolve:
         owner: settings:owner.name
@@ -196,3 +212,5 @@ config:
         state/workspace.yaml:
           owner.name: owner.name
           goal: goal
+          vcs.base: vcs_base
+          vcs.merge: vcs_merge

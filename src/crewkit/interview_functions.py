@@ -238,6 +238,33 @@ def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: li
 
 
 
+def _git_out(folder: Path, *args: str) -> str | None:
+    import subprocess
+
+    r = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _vcs_folder(ctx: Ctx, path: str, up: bool) -> Path:
+    folder = (ctx.folder / path).resolve()
+    return folder.parent if up else folder
+
+
+@function("vcs_base_default")
+def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
+    """The branch the record's changes reach: origin's default branch (`origin/main`), else the branch checked out,
+    else nothing (a folder outside git)."""
+    folder = _vcs_folder(ctx, path, up)
+    head = _git_out(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return head or _git_out(folder, "branch", "--show-current") or ""
+
+
+@function("vcs_merge_default")
+def vcs_merge_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
+    """By a pull request when the repository has an origin, else directly."""
+    return "pr" if _git_out(_vcs_folder(ctx, path, up), "remote", "get-url", "origin") else "direct"
+
+
 @function("found_sources")
 @function("vcs_default")
 def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:

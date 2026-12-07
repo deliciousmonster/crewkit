@@ -49,3 +49,20 @@ questions:
       - {value: ask, label: Ask each time, description: "Ask before each commit and push."}
       - {value: none, label: Neither, description: "Not versioned, or the owner keeps it."}
     default: __VCS_DEFAULT__
+
+  - id: vcs_base
+    fills: vcs_base
+    ask: Which branch do the record's changes reach (like origin/main)? Blank when the folder isn't in git.
+    why: Written to state/workspace.yaml's `vcs.base`; the crew branches from it and merges into it.
+    optional: true
+    default: __VCS_BASE_DEFAULT__
+
+  - id: vcs_merge
+    fills: vcs_merge
+    type: choice
+    ask: Do the record's changes reach that branch directly, or only by a pull request?
+    why: Written to state/workspace.yaml's `vcs.merge`.
+    options:
+      - {value: pr, label: By a pull request, description: "Changes go on a branch and merge by a reviewed PR."}
+      - {value: direct, label: Directly, description: "Changes are committed onto the branch itself."}
+    default: __VCS_MERGE_DEFAULT__
