@@ -17,7 +17,7 @@ Restart Claude Code, then run `/example <folder>` in it. The crew keeps its reco
 ## Usage
 
 `/example <folder>` runs the crew in a working folder. `uv run examplecrew --help` lists the commands the crew's CLI
-answers; `examplecrew workspace verify <folder>` checks a workspace, and `examplecrew sdlc status --ws <folder>` says where
+answers; `examplecrew workspace verify <folder>` checks a workspace, and `examplecrew sdlc --ws <folder> status` says where
 its project stands.
 
 ## How it works

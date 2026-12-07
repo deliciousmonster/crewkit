@@ -42,7 +42,9 @@ in this order; others may sit between them:
 in that order. A crew that renders an index of its knowledge and config puts it after those.
 
 A crew states only what is its own. What crewkit does for every crew (models and billing, the guard, the private
-terms check, the SDLC) is linked to crewkit's README, not restated.
+terms check, the SDLC) is linked to crewkit's docs, not restated. The rules crewkit writes for agents
+(`crewkit.agents`: `BACKGROUND`, `LEAD_WAKE`, `LEAD_DELEGATION` and the rest) reach a crew's prompts through its
+renderer, never pasted into its knowledge or skill files, so they move with the crewkit pin.
 
 ## Workspaces
 

@@ -17,7 +17,7 @@ Restart Claude Code, then run `/__SKILL__ <folder>` in it. The crew keeps its re
 ## Usage
 
 `/__SKILL__ <folder>` runs the crew in a working folder. `uv run __PROG__ --help` lists the commands the crew's CLI
-answers; `__PROG__ workspace verify <folder>` checks a workspace, and `__PROG__ sdlc status --ws <folder>` says where
+answers; `__PROG__ workspace verify <folder>` checks a workspace, and `__PROG__ sdlc --ws <folder> status` says where
 its project stands.
 
 ## How it works

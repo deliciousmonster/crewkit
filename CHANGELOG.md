@@ -4,6 +4,15 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.45.2 (2026-12-07)
+
+- The crew template's README named `sdlc status --ws <folder>`, which the CLI refuses; it's `sdlc --ws <folder>
+  status`. A test holds every doc, template and skill here to that order.
+- `docs/standard.md`: the rules `crewkit.agents` writes for agents reach a crew's prompts through its renderer, never
+  pasted into its own files.
+
+Consumers: fix any `sdlc <command> --ws` in your docs and skills; render crewkit's agent rules rather than copying them.
+
 ## 0.45.1 (2026-12-07)
 
 The README and the docs pages revised for length and plainness; no fact, command or code block changed, and the

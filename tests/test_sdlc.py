@@ -663,3 +663,28 @@ status: open
         self.assertEqual((qs[0]["answer"], qs[0]["by"]), ("CCO", "operator"))
         self.assertEqual(qs[1]["notes"], ["The crew's guess, to correct or confirm: about 30"])
 
+
+
+class CommandOrder(unittest.TestCase):
+    """`--ws` and `--project` belong to `sdlc`, before its subcommand; `sdlc status --ws <ws>` is refused. Every doc,
+    template and skill here names the order that runs."""
+
+    WRONG = re.compile(r"sdlc (?:status|next|lint|init|approve|change|questions|answer|retire|guide) --(?:ws|project)\b")
+
+    def test_the_subcommand_refuses_the_workspace_after_it(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            try:
+                code = cli(["status", "--ws", "."])
+            except SystemExit as exit_:
+                code = exit_.code
+        self.assertNotEqual(code, 0)
+        self.assertIn("unrecognized arguments: --ws", err.getvalue())
+
+    def test_no_doc_template_or_skill_names_it_after_the_subcommand(self):
+        root = Path(__file__).resolve().parents[1]
+        paths = [root / "README.md", root / "AGENTS.md", *root.glob("docs/*.md"), *root.glob("skills/**/*.md"),
+                 *(p for p in (root / "src/crewkit/templates").rglob("*") if p.is_file())]
+        hits = [f"{p.relative_to(root)}:{i}" for p in paths for i, line in enumerate(p.read_text().splitlines(), 1)
+                if self.WRONG.search(line)]
+        self.assertEqual(hits, [])
