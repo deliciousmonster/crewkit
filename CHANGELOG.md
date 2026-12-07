@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.3 (2026-12-07)
+
+- The crew interview's flows prompt names the folders every workspace keeps and says what the crew learns goes in
+  `knowledge/`, so a draft never gives notes a second home (`notes/`).
+
+Consumers: none; only `crewkit new` reads the prompt.
+
 ## 0.53.2 (2026-12-07)
 
 - The project's own repository, declared as a source, reads its documentation (README files and `docs/`-like
