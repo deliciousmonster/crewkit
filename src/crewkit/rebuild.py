@@ -415,6 +415,45 @@ def interview(argv: list[str], spec: Spec, ws: Path) -> int:
                     *(["--replies", str(replies)] if cmd != "status" else []), *rest])
 
 
+def from_spec(ws: Path, spec: Spec, file: Path) -> int:
+    """Answer the onboarding interview from a workspace spec (the shape of state/onboard.yaml), each answer held to
+    the question's own check; then onboard. A question the spec leaves out is asked as usual: its JSON is printed, and
+    the exit code is 3 until it is answered."""
+    import contextlib
+    import io
+    import json
+
+    from crewkit import onboard
+
+    doc = yaml.safe_load(Path(file).read_text()) or {}
+    if not isinstance(doc, dict):
+        print(f"{file}: a workspace spec is a mapping, in the shape of state/onboard.yaml", file=sys.stderr)
+        return 2
+    questions = (yaml.safe_load((spec.root / spec.onboard["interview"]).read_text()) or {}).get("questions") or []
+    for q in questions:
+        value = onboard.get(doc, str(q.get("fills") or q["id"]))
+        if value is onboard.UNSET:
+            continue
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            interview(["answer", q["id"], json.dumps(value) if not isinstance(value, str) else value], spec, ws)
+        said = json.loads(buf.getvalue() or "{}")
+        if said.get("errors"):
+            print(f"{file}: {q['id']}: " + "; ".join(said["errors"]), file=sys.stderr)
+            return 2
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        interview(["next"], spec, ws)
+    nxt = json.loads(buf.getvalue() or "{}")
+    if not nxt.get("done"):
+        print(json.dumps(nxt, indent=2))
+        return 3
+    answers = yaml.safe_load((ws / spec.onboard["answers"]).read_text()) or {}
+    changed = onboard.apply(ws, spec.layout.data, answers)
+    print("\n".join([f"wrote {c}" for c in changed] + onboard.after(ws, spec.layout.data, answers)))
+    return 0
+
+
 def main(argv: list[str], spec: Spec, ws_of=None) -> int:
     """`<crew> workspace files|verify|rebuild|apply|interview|onboard|extract`: account for, prove, copy or refresh a
     workspace, and onboard it from an interview's answers."""
@@ -448,6 +487,10 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             p.add_argument("--write", action="store_true", help="write them to the interview's output in the workspace")
         if name == "onboard":
             p.add_argument("--answers", type=Path, help="an answers document (default: the interview's output)")
+        if name == "init":
+            p.add_argument("--spec", type=Path, help="the workspace's onboarding answers, in the shape of its "
+                                                     "state/onboard.yaml: each question is answered from it, the "
+                                                     "rest are asked, and it onboards when none is left")
         if name == "migrate":
             p.add_argument("--from", dest="sources", action="append", default=[],
                            help="<dir>[=<into>], a record kept elsewhere; repeatable")
@@ -467,6 +510,8 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if a.cmd == "init":
             ws.mkdir(parents=True, exist_ok=True)
         print(json.dumps(describe(ws, spec) if a.cmd == "resolve" else init(ws, spec), indent=2, default=str))
+        if a.cmd == "init" and getattr(a, "spec", None):
+            return from_spec(ws, spec, Path(a.spec))
         return 0
     if a.cmd == "upgrade":
         print("\n".join(upgrade(ws, spec)))

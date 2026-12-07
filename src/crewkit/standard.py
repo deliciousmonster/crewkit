@@ -25,7 +25,8 @@ REPO_REQUIRED = ("README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "LICENSE
                  "src/", "tests/")
 REPO_OPTIONAL = ("uv.lock", ".github/", "scripts/", "docs/")
 KINDS = {
-    "crew": (("crew.spec.yaml", "skills/", "templates/", ".claude/"), ("interviews/", "knowledge/", ".crewkit-allow")),
+    "crew": (("crew.spec.yaml", "skills/", "templates/", ".claude/"),
+             ("interviews/", "knowledge/", ".crewkit-allow", ".gitmodules")),  # .gitmodules: its git domain sources
     "crewkit": (("examples/", "skills/", "install.sh"), ()),
 }
 WORKSPACE_TOP = ("AGENTS.md", "CLAUDE.md", ".claude/", ".gitignore")

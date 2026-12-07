@@ -116,6 +116,40 @@ def policy(workdir: Path, ws: Path) -> dict:
     return vcs | {k: _word(vcs[k]) for k in ("commit", "push")}
 
 
+VCS = {"commit-push": ("yes", "yes"), "commit": ("yes", "no"), "ask": ("ask", "ask"), "none": ("no", "no")}
+
+
+def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
+    """Write the onboarding interview's `vcs` answer as workspace.yaml's `vcs:` commit and push, keeping its other
+    keys (kind, base, merge) and every other line of the file."""
+    import datetime as dt
+    import json
+
+    import yaml
+
+    choice = answers.get("vcs")
+    if not isinstance(choice, str) or choice not in VCS:
+        return []  # no answer, or a crew that asks commit and push apart and writes them through `fills`
+    f = Path(settings)
+    text = f.read_text() if f.is_file() else ""
+    old = ((yaml.safe_load(text) or {}).get("vcs") or {}) if text else {}
+    commit, push = VCS[choice]
+    vcs = {**old, "commit": commit, "push": push, "decided": dt.date.today().isoformat()}
+    block = "vcs:\n" + "".join(f"  {k}: {json.dumps(str(v)) if k == 'decided' else v}\n"
+                                for k, v in vcs.items() if v is not None)
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if line.startswith("vcs:")), None)
+    if start is None:
+        new = text + ("" if not text or text.endswith("\n") else "\n") + block
+    else:
+        end = start + 1
+        while end < len(lines) and (lines[end].startswith((" ", "\t")) or not lines[end].strip()):
+            end += 1
+        new = "".join(lines[:start]) + block + "".join(lines[end:])
+    f.write_text(new)
+    return [f"vcs: commit {commit}, push {push}"]
+
+
 def _word(value):
     """A bare yes or no, which YAML reads as a boolean, as the word written."""
     return {True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value

@@ -5,6 +5,11 @@
 #   credentials:
 #     - {path: ~/.ssh/, holds: "ssh keys"}
 #     - {path: ../.env, holds: "the project's API tokens"}    relative to the workspace, as a dir source is
+#     - {path: ~/.config/vercel/TOKEN, holds: "Vercel token", env: VERCEL_TOKEN}
+#
+# A location with `env` is one file holding one key, and `<crew> credentials --ws <ws> exec -- <command>` runs the
+# command with that variable set from it: how a CLI the crew drives (vercel, gh, a cloud's) signs in, while the agent
+# sees only the command's output. The guard matches the command after `exec --` like any other.
 #
 # crewkit's guard hook (crewkit.hook) refuses any tool call that would read one: Read, Edit, Write, Grep or Glob at or
 # under it, or a shell command that names it, except `<crew> credentials ...`, which only records where they are. A
@@ -69,8 +74,10 @@ def problems(data) -> list[str]:
     for c in value:
         if not isinstance(c, dict) or not isinstance(c.get("path"), str) or not c["path"].strip():
             out.append(f"credentials: {c!r}: each names a `path`, a file or folder, and what it `holds`")
-        elif set(c) - {"path", "holds"}:
-            out.append(f"credentials: {c['path']}: only `path` and `holds`; the key itself is never written here")
+        elif set(c) - {"path", "holds", "env"}:
+            out.append(f"credentials: {c['path']}: only `path`, `holds` and `env`; the key itself is never written here")
+        elif c.get("env") is not None and not re.fullmatch(r"[A-Z][A-Z0-9_]*", str(c["env"])):
+            out.append(f"credentials: {c['path']}: `env` is the variable the key is given as, like VERCEL_TOKEN")
     return out
 
 
@@ -79,8 +86,8 @@ def _write(settings: Path, found: list[dict]) -> None:
     f = Path(settings)
     text = f.read_text() if f.is_file() else ""
     block = ("credentials:  # where keys are kept: the crew uses them and never reads them (crewkit.credentials)\n"
-             + "".join(f"  - {{path: {json.dumps(c['path'])}, holds: {json.dumps(c.get('holds') or '')}}}\n"
-                       for c in found)) if found else ""
+             + "".join(f"  - {{path: {json.dumps(c['path'])}, holds: {json.dumps(c.get('holds') or '')}"
+                       + (f", env: {c['env']}" if c.get("env") else "") + "}\n" for c in found)) if found else ""
     lines = text.splitlines(keepends=True)
     start = next((i for i, line in enumerate(lines) if re.match(r"^credentials:", line)), None)
     if start is None:
@@ -94,13 +101,43 @@ def _write(settings: Path, found: list[dict]) -> None:
     f.write_text(new)
 
 
-def add(settings: Path, path: str, holds: str = "") -> bool:
-    """Name a location; False when it is already named."""
+def add(settings: Path, path: str, holds: str = "", env: str | None = None) -> bool:
+    """Name a location; False when it is already named (its `holds` and `env` are filled in if they were empty)."""
+    if env and not re.fullmatch(r"[A-Z][A-Z0-9_]*", env):
+        raise Refused(f"--env {env}: a variable name, like VERCEL_TOKEN")
     found = locations(settings)
-    if any(c.get("path") == path for c in found):
+    same = next((c for c in found if c.get("path") == path), None)
+    if same is not None:
+        if (holds and not same.get("holds")) or (env and not same.get("env")):
+            same.update({k: v for k, v in (("holds", holds), ("env", env)) if v and not same.get(k)})
+            _write(settings, found)
         return False
-    _write(settings, [*found, {"path": path, "holds": holds}])
+    _write(settings, [*found, {"path": path, "holds": holds, **({"env": env} if env else {})}])
     return True
+
+
+def environment(settings: Path, base: Path) -> dict:
+    """{variable: key} for every location that names an `env`: the file's contents, stripped. Only `exec` calls it."""
+    out = {}
+    for c in locations(settings):
+        if c.get("env"):
+            f = expand(c["path"], base)
+            if not f.is_file():
+                raise Refused(f"{c['path']}: not a file holding one key, as `env: {c['env']}` needs; ask the owner")
+            out[str(c["env"])] = f.read_text().strip()
+    return out
+
+
+def run(settings: Path, base: Path, command: list[str]) -> int:
+    """Run a command with the workspace's keys in its environment; its own output, never the keys."""
+    import subprocess
+
+    if not command:
+        raise Refused("exec: give the command after --")
+    keys = environment(settings, base)
+    if not keys:
+        raise Refused("exec: no credential location names an `env`; `credentials add <file> --env NAME`")
+    return subprocess.run(command, env={**os.environ, **keys}).returncode
 
 
 def remove(settings: Path, path: str) -> bool:
@@ -144,7 +181,12 @@ def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
                 i += 2 if rest[i] in ("--project", "--directory", "--with", "--python", "--extra") else 1
             words = rest[i:]
         if len(words) > 1 and words[1] == "credentials" and Path(words[0]).name not in READERS:
-            continue  # `<crew> credentials add <path>`: names where a key is, reads nothing
+            if "exec" not in words:
+                continue  # `<crew> credentials add <path>`: names where a key is, reads nothing
+            inner = " ".join(words[words.index("--") + 1:] if "--" in words else words[words.index("exec") + 1:])
+            if re.search(r"\$\{?[A-Z_][A-Z0-9_]*|\b(?:printenv|env|set|export|declare)\b|/proc/", inner):
+                return Path("<the keys exec sets>")  # a command that would print the keys it was given
+            line = inner
         for loc in locs:
             forms = {str(loc), str(loc).replace(str(Path.home()), "~", 1), str(loc).replace(str(Path.home()), "$HOME", 1)}
             if loc.is_relative_to(cwd) and loc != cwd:
@@ -157,6 +199,9 @@ def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
 
 
 def reason(loc: Path) -> str:
+    if str(loc) == "<the keys exec sets>":
+        return ("`credentials exec` gives a command the workspace's keys; a command that reads variables or the "
+                "environment back would print them. Run the tool itself (`exec -- vercel deploy`).")
     return (f"{str(loc).replace(str(Path.home()), '~', 1)} holds credentials (state/workspace.yaml, `credentials:`): "
             "no agent reads it, in any form. crewkit uses it where a source names it (`knowledge sync`); if a key is "
             "missing or wrong, ask the owner to fix it.")
@@ -199,6 +244,9 @@ def parser(prog: str) -> argparse.ArgumentParser:
     p = sub.add_parser("add", help="name a file or folder that holds keys")
     p.add_argument("path")
     p.add_argument("--holds", default="", help="what it holds, in a few words")
+    p.add_argument("--env", help="a file holding one key: the variable `exec` gives it as, like VERCEL_TOKEN")
+    p = sub.add_parser("exec", help="run a command with the keys of every location that names an --env")
+    p.add_argument("command", nargs=argparse.REMAINDER)
     p = sub.add_parser("remove", help="stop naming a location")
     p.add_argument("path")
     sub.add_parser("ask", help="what to ask the owner, as JSON: where keys live, and each source refused for one")
@@ -219,7 +267,17 @@ def main(argv: list[str] | None = None, home_of=None, settings_of=None, kdir_of=
         print("\n".join(f"{c['path']}: {c.get('holds') or ''}" for c in found)
               or f"credentials: none named in {settings}; `credentials add <path> --holds \"...\"`")
     elif a.cmd == "add":
-        print(f"named {a.path}" if add(settings, a.path, a.holds) else f"{a.path}: already named")
+        try:
+            print(f"named {a.path}" if add(settings, a.path, a.holds, a.env) else f"{a.path}: already named")
+        except Refused as e:
+            print(f"credentials: {e}", file=sys.stderr)
+            return 1
+    elif a.cmd == "exec":
+        try:
+            return run(settings, home, a.command[1:] if a.command[:1] == ["--"] else a.command)
+        except Refused as e:
+            print(f"credentials: {e}", file=sys.stderr)
+            return 1
     elif a.cmd == "remove":
         print(f"no longer named: {a.path}" if remove(settings, a.path) else f"{a.path}: not named")
     else:
@@ -241,9 +299,15 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
 
 
 def onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
-    """Name the onboarding interview's `credentials` answer (files or folders) in the workspace's settings."""
-    return [f"named credential location {p}" for p in answers.get("credentials") or []
-            if str(p).strip() and add(settings, str(p).strip())]
+    """Name the onboarding interview's `credentials` answer in the workspace's settings: each a path, or a mapping
+    {path, holds, env}."""
+    out = []
+    for c in answers.get("credentials") or []:
+        c = c if isinstance(c, dict) else {"path": str(c)}
+        path = str(c.get("path") or "").strip()
+        if path and add(settings, path, str(c.get("holds") or ""), c.get("env")):
+            out.append(f"named credential location {path}" + (f", given as {c['env']}" if c.get("env") else ""))
+    return out
 
 
 __all__ = ["READERS", "USES", "Refused", "add", "covered", "expand", "locations", "main", "onboarded", "problems",

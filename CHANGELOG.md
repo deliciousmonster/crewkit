@@ -4,6 +4,35 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.0 (2026-12-07)
+
+Generating a crew and a workspace from files, end to end, found 25 places where a person had to step in; this
+release closes them.
+
+- Knowledge sources. A git source clones one commit deep with blobs on demand, sparse to its `paths`, and its
+  submodule is marked `shallow` (`.gitmodules` is now in the crew standard). A `dir` source takes `paths`, reads only
+  tracked files inside a checkout and never the workspace's own record. Declaring the project's own repository makes
+  a `dir` source of the checkout. Default names are a repository's name or a site's brand and what it holds
+  (`nextjs`, `example-docs`; no dots), and a site's default scope is its URL. `knowledge sync` rewrites the outline
+  and `sources.md`. A spec's `knowledge:` and the onboarding `sources` answer take mappings (`{url, paths, limit,
+  refresh}`).
+- The crew spec. `record: folder | project` (a project crew keeps its record in `agents/`, and its onboarding looks
+  for knowledge in the project), asked by the crew interview. `outputs` never names a folder every workspace keeps.
+  The `never` question drafts rules from the purpose and connections, and the connections prompt says how to name a
+  connection and write one rule for every package manager. `crewkit spec check <file>`; `spec generate` also
+  renders. `crewkit new` commits `uv.lock` and fills the crew's command into its onboarding interview.
+- The guard matches a command run through a launcher (`npx`, `npm exec --`, `pnpm dlx|exec`, `yarn dlx|exec`, `bunx`,
+  `<crew> credentials exec --`) by the command it launches.
+- Credentials. A location may name `env`, and `<crew> credentials --ws <ws> exec -- <cmd>` runs a command with that
+  key in its environment; the guard refuses an `exec` that would print it. The onboarding answer takes `{path,
+  holds, env}`.
+- Onboarding asks about version control (`vcs`: commit, commit-push, ask, none; a clone with an origin defaults to
+  commit), and `<crew> workspace init <ws> --spec <file>` answers the interview from a file and onboards.
+
+Consumers: regenerate from the spec (`crewkit spec generate .`), and add the `vcs` question to the onboarding
+interview (the template has it) unless the crew already asks `vcs.commit` and `vcs.push`. A crew source named with a dot gets a new default name only when declared again;
+rename existing ones in `knowledge/sources.yaml` by hand if wanted.
+
 ## 0.52.0 (2026-12-07)
 
 - `knowledge outline [name]` indexes a whole source without a reader: one `knowledge/<source>/outline-<folder>.md`

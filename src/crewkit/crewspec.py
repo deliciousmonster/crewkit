@@ -27,8 +27,11 @@ sign-in (`plan`) or its key (`api`).
     approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time
       <act>: {description, rules: [..]}
     never: [..]                     permission rules no one runs
-    knowledge: [..]                 optional: where the domain's knowledge lives (folders, git URLs, sites); `crewkit new`
-                                    declares each in the crew's knowledge/sources.yaml, which holds them from then on
+    knowledge: [..]                 optional: where the domain's knowledge lives, each a folder, git URL or site, or a
+                                    mapping of it with the fields knowledge/sources.yaml takes ({url, name?, paths?, track?,
+                                    scope?, limit?, refresh?}); `crewkit new` declares each there, which holds them from then on
+    record: folder | project        where a workspace keeps the crew's record: the folder itself (folder, the default), or
+                                    agents/ inside a project the crew works on, such as a code repository (project)
     outputs: {<path>: what it holds} the workspace's folders
     schedules: [{name, cron, flow}] what runs on its own while a session is open
 """
@@ -150,8 +153,20 @@ def check(spec: dict) -> list[str]:
         _rules(found, f"approvals.{act}.rules", a.get("rules"))
     _rules(found, "never", spec.get("never"))
     known = spec.get("knowledge")
-    if known is not None and (not isinstance(known, list) or not all(isinstance(k, str) and k.strip() for k in known)):
-        found.append("knowledge: a list of folders, git URLs or documentation sites")
+    fields = {"url", "path", "name", "kind", "paths", "track", "scope", "limit", "refresh"}
+    if known is not None and (not isinstance(known, list) or not all(
+            (isinstance(k, str) and k.strip()) or (isinstance(k, dict) and (k.get("url") or k.get("path"))
+                                                   and not set(k) - fields) for k in known)):
+        found.append("knowledge: a list of folders, git URLs or documentation sites, each a string or a mapping of "
+                     f"{', '.join(sorted(fields))}")
+    if spec.get("record", "folder") not in ("folder", "project"):
+        found.append("record: folder (the workspace is the folder) or project (agents/ inside the project)")
+    from crewkit.layout import BASE
+
+    base = {p.split("/")[0] + "/" for p in BASE["paths"].values()}
+    for path in (spec.get("outputs") or {}) if isinstance(spec.get("outputs"), dict) else {}:
+        if str(path) in base:
+            found.append(f"outputs.{path}: every workspace already keeps {path}; an output is a folder of the crew's own")
     for path, holds in _map(found, "outputs", spec.get("outputs") or {}).items():
         if not isinstance(holds, str) or not holds.strip():
             found.append(f"outputs.{path}: say what it holds")
@@ -293,7 +308,8 @@ def config(spec: dict) -> dict:
     models = models_config(spec)
     outputs = spec.get("outputs") or {}
     # The paths (state, settings, journal, evidence, the map file) and the junk and SDLC rules are crewkit.layout's BASE.
-    layout = {"map": {"state/state.md": {"holds": "What is true now, and what is next."},
+    layout = {**({"root": "agents"} if spec.get("record") == "project" else {}),
+              "map": {"state/state.md": {"holds": "What is true now, and what is next."},
                       "journal/": {"holds": "One file a day: what ran and what it showed."},
                       "evidence/": {"holds": "What each run read, by date."},
                       **{p: {"holds": _line(h)} for p, h in outputs.items()}},

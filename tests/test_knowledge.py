@@ -259,7 +259,7 @@ class Notes(Base):
 
     def test_check_holds_each_note_to_its_frontmatter_and_citations_and_index_writes_the_list(self):
         notes = self.kdir / "up"
-        notes.mkdir()
+        notes.mkdir(exist_ok=True)
         (notes / "a.md").write_text(NOTE)
         (notes / "bare.md").write_text("# no frontmatter\n")
         (notes / "wrong.md").write_text(NOTE.replace("docs/a.md", "docs/nope.md").replace("name: a", "name: wrong"))

@@ -8,11 +8,22 @@ questions:
     ask: What work should the crew do, for whom, and what does a good week of it produce?
     why: It opens the crew's skill, and every role's goal is drawn from it.
 
+  - id: record
+    fills: record
+    type: choice
+    needs: [purpose]
+    ask: Does the crew work inside a project of the owner's, such as a code repository, or in a folder given to it alone?
+    why: A crew inside a project keeps its record (state, journal, knowledge) in agents/, apart from the project's own files.
+    options:
+      - {value: project, label: Inside a project, description: "The record sits in the project's agents/ folder."}
+      - {value: folder, label: A folder of its own, description: "The record is the folder itself."}
+    default: folder
+
   - id: knowledge
     fills: knowledge
     type: list
     needs: [purpose]
-    ask: Where does knowledge of this domain already live? Folders, git repositories or documentation sites, as many as you like; none is fine.
+    ask: Where does knowledge of this domain already live? Folders, git repositories or documentation sites, as many as you like; none is fine. A repository can name the folders to read ({url, paths}); a site can name its scope and page limit ({url, scope, limit}).
     why: Each becomes one of the crew's domain sources (knowledge/sources.yaml), fetched and kept current, so every workspace the crew serves starts knowing the domain.
     default: []
 
@@ -77,7 +88,8 @@ questions:
     type: list
     needs: [connections]
     ask: Any tool no one in the crew may ever run (a permission rule, like mcp__claude_ai_Gmail__send_message)?
-    default: []
+    why: The guard refuses these for every role, the Lead included; launchers (npx, pnpm dlx) are matched by what they run.
+    default: {infer: light, prompt: "Permission rules for acts no role of this crew may ever run, given its purpose ({purpose}) and what it connects to ({connections}): a production deploy or promote, publishing, deleting shared data, anything its flows say never to do. Rules against the bare command, like Bash(vercel deploy --prod *). Answer with a YAML list only, [] when none."}
 
   - id: outputs
     fills: outputs

@@ -25,7 +25,7 @@ questions:
     fills: credentials
     type: list
     ask: Where do you keep keys or credentials the crew may use but must never read? Files or folders, like ~/.ssh/ or a project's .env; none is fine.
-    why: Each is named in state/workspace.yaml (`<crew> credentials --ws <ws> list`). The guard refuses any agent that would read one, and crewkit uses one only where a knowledge source names it.
+    why: Each is named in state/workspace.yaml (`examplecrew credentials --ws <ws> list`). The guard refuses any agent that would read one, and crewkit uses one only where a knowledge source names it.
     default: []
 
   - id: browser
@@ -37,3 +37,15 @@ questions:
       - {value: claude-in-chrome, label: Installed, description: "Claude in Chrome, signed in to the same claude.ai account as this session."}
       - {value: none, label: Not installed, description: "No browser; a flow that needs one stops at that step and says so."}
     default: {fn: from_file, args: {path: ../state/workspace.yaml, field: browser.agent}}
+
+  - id: vcs
+    fills: vcs
+    type: choice
+    ask: How should the crew keep its record in version control?
+    why: It is written to state/workspace.yaml's `vcs:`; the crew commits and pushes only as it says.
+    options:
+      - {value: commit, label: Commit, never push, description: "Commit the record here; pushing stays the owner's."}
+      - {value: commit-push, label: Commit and push, description: "The repository is the owner's to push to."}
+      - {value: ask, label: Ask each time, description: "Ask before each commit and push."}
+      - {value: none, label: Neither, description: "Not versioned, or the owner keeps it."}
+    default: {fn: vcs_default}

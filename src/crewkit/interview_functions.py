@@ -86,7 +86,9 @@ def approvals_for(ctx: Ctx) -> dict:
 @function("outputs_from_flows")
 def outputs_from_flows(ctx: Ctx) -> dict:
     """Each folder a flow writes that the standard workspace doesn't already map, with what the flow says of it."""
-    standard = {"state/", "journal/", "evidence/"}
+    from crewkit.layout import BASE
+
+    standard = {p.split("/")[0] + "/" for p in BASE["paths"].values()}  # every workspace keeps these already
     out: dict = {}
     for f in (get(ctx.doc, "flows") or {}).values():
         for o in (f or {}).get("outputs") or []:
@@ -237,6 +239,20 @@ KNOWLEDGE_FOLDERS = ("docs", "doc", "documentation", "adr", "adrs", "rfcs", "des
 
 
 @function("found_sources")
+@function("vcs_default")
+def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
+    """The onboarding `vcs` default from the working folder: no git, `none`; a clone of a repository with an origin,
+    `commit` (commit here, never push, since the origin may not be the owner's); a repository of its own, `ask`."""
+    import subprocess
+
+    folder = (ctx.folder / path).resolve()
+    folder = folder.parent if up else folder
+    if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True).returncode:
+        return "none"
+    origin = subprocess.run(["git", "remote", "get-url", "origin"], cwd=folder, capture_output=True, text=True)
+    return "commit" if origin.returncode == 0 and origin.stdout.strip() else "ask"
+
+
 def found_sources(ctx: Ctx, path: str = "..", up: bool = False) -> list[str]:
     """The onboarding `sources` default: the folders of project knowledge the workspace already holds (docs/, adr/,
     requirements/ and their like), as paths from the workspace (`path` from the output's folder); with `up`, the

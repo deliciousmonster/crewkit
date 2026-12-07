@@ -309,6 +309,8 @@ class CrewInterview(Base):
             raise AssertionError(prompt[:80])
         it = iv.Interview(iv.find("crew"), self.tmp / "crew.spec.yaml", infer=infer, today="2026-12-04")
         v = it.answer("purpose", example["purpose"])["next"]
+        self.assertEqual((v["id"], v["default"]), ("record", "folder"))
+        v = it.answer("record")["next"]
         self.assertEqual((v["id"], v["default"]), ("knowledge", []))
         v = it.answer("knowledge")["next"]
         self.assertEqual((v["id"], v["default"]), ("name", "deskcrew"))
@@ -364,7 +366,7 @@ class CrewInterview(Base):
                     v = it.answer(v["id"], yaml.safe_load(model(v["prompt"])) if v.get("type") == "yaml" else model(v["prompt"]).strip())["next"]
                 elif v.get("kind") == "confirm":
                     v = it.answer(v["id"], accept=True)["next"]
-                elif "default_prompt" in v:  # the agent proposes the default the terminal's model would, and the owner takes it
+                elif "default_prompt" in v and v["id"] not in given:  # the agent proposes the default the terminal's model would, and the owner takes it
                     got = it.answer(v["id"], model(v["default_prompt"]))
                     v = got["next"]
                 else:
@@ -380,6 +382,7 @@ class CrewInterview(Base):
             return "deskcrew" if prompt.startswith("A short") else "research: {title: R}"
         it = iv.Interview(iv.find("crew"), self.tmp / "crew.spec.yaml", infer=infer)
         it.answer("purpose", "A desk.")
+        it.answer("record")
         it.answer("knowledge")
         it.answer("name")
         v = it.answer("skill")["next"]

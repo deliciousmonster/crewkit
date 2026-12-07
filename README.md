@@ -151,9 +151,11 @@ own module for each is a few lines over it.
 
 Every crew has one source, `crew.spec.yaml`. `crewkit spec generate` writes the crew's config, `main.py`, guard
 entry, `[tool.crewkit]` tables and contract test from it, the same bytes every time. `--check` fails when one drifts,
-and `crewkit spec extract <crew>` writes the spec for a crew built by hand. From the config, a crew's renderer
-writes each role's brief, the Claude Code agents and `.claude/roles.json`, which is the policy the guard hook reads on
-every tool call. Two crews run on it so far, [employmentcrew](https://github.com/deliciousmonster/employmentcrew) for
+and `crewkit spec extract <crew>` writes the spec for a crew built by hand; `crewkit spec check <file>` checks one
+without writing anything. From the config, a crew's renderer writes each role's brief, the Claude Code agents and
+`.claude/roles.json`, which is the policy the guard hook reads on every tool call, and `spec generate` runs it in
+the same step. A workspace has a spec too: `<crew> workspace init <ws> --spec <file>` answers the onboarding
+interview from a file in the shape of `state/onboard.yaml`, asks whatever it leaves out, and onboards. Two crews run on it so far, [employmentcrew](https://github.com/deliciousmonster/employmentcrew) for
 a job search and [developercrew](https://github.com/deliciousmonster/developercrew) for open-source and product
 work. I'd start with the standard page if you're writing a crew of your own, since it's what lint holds you to.
 

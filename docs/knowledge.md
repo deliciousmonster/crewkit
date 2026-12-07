@@ -46,9 +46,11 @@ sources:
     path: ../docs                # read in place, relative to the workspace (or the crew's clone)
 ```
 
-- **`git`** checks out as a submodule at `knowledge/sources/<name>/` when the crew repository or the workspace is a git repository, pinned to `commit`, so what the crew read is reproducible from the repository alone. Otherwise it's cloned into `~/.cache/crewkit/sources/` instead. In developercrew's case the submodule sits in the project's own repository at `agents/knowledge/sources/<name>/`.
+- **`git`** checks out as a submodule at `knowledge/sources/<name>/` when the crew repository or the workspace is a git repository, pinned to `commit`, so what the crew read is reproducible from the repository alone. Otherwise it's cloned into `~/.cache/crewkit/sources/` instead. In developercrew's case the submodule sits in the project's own repository at `agents/knowledge/sources/<name>/`. The clone is one commit deep with blobs fetched on demand, checked out sparse to `paths`, and `.gitmodules` marks it `shallow`: the Next.js repository read for `docs/` is a few megabytes, not 2.6 GB.
 - **`web`** is crawled into `~/.cache/crewkit/sources/<name>/`, one markdown file a page, and that cache is never committed. Docs sites are big and usually copyrighted, and a committed copy would republish them the first time the repository is pushed. Only the notes drawn from the pages are kept.
-- **`dir`** is read where it is. Nothing is copied, which suits a project's own `docs/`, ADRs or requirements.
+- **`dir`** is read where it is. Nothing is copied, which suits a project's own `docs/`, ADRs or requirements. In a git checkout it reads the tracked files only, so `node_modules/` and build output never reach a reader; it takes `paths` like a git source, and never reads the workspace's own record. Declaring the project's own repository (its `origin`) makes a `dir` source of the checkout, never a submodule of itself.
+
+A source's default name is a repository's name (`next.js` is `nextjs`) or a site's brand and what it holds (`https://example.com/docs` is `example-docs`), in lowercase letters, digits and dashes. A site's default scope is its URL, so `https://example.com/docs` crawls `/docs` and what's under it, and never `/blog`. A crew spec's `knowledge:` takes either a bare target or a mapping with the fields above (`{url, paths, limit, refresh}`).
 
 Some pages can't be crawled. A LinkedIn profile sits behind a sign-in, and its robots.txt forbids it anyway. When a crew already reads such a page in the owner's browser it declares it as a `web` source with `via` (the flow that reads
 it) and `copy` (the file that flow saves), and crewkit reads that file instead of crawling:
@@ -108,7 +110,7 @@ on a crew's domain knowledge and `--ws <ws>` on a workspace's; with neither, the
 |---|---|
 | `knowledge add <dir \| url> [--name n]` | Adds a source (kind from the argument: a folder, a git URL, or any other URL as `web`) and fetches it |
 | `knowledge list` | Each source, its kind, what was fetched and when, and whether its notes are behind it |
-| `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed |
+| `knowledge sync [name]` | Pulls each git source and moves `commit`; recrawls a web source past its age; lists what changed, rewrites the source's outline and `sources.md` |
 | `knowledge outline [name]` | Writes `outline-<folder>.md` for every folder of a source: each page's title and sections, linked to the original. No reader, no tokens |
 | `knowledge plan [name] [--json]` | The files changed since `ingested` (every file before the first ingest), for the ingest flow to read |
 | `knowledge done <name>` | The notes are drawn: `ingested` moves to what was read |

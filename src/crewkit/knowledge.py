@@ -41,7 +41,7 @@ FILE = "sources.yaml"
 FOLDER = "sources"
 HEAD = ("# This folder's knowledge sources (crewkit.knowledge; docs/knowledge.md in crewkit). `knowledge add` declares one,\n"
         "# `knowledge sync` fetches it and writes `commit` or `fetched`; the notes drawn from them sit beside this file.\n")
-NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 GIT_HOSTS = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org")
 AGENT = "crewkit-knowledge (+https://github.com/deliciousmonster/crewkit)"
 
@@ -166,12 +166,22 @@ def kind_of(target: str, home: Path) -> str:
     return "git" if u.netloc.lower().removeprefix("www.") in GIT_HOSTS and len(parts) == 2 else "web"
 
 
-def name_of(target: str) -> str:
+def name_of(target: str, kind: str | None = None) -> str:
+    """A source's default name: a repository's own name (`next.js` is `nextjs`), a site's brand and what it holds
+    (`https://example.com/docs` and `https://docs.example.org/en/` are `example-docs`), a folder's
+    own name. Lowercase letters, digits and dashes."""
     stem = target.rstrip("/").removesuffix(".git")
     u = urllib.parse.urlparse(stem)
-    if u.scheme in ("http", "https") and not u.path.strip("/"):
-        stem = u.netloc.removeprefix("www.").removeprefix("docs.").split(".")[0] + "-docs"
-    name = re.sub(r"[^a-z0-9._-]+", "-", Path(stem).name.lower()).strip("-.")
+    if u.scheme in ("http", "https") and (kind or "web") == "web" and u.netloc.lower().removeprefix("www.") not in GIT_HOSTS:
+        labels = u.netloc.lower().removeprefix("www.").split(".")
+        brand = next((x for x in labels if x not in ("docs", "doc", "developer", "developers", "help", "api")),
+                     labels[0])
+        docs = any(x in ("docs", "doc", "documentation", "reference") for x in labels + u.path.lower().split("/"))
+        words = [p for p in u.path.lower().split("/") if p and not re.fullmatch(r"[a-z]{2}(-[a-z]{2})?|v?\d+(\.\d+)*", p)]
+        stem = f"{brand}-docs" if docs or not words else f"{brand}-{words[-1]}"
+    else:
+        stem = Path(stem).name
+    name = re.sub(r"[^a-z0-9]+", "-", stem.lower().replace(".", "")).strip("-")
     return name or "source"
 
 
@@ -183,12 +193,14 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
     written. A web source with `via` is fetched by that crew flow into `copy`, a path in the home."""
     home, kdir = Path(home), Path(kdir)
     kind = kind or kind_of(target, home)
+    if kind == "git" and (own := own_checkout(home, target)) is not None:
+        target, kind = str(own), "dir"  # the project's own repository: read in place, never a submodule of itself
     if kind not in KINDS:
         raise Refused(f"kind: one of {', '.join(KINDS)}")
     sources = load(kdir)
-    name = name or name_of(target)
+    name = name or name_of(target, kind)
     if not NAME.match(name):
-        raise Refused(f"{name}: a name is lowercase letters, digits, dots and dashes (--name)")
+        raise Refused(f"{name}: a name is lowercase letters, digits and dashes (--name)")
     if any(s.get("name") == name for s in sources):
         raise Refused(f"{name}: already a source here; give another --name")
     if name in (FOLDER, Path(FILE).stem, Path(INDEX).stem) or (kdir / name).exists():
@@ -202,11 +214,10 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
         source["path"] = os.path.relpath(folder, home.resolve())
     else:
         source["url"] = target
-    if kind == "git":
-        if track:
-            source["track"] = track
-        if paths:
-            source["paths"] = list(paths)
+    if kind == "git" and track:
+        source["track"] = track
+    if kind in ("git", "dir") and paths:
+        source["paths"] = [str(p) for p in paths]
     if (via or copy) and (kind != "web" or not (via and copy)):
         raise Refused("--via and --copy go together, on a web source a crew flow fetches")
     if kind == "web" and via:
@@ -222,10 +233,50 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
     return source
 
 
+ENTRY = ("url", "path", "name", "kind", "paths", "track", "scope", "limit", "refresh")
+
+
+def declare_entry(home: Path, kdir: Path, entry) -> dict:
+    """Declare a source a spec names: a bare target (a folder, git URL or site), or a mapping of one with the fields
+    sources.yaml takes."""
+    if isinstance(entry, str):
+        return declare(home, kdir, entry)
+    if not isinstance(entry, dict) or not (entry.get("url") or entry.get("path")) or set(entry) - set(ENTRY):
+        raise Refused(f"{entry!r}: a source is a target, or a mapping of {', '.join(ENTRY)}")
+    paths = entry.get("paths")
+    return declare(home, kdir, str(entry.get("url") or entry.get("path")), name=entry.get("name"),
+                   kind=entry.get("kind"), track=entry.get("track"),
+                   paths=[paths] if isinstance(paths, str) else paths, scope=entry.get("scope"),
+                   limit=entry.get("limit"), refresh=entry.get("refresh"))
+
+
 def _scope(url: str) -> str:
+    """The default scope: the URL itself, or the folder of a URL that names a file (`.../index.html`)."""
     u = urllib.parse.urlparse(url)
-    path = u.path if u.path.endswith("/") else u.path.rsplit("/", 1)[0] + "/"
-    return urllib.parse.urlunparse((u.scheme, u.netloc, path or "/", "", "", ""))
+    last = u.path.rstrip("/").rsplit("/", 1)[-1]
+    path = u.path.rsplit("/", 1)[0] + "/" if "." in last else (u.path.rstrip("/") or "/")
+    return urllib.parse.urlunparse((u.scheme, u.netloc, path, "", "", ""))
+
+
+def in_scope(url: str, scope: str) -> bool:
+    """Whether a page is under a scope: the scope itself, or below it (`/docs` holds `/docs/a`, not `/docsearch`)."""
+    return url.rstrip("/") == scope.rstrip("/") or url.startswith(scope if scope.endswith("/") else scope + "/")
+
+
+def _same_repo(a: str, b: str) -> bool:
+    def key(u: str) -> str:
+        u = re.sub(r"^git@([^:]+):", r"https://\1/", u.strip()).removesuffix("/").removesuffix(".git")
+        return re.sub(r"^\w+://(?:[^@/]+@)?", "", u).lower()
+    return key(a) == key(b)
+
+
+def own_checkout(home: Path, url: str) -> Path | None:
+    """The working folder's checkout when `url` is its own origin (a workspace whose project is that repository)."""
+    top = toplevel(home)
+    if top is None:
+        return None
+    origin = _git(["remote", "get-url", "origin"], cwd=top, check=False).stdout.strip()
+    return top if origin and _same_repo(origin, url) else None
 
 
 # ---- fetching ---------------------------------------------------------------------------------------------------------
@@ -345,23 +396,33 @@ def _sync_git(home: Path, kdir: Path, source: dict) -> list[str]:
     dest = where(home, kdir, source)
     top = toplevel(home)
     first = not (dest / ".git").exists()
-    if first and top:
-        rel = os.path.relpath(dest, top)
-        _git(["submodule", "add", "--quiet", *(["-b", track] if track else []), "--", url, rel], cwd=top, url=url,
-             auth=auth)
-    elif first:
+    paths = [str(p) for p in source.get("paths") or []]
+    slim = ["--depth", "1", "--filter=blob:none"]  # one commit, and only the blobs the checkout reads
+    if first:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _git(["clone", "--quiet", *(["--branch", track] if track else []), "--", url, str(dest)], url=url, auth=auth)
+        _git(["clone", "--quiet", *slim, "--no-checkout", *(["--branch", track] if track else []), "--", url,
+              str(dest)], url=url, auth=auth)
+        if paths:
+            _git(["sparse-checkout", "set", "--no-cone", *[f"/{p.strip('/')}/" if not Path(p).suffix else f"/{p}"
+                                                         for p in paths]], cwd=dest)
+        _git(["checkout", "--quiet"], cwd=dest)
+        if top:  # the clone becomes a shallow submodule, so the home's repository pins what the crew read
+            rel = os.path.relpath(dest, top)
+            _git(["submodule", "add", "--quiet", *(["-b", track] if track else []), "--", url, rel], cwd=top,
+                 url=url, auth=auth)
+            _git(["config", "-f", ".gitmodules", f"submodule.{rel}.shallow", "true"], cwd=top)
+            _git(["add", ".gitmodules"], cwd=top)
     old = source.get("commit") if not first else None
     if not first:
-        _git(["fetch", "--quiet", "origin", *([track] if track else [])], cwd=dest, url=url, auth=auth)
+        _git(["fetch", "--quiet", *slim, "origin", *([track] if track else [])], cwd=dest, url=url, auth=auth)
         _git(["checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=dest)
+        if old and _git(["cat-file", "-e", f"{old}^{{commit}}"], cwd=dest, check=False).returncode:
+            _git(["fetch", "--quiet", *slim, "origin", str(old)], cwd=dest, url=url, auth=auth, check=False)
     if not track:
         head = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=dest, check=False).stdout.strip()
         source["track"] = head.removeprefix("origin/") or "main"
     new = _git(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
     source["commit"], source["fetched"] = new[:12], _today()
-    paths = [str(p) for p in source.get("paths") or []]
     if old and old != new[:12]:
         out = _git(["diff", "--name-only", old, new, "--", *paths], cwd=dest).stdout
     elif old:
@@ -544,7 +605,7 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
         pages[rel] = {"url": url, "sha": hashlib.sha1(md.encode()).hexdigest()[:12]}
         for link in links:
             link = link.split("#")[0]
-            if link.startswith(scope) and link not in seen:
+            if in_scope(link, scope) and link not in seen:
                 seen.add(link)
                 queue.append(link)
         if delay and queue:
@@ -790,6 +851,28 @@ def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
     return written
 
 
+def dir_files(home: Path, root: Path, source: dict) -> list[str]:
+    """A folder source's files, relative to it: the tracked files when it sits in a git checkout (what .gitignore
+    keeps out, like node_modules/ and build output, never), else every file but dot-paths; under its `paths` when it
+    names some; never the record itself (the workspace's own folder, when the source holds it)."""
+    root = Path(root).resolve()
+    top = toplevel(root) if (root / ".git").exists() or toplevel(root) else None
+    if top is not None:
+        listed = _git(["ls-files", "-z", "--", "."], cwd=root).stdout.split("\0")
+        files = [f for f in listed if f and (root / f).is_file()]
+    else:
+        files = [str(f.relative_to(root)) for f in sorted(root.rglob("*"))
+                 if f.is_file() and not any(part.startswith(".") for part in f.relative_to(root).parts)]
+    record = Path(home).resolve()
+    if record != root and root in record.parents:
+        mine = str(record.relative_to(root)) + "/"
+        files = [f for f in files if not f.startswith(mine)]
+    wanted = [str(p).strip("/") for p in source.get("paths") or []]
+    if wanted:
+        files = [f for f in files if any(f == w or f.startswith(w + "/") for w in wanted)]
+    return sorted(files)
+
+
 def plan(home: Path, kdir: Path, source: dict) -> list[str]:
     """The files of a source to read for its notes: those changed since `ingested` (every file before the first
     ingest), less images, fonts, archives and binaries; a removed file as `<path> (gone)`."""
@@ -818,10 +901,9 @@ def plan(home: Path, kdir: Path, source: dict) -> list[str]:
         out += [f"{r} (gone)" for r in before if r not in pages]
     else:
         since = dt.datetime.fromisoformat(str(ingested)).timestamp() if ingested else 0.0
-        out = [str(f.relative_to(root)) for f in sorted(root.rglob("*"))
-               if f.is_file() and not any(part.startswith(".") for part in f.relative_to(root).parts)
-               and f.stat().st_mtime > since
-               and (not source.get("via") or f.name == Path(str(source["copy"])).name)]
+        out = [rel for rel in dir_files(Path(home), root, source)
+               if (root / rel).stat().st_mtime > since
+               and (not source.get("via") or Path(rel).name == Path(str(source["copy"])).name)]
     return sorted(p for p in out if p and keep(p))
 
 
@@ -1060,6 +1142,8 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
             continue
         s.pop("blocked", None)
         save(kdir, sources)
+        if changed or not list((kdir / s["name"]).glob(f"{OUTLINE}*.md")):
+            outline(home, kdir, s)  # mechanical, so it runs on every sync that brings something
         if s["kind"] == "dir":
             continue
         head = f"{s['name']}: " + (f"at {s['commit'][:7]}" if s["kind"] == "git" else f"fetched {s.get('fetched')}")
@@ -1068,6 +1152,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
             print(f"  {c}")
         if len(changed) > 20:
             print(f"  and {len(changed) - 20} more")
+    write_index(home, kdir)  # the list names each source's pin, so it moves with them
     return 1 if failed else 0
 
 
@@ -1090,12 +1175,12 @@ def onboarded(ws: Path, answers: dict, kdir: Path | None = None) -> list[str]:
     kdir = Path(kdir) if kdir else Path(ws) / "knowledge"
     have = {s.get("url") or s.get("path") for s in load(kdir)}
     out = []
-    for target in answers.get("sources") or []:
-        target = str(target).strip()
+    for entry in answers.get("sources") or []:
+        target = str(entry.get("url") or entry.get("path") or "").strip() if isinstance(entry, dict) else str(entry).strip()
         if not target or target in have:
             continue
         try:
-            s = declare(Path(ws), kdir, target)
+            s = declare_entry(Path(ws), kdir, entry)
             out.append(f"declared knowledge source {s['name']} ({s['kind']}); `knowledge sync` fetches it")
         except Refused as e:
             out.append(f"knowledge source not declared: {e}")

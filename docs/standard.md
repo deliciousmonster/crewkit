@@ -22,7 +22,7 @@ Each repository has two front doors: `README.md` for people and `AGENTS.md` for 
 | `uv.lock`, `.github/`, `scripts/`, `docs/` | when it has them | The lock, CI, maintainer scripts, longer documents |
 | `crew.spec.yaml` | every crew | The one source: roles, capabilities, flows, the workspace layout |
 | `skills/`, `templates/`, `.claude/` | every crew | The skill and its flows, the workspace template, the rendered agents and policy |
-| `interviews/`, `knowledge/`, `.crewkit-allow` | a crew that has them | Onboarding interviews, the crew's general knowledge, the denylist's exceptions |
+| `interviews/`, `knowledge/`, `.crewkit-allow`, `.gitmodules` | a crew that has them | Onboarding interviews, the crew's general knowledge, the denylist's exceptions, the submodules its git sources check out as |
 | `examples/`, `skills/`, `install.sh` | crewkit | The example crew, the `/crewkit` skill, the installer |
 
 Anything else at the top fails `lint`. A maintainer's notes are the rules in `AGENTS.md` and the steps in the

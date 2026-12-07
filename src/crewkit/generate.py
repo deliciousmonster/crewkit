@@ -518,15 +518,35 @@ def generate(root: Path, check: bool = False) -> tuple[int, list[str]]:
     return 0, [f"wrote {rel}" for rel in differ] or [f"spec: {len(want)} files current"]
 
 
+def render_crew(root: Path, check: bool = False) -> int:
+    """Run the crew's own renderer after its config is generated, so its role briefs, agents and roles.json follow
+    the spec in the same step; a crew with none, or one whose package this Python can't import, is left alone."""
+    import subprocess
+
+    found = sorted(Path(root).resolve().glob("src/*/render.py"))
+    if not found:
+        return 0
+    pkg = found[0].parent.name
+    r = subprocess.run([sys.executable, "-c", f"import sys; import {pkg}.render as r; sys.exit(r.main(sys.argv[1:]))",
+                        *(["--check"] if check else [])], cwd=root, capture_output=True, text=True)
+    if "ModuleNotFoundError" in r.stderr:
+        print(f"render: run `{pkg.replace('_', '-')} render` in the crew's environment")
+        return 0
+    print((r.stdout or r.stderr).strip())
+    return r.returncode
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="crewkit spec", description="A crew's spec: extract it, generate from it.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("extract", help="write crew.spec.yaml from a crew's config folder")
     p.add_argument("root", type=Path, nargs="?", default=Path.cwd())
     p.add_argument("--force", action="store_true", help="replace an existing crew.spec.yaml")
-    p = sub.add_parser("generate", help="write the crew's config from its spec")
+    p = sub.add_parser("generate", help="write the crew's config from its spec, then its rendered files")
     p.add_argument("root", type=Path, nargs="?", default=Path.cwd())
     p.add_argument("--check", action="store_true", help="change nothing; fail when a file differs")
+    p = sub.add_parser("check", help="check a spec without writing anything: the interview's, or a crew's version 2")
+    p.add_argument("file", type=Path)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "extract":
@@ -538,8 +558,19 @@ def main(argv: list[str] | None = None) -> int:
             target.write_text(text, encoding="utf-8")
             print(f"wrote {target} ({len(text.splitlines())} lines)")
             return 0
+        if a.cmd == "check":
+            data = yaml.safe_load(a.file.read_text())
+            if isinstance(data, dict) and data.get("version") == 2:
+                files(a.file.read_text())
+                problems: list[str] = []
+            else:
+                problems = crewspec.check(data if isinstance(data, dict) else {})
+            print("\n".join(problems) or f"spec: {a.file} holds its shape")
+            return 1 if problems else 0
         code, lines = generate(a.root, a.check)
         print("\n".join(lines))
+        if code == 0:
+            code = render_crew(a.root, a.check)
         return code
     except (SpecError, OSError, yaml.YAMLError) as e:
         print(f"crewkit spec: {e}", file=sys.stderr)

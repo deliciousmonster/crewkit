@@ -195,7 +195,10 @@ def after(ws: Path, layout: dict, answers: dict) -> list[str]:
     for ref in (layout.get("onboard") or {}).get("after") or []:
         out += list(resolve(str(ref))(Path(ws), answers) or [])
     paths = based(layout)["paths"]
-    return out + browser.onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
+    from crewkit.workspace import vcs_onboarded
+
+    return out + vcs_onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
+        browser.onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
         credentials.onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
         knowledge.onboarded(Path(ws), answers, Path(ws) / paths["knowledge"])
 

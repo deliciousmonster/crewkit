@@ -40,10 +40,27 @@ workspace at or above the working folder and denies a call that would touch one:
   working folder. The command is read as written as well as through the shell reader, so `base64 < key` is caught
   even though the reader drops redirections.
 
-Only `<crew> credentials ...` is let through, since it records where a key is and reads nothing. On Claude Code,
+Only `<crew> credentials ...` is let through, since it records where a key is and reads nothing. Its `exec` is
+the one exception, held to the rule below. On Claude Code,
 where the hook runs, this holds; elsewhere it's an instruction in the brief and nothing more. I'd call the guard
 a strong backstop rather than a sandbox: a command that builds a path at run time (`cat $(echo ~)/.ssh/id`) gets
 past a text match, and the defense there is that a role has no reason to try.
+
+## A key a command uses
+
+A command-line tool the crew drives (vercel, gh, a cloud's CLI) usually signs in with a key in an environment
+variable. A location that is one file holding one key names that variable as `env`:
+
+```yaml
+credentials:
+  - {path: "~/.config/vercel/TOKEN", holds: "Vercel token", env: VERCEL_TOKEN}
+```
+
+`<crew> credentials --ws <ws> exec -- vercel deploy` runs the command with `VERCEL_TOKEN` set from the file, and the
+agent sees the command's output and never the key. The guard reads the command after `exec --` like any other, so a
+rule on `vercel deploy --prod *` still holds it, and it refuses an `exec` whose command reads variables back
+(`printenv`, `env`, `$VERCEL_TOKEN`), which would print the key. `credentials add <file> --env NAME` names one, and
+the onboarding interview takes `{path, holds, env}` as an answer.
 
 ## A source's credential
 

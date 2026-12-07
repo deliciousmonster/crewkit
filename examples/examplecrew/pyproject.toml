@@ -16,7 +16,7 @@ build-backend = "hatchling.build"
 packages = ["src/examplecrew"]
 
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.52.0" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.53.0" }
 
 [tool.crewkit]
 # Generated from crew.spec.yaml's `install:` by `crewkit spec generate`: what every crew installs,

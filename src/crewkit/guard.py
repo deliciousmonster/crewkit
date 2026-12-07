@@ -20,8 +20,25 @@ def rule_matches(rule: str, tool: str, command: str = "") -> bool:
         return False
     pattern = re.escape(split_flags(m.group(2))).replace(r"\*", ".*")
     pattern = re.sub(r"\\ \.\*$", "(?: .*)?", pattern)  # `git push *` also matches a bare `git push`
-    return any(re.fullmatch(pattern, split_flags(PREFIX.sub("", part.strip())), re.S)
-               for part in re.split(r"&&|\|\||;|\||\n", command) if part.strip())
+    return any(re.fullmatch(pattern, split_flags(form), re.S)
+               for part in re.split(r"&&|\|\||;|\||\n", command) if part.strip()
+               for form in launched(PREFIX.sub("", part.strip())))
+
+
+# A command run through a launcher is matched as itself too: `npx vercel deploy`, `pnpm dlx vercel deploy` and
+# `vercelcrew credentials --ws x exec -- vercel deploy` are each `vercel deploy`, so one rule holds them all.
+LAUNCHER = re.compile(r"^(?:npx(?:\s+(?:--yes|-y|--no-install|-p\s+\S+|--package(?:=|\s+)\S+))*"
+                      r"|npm\s+exec(?:\s+(?:--yes|-y|-c|--package(?:=|\s+)\S+))*(?:\s+--)?"
+                      r"|pnpm\s+(?:dlx|exec)|yarn\s+(?:dlx|exec)|bunx|bun\s+x"
+                      r"|\S+\s+credentials(?:\s+--ws\s+\S+)?\s+exec(?:\s+--)?)\s+")
+
+
+def launched(command: str) -> list[str]:
+    """The command as written, then as each launcher in front of it runs it."""
+    forms = [command]
+    while (m := LAUNCHER.match(forms[-1])) and len(forms) < 5:
+        forms.append(forms[-1][m.end():])
+    return forms
 
 
 def split_flags(text: str) -> str:
