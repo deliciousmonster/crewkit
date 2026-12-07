@@ -74,8 +74,8 @@ class GitSources(unittest.TestCase):
         (ws / "notes.md").write_text("mine\n")
         (home / "node_modules").mkdir()
         (home / "node_modules/x.js").write_text("x")
-        s = knowledge.declare(ws, ws / "knowledge", "git@github.com:someone/proj.git", paths=["docs", "README.md"])
-        self.assertEqual(s["kind"], "dir")
+        s = knowledge.declare(ws, ws / "knowledge", "git@github.com:someone/proj.git")
+        self.assertEqual((s["kind"], s["paths"]), ("dir", ["README.md", "docs"]))  # its documentation, not its code
         files = knowledge.dir_files(ws, knowledge.where(ws, ws / "knowledge", s), s)
         self.assertEqual(files, ["README.md", "docs/a.md", "docs/b.md"])
 
@@ -101,6 +101,12 @@ class GitSources(unittest.TestCase):
         self.assertEqual((s["name"], s["limit"], s["refresh"]), ("example-docs", 50, "30d"))
         with self.assertRaises(knowledge.Refused):
             knowledge.declare_entry(home, home / "knowledge", {"url": "https://x.test/", "colour": 1})
+
+
+class Outline(unittest.TestCase):
+    def test_an_outline_indexes_documents_and_never_a_dotfile(self):
+        self.assertEqual([f for f in (".gitignore", "README.md", "docs/a.mdx", "LICENSE", "src/x.ts")
+                          if knowledge.is_doc(f)], ["README.md", "docs/a.mdx", "LICENSE"])
 
 
 class Launchers(unittest.TestCase):

@@ -4,6 +4,15 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.53.2 (2026-12-07)
+
+- The project's own repository, declared as a source, reads its documentation (README files and `docs/`-like
+  folders) unless `paths` names more, so ingest never hands a reader the project's code.
+- An outline indexes documents only (`.md`, `.mdx`, `.txt`, `.rst`, `.adoc`, and names like `LICENSE`); 0.53.1
+  indexed `.gitignore` as a page.
+
+Consumers: none.
+
 ## 0.53.1 (2026-12-07)
 
 - `workspace init --spec` walks the onboarding interview from its open question, so a second run after adding the

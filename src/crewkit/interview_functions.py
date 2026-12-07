@@ -9,6 +9,7 @@ from pathlib import Path
 
 from crewkit import crewspec
 from crewkit.interview import Ctx, function, get
+from crewkit.knowledge import DOC_FOLDERS
 
 CLIS = ("gh", "git", "glab", "docker", "kubectl", "aws", "gcloud", "az", "terraform", "npm", "uv", "psql", "jq")
 STANDARD_CAPABILITIES = {
@@ -235,7 +236,6 @@ def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: li
     return found[0]["value"] if found else None
 
 
-KNOWLEDGE_FOLDERS = ("docs", "doc", "documentation", "adr", "adrs", "rfcs", "design", "requirements", "specs", "context")
 
 
 @function("found_sources")
@@ -260,6 +260,6 @@ def found_sources(ctx: Ctx, path: str = "..", up: bool = False) -> list[str]:
     ws = (ctx.folder / path).resolve()
     out = []
     for base, prefix in ((ws, ""), *(((ws.parent, "../"),) if up else ())):
-        out += [f"{prefix}{f.name}" for f in sorted(base.iterdir()) if f.is_dir() and f.name.lower() in KNOWLEDGE_FOLDERS] \
+        out += [f"{prefix}{f.name}" for f in sorted(base.iterdir()) if f.is_dir() and f.name.lower() in DOC_FOLDERS] \
             if base.is_dir() else []
     return out

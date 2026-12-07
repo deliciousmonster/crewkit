@@ -195,6 +195,7 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
     kind = kind or kind_of(target, home)
     if kind == "git" and (own := own_checkout(home, target)) is not None:
         target, kind = str(own), "dir"  # the project's own repository: read in place, never a submodule of itself
+        paths = paths or doc_paths(own) or None  # its documentation, unless the owner names more (its code is the work)
     if kind not in KINDS:
         raise Refused(f"kind: one of {', '.join(KINDS)}")
     sources = load(kdir)
@@ -231,6 +232,22 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
         source["refresh"] = refresh
     save(kdir, [source, *sources] if first else [*sources, source])
     return source
+
+
+DOC_FOLDERS = ("docs", "doc", "documentation", "adr", "adrs", "rfcs", "design", "requirements", "specs", "context")
+DOC_SUFFIXES = (".md", ".mdx", ".markdown", ".txt", ".rst", ".adoc")
+
+
+def is_doc(rel: str) -> bool:
+    """A file an outline indexes: prose by its suffix, or a top-level name like LICENSE; never a dotfile."""
+    name = Path(rel).name
+    return not name.startswith(".") and (Path(rel).suffix.lower() in DOC_SUFFIXES or "." not in name)
+
+
+def doc_paths(root: Path) -> list[str]:
+    """A checkout's documentation: its README files and the documentation folders it holds."""
+    return [f.name for f in sorted(Path(root).iterdir())
+            if (f.is_file() and f.name.lower().startswith("readme")) or (f.is_dir() and f.name.lower() in DOC_FOLDERS)]
 
 
 ENTRY = ("url", "path", "name", "kind", "paths", "track", "scope", "limit", "refresh")
@@ -813,7 +830,7 @@ def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
     files = every_file(home, kdir, source)
     if source.get("kind") == "web" and source.get("via"):
         files = [Path(str(source["copy"])).name]
-    files = [f for f in files if Path(f).suffix.lower() in (".md", ".markdown", ".txt", ".rst", "")] or files
+    files = [f for f in files if is_doc(f)] or files
     folder = kdir / name
     folder.mkdir(parents=True, exist_ok=True)
     written = []
