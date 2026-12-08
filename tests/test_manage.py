@@ -94,10 +94,10 @@ class InstallFromSource(Sandbox):
         self.assertTrue((self.home / ".claude" / "skills" / "example").is_symlink())
         self.assertTrue((self.home / ".claude" / "agents" / "example-writer.md").is_file())
 
-    def test_uninstall_with_a_name_removes_what_install_added_and_keeps_the_folder(self):
+    def test_remove_removes_what_install_added_and_keeps_the_folder(self):
         with mock.patch.object(manage, "tests", return_value=(True, "OK")):
             self.crewkit("install", str(self.crew), "--yes")
-        code, out, _ = self.crewkit("uninstall", "examplecrew")
+        code, out, _ = self.crewkit("remove", "examplecrew")
         self.assertEqual(code, 0, out)
         self.assertFalse((self.home / ".claude" / "skills" / "example").exists())
         self.assertFalse((self.home / ".claude" / "agents" / "example-writer.md").exists())
@@ -137,10 +137,10 @@ class OtherHosts(Sandbox):
 
 class Sources(unittest.TestCase):
     def test_owner_repo_urls_and_refs(self):
-        url = "https://github.com/deliciousmonster/developercrew"
-        for text in ("deliciousmonster/developercrew", "github.com/deliciousmonster/developercrew",
-                     f"{url}.git", "git@github.com:deliciousmonster/developercrew.git"):
-            self.assertEqual(home.parse_source(text), (url, "developercrew", None))
-        self.assertEqual(home.parse_source("deliciousmonster/developercrew@v1.2.0")[2], "v1.2.0")
+        url = "https://github.com/acme/betacrew"
+        for text in ("acme/betacrew", "github.com/acme/betacrew",
+                     f"{url}.git", "git@github.com:acme/betacrew.git"):
+            self.assertEqual(home.parse_source(text), (url, "betacrew", None))
+        self.assertEqual(home.parse_source("acme/betacrew@v1.2.0")[2], "v1.2.0")
         with self.assertRaises(ValueError):
             home.parse_source("not a source")

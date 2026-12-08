@@ -6,13 +6,12 @@ whichever agent the owner uses, and say plainly what that agent can't enforce.
     class Host(Protocol):
         name: str                     # `claude-code`, the value of --host
         label: str                    # what the owner calls it
-        binary: str                   # its CLI, for doctor and for the plan backend's headless runs
+        binary: str                   # its CLI, for doctor
         def detect(env) -> bool       # whether a shell this agent started is running crewkit
         def enforcement() -> str      # `enforced`: its hook can deny a tool call; `advisory`: the rules are prose
         def plan(spec) -> list[str]   # what install would add, one line each, changing nothing
         def install(spec, force) -> list[str]
         def uninstall(name) -> list[str]
-        def headless(prompt, model) -> list[str]   # the argv of one non-interactive run on the owner's sign-in
         def invoke(skill) -> str      # how the owner starts a skill in this agent: `/crewkit`, `$crewkit`, ...
 """
 
@@ -41,8 +40,6 @@ class Host(Protocol):
     def install(self, spec: Spec, force: bool = False) -> list[str]: ...
 
     def uninstall(self, name: str) -> list[str]: ...
-
-    def headless(self, prompt: str, model: str | None = None) -> list[str]: ...
 
     def invoke(self, skill: str) -> str: ...
 
@@ -89,9 +86,6 @@ class ClaudeCode:
         from crewkit.install import uninstall
 
         return uninstall(name)
-
-    def headless(self, prompt: str, model: str | None = None) -> list[str]:
-        return [self.binary, "-p", prompt, *(["--model", model] if model else [])]
 
 
 def short(path) -> str:
@@ -153,13 +147,13 @@ class SkillsFolder:
         return []
 
     def plan(self, spec: Spec) -> list[str]:
-        out = [f"skill /{s}, linked into {short(self.skills_dir())} from {short(spec.root / spec.skills_dir / s)}"
+        out = [f"skill /{s}, linked into {short(self.skills_dir())} from {short(spec.root / 'skills' / s)}"
                for s in spec.skills]
         files = self.agent_files(spec)
         if files:
             out.append(f"{len(files)} role agent{'s' * (len(files) != 1)}: "
                        f"{', '.join(p.stem for p, _ in files)}")
-        if spec.hooks or spec.hook:
+        if spec.hooks:
             out.append(f"no hooks: {self.label} gets the role rules as instructions; the guard does not run here")
         return out
 
@@ -173,7 +167,7 @@ class SkillsFolder:
         made = json.loads(record.read_text()) if record.is_file() else {"links": [], "files": []}
         said = []
         for s in spec.skills:
-            target, link = spec.root / spec.skills_dir / s, self.skills_dir() / s
+            target, link = spec.root / "skills" / s, self.skills_dir() / s
             if not (target / "SKILL.md").is_file():
                 raise InstallError(f"{target} has no SKILL.md")
             if link.is_symlink() and link.resolve() == target.resolve():
@@ -216,9 +210,6 @@ class SkillsFolder:
     def invoke(self, skill: str) -> str:
         return f"`/{skill}` in Cursor, `@{skill}` in opencode, or by asking the agent to use the {skill} skill"
 
-    def headless(self, prompt: str, model: str | None = None) -> list[str]:
-        raise NotImplementedError(f"crewkit runs no headless work through {self.label} yet")
-
 
 class Codex(SkillsFolder):
     """Codex: skills from ~/.agents/skills, invoked as $<skill>; each role agent as TOML in ~/.codex/agents."""
@@ -243,9 +234,6 @@ class Codex(SkillsFolder):
 
     def invoke(self, skill: str) -> str:
         return f"`${skill}`"
-
-    def headless(self, prompt: str, model: str | None = None) -> list[str]:
-        return [self.binary, "exec", prompt, *(["--model", model] if model else [])]
 
 
 HOSTS.update({h.name: h for h in (Codex(), SkillsFolder())})

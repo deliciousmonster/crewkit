@@ -14,6 +14,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from crewkit.git import git
 from crewkit.spec import config_dir, home
 
 KEYS = ("crews", "host", "backend")
@@ -122,34 +123,25 @@ Each crew's environment (its `.venv`) is rebuilt there, never committed.
 """
 
 
-def _git(*args: str, cwd: Path, check: bool = True) -> str:
-    import subprocess
-
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=300, check=False)
-    if check and r.returncode:
-        raise OSError(f"git {' '.join(args[:2])} in {cwd}: {(r.stderr or r.stdout).strip()}")
-    return r.stdout.strip()
-
-
 def is_repo(folder: Path) -> bool:
     """Whether `folder` is itself the top of a git repository (not merely inside one)."""
     try:
-        return Path(_git("rev-parse", "--show-toplevel", cwd=folder)).resolve() == folder.resolve()
+        return Path(git("rev-parse", "--show-toplevel", cwd=folder)).resolve() == folder.resolve()
     except OSError:
         return False
 
 
 def _commit(base: Path, message: str) -> str | None:
-    if not _git("diff", "--cached", "--name-only", cwd=base):
+    if not git("diff", "--cached", "--name-only", cwd=base):
         return None
-    who = [] if _git("config", "user.email", cwd=base, check=False) else ["-c", "user.name=crewkit",
+    who = [] if git("config", "user.email", cwd=base, check=False) else ["-c", "user.name=crewkit",
                                                                          "-c", "user.email=crewkit@localhost"]
-    _git(*who, "commit", "--quiet", "-m", message, cwd=base)
-    return _git("rev-parse", "--short", "HEAD", cwd=base)
+    git(*who, "commit", "--quiet", "-m", message, cwd=base)
+    return git("rev-parse", "--short", "HEAD", cwd=base)
 
 
 def _pinned(base: Path) -> set[str]:
-    out = _git("config", "--file", ".gitmodules", "--get-regexp", r"submodule\..*\.path", cwd=base, check=False)
+    out = git("config", "--file", ".gitmodules", "--get-regexp", r"submodule\..*\.path", cwd=base, check=False)
     return {line.split(" ", 1)[1] for line in out.splitlines() if " " in line}
 
 
@@ -167,15 +159,15 @@ def sync(message: str | None = None) -> list[str]:
     for name, folder in folders.items():
         rel = folder.resolve().relative_to(base.resolve()).as_posix()
         if rel not in pinned:
-            url = _git("remote", "get-url", "origin", cwd=folder, check=False)
+            url = git("remote", "get-url", "origin", cwd=folder, check=False)
             if not url:
                 said.append(f"{name} has no remote yet, so the home repository leaves it out until it has one")
                 continue
-            _git("submodule", "add", "--quiet", url, rel, cwd=base)
+            git("submodule", "add", "--quiet", url, rel, cwd=base)
             said.append(f"{name} added to the home repository as a submodule")
-        _git("add", rel, cwd=base)
+        git("add", rel, cwd=base)
         changed.append(name)
-    _git("add", "--", *[p for p in (".gitmodules", "README.md") if (base / p).exists()], cwd=base)
+    git("add", "--", *[p for p in (".gitmodules", "README.md") if (base / p).exists()], cwd=base)
     if (sha := _commit(base, message or "crewkit home: " + ", ".join(
             f"{n} {_describe(folders[n])}" for n in changed))):
         said.append(f"home repository commit {sha}")
@@ -183,7 +175,7 @@ def sync(message: str | None = None) -> list[str]:
 
 
 def _describe(folder: Path) -> str:
-    return _git("describe", "--tags", "--always", "HEAD", cwd=folder, check=False) or "?"
+    return git("describe", "--tags", "--always", "HEAD", cwd=folder, check=False) or "?"
 
 
 def restore() -> list[str]:
@@ -192,16 +184,16 @@ def restore() -> list[str]:
     base = crews_dir()
     if not is_repo(base):
         return []
-    missing = [line.split()[1] for line in _git("submodule", "status", cwd=base).splitlines() if line.startswith("-")]
+    missing = [line.split()[1] for line in git("submodule", "status", cwd=base).splitlines() if line.startswith("-")]
     if missing:
-        _git("submodule", "update", "--init", "--quiet", "--", *missing, cwd=base)
+        git("submodule", "update", "--init", "--quiet", "--", *missing, cwd=base)
     return [f"checked out {m}, as the home repository pins it" for m in missing]
 
 
 def remote() -> str:
     """The home repository's first remote, empty for none."""
     base = crews_dir()
-    return _git("remote", cwd=base, check=False).split("\n")[0] if is_repo(base) else ""
+    return git("remote", cwd=base, check=False).split("\n")[0] if is_repo(base) else ""
 
 
 def init() -> list[str]:
@@ -210,7 +202,7 @@ def init() -> list[str]:
     base.mkdir(parents=True, exist_ok=True)
     said = []
     if not is_repo(base):
-        _git("init", "--quiet", cwd=base)
+        git("init", "--quiet", cwd=base)
         said.append(f"{base} is now a git repository: your crewkit home")
     if not (base / "README.md").exists():
         (base / "README.md").write_text(HOME_README)

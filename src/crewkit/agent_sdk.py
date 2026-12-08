@@ -3,7 +3,7 @@ report matches the backend crewkit resolved.
 
 CREW_LLM_BACKEND (or the backend saved by `crewkit setup`) says who pays (`api` an Anthropic API key, `plan` the Claude sign-in, named; `auto`
 means `api` here and refuses without a key). CREW_LLM_ROUTE says where the request goes: a route in
-crewkit.routes, `direct` or `databricks-gateway` (a Databricks model provider service in relayed mode).
+crewkit.routes: `direct`, or one a crew registers.
 Call `connect` before starting threads that read or write `os.environ`: it reduces the environment
 for the span of the SDK's own `connect()` and then restores it, less `ANTHROPIC_API_KEY` once the gate
 has passed.
@@ -51,7 +51,7 @@ class Verdict:
     api_provider: str | None
     subscription: str | None
     account_keys: tuple[str, ...]
-    databricks_service: str | None = None
+    service: str | None = None  # the provider service a route sent the request through
 
 
 class AgentSdkError(Exception):
@@ -80,9 +80,10 @@ def forbidden(name: str) -> bool:
 def resolve(key_file: Path | None, *, backend: str | None = None) -> Backend:
     """The backend this path bills; `plan` only when named, by CREW_LLM_BACKEND or `backend=`."""
     asked = backend if backend is not None else (llm.asked_backend() or "auto")
-    if asked not in llm.BACKENDS:
-        raise Refused("backend_invalid")
-    picked = llm._pick(asked, llm.key_present(key_file))
+    try:
+        picked = llm.pick(asked, llm.key_present(key_file))
+    except ValueError:
+        raise Refused("backend_invalid") from None
     if picked == "plan" and asked != "plan":
         raise Refused("plan_not_pinned")
     return "plan" if picked == "plan" else "api"
@@ -262,8 +263,8 @@ async def connect(
 ) -> AsyncIterator[tuple[ClaudeSDKClient, Verdict]]:
     """Yield `(client, verdict)` once the CLI's account report matches the resolved backend.
 
-    Raises `Refused` on policy, `Unavailable` when the CLI doesn't answer, and, on the
-    `databricks-gateway` route, `DatabricksGatewayUnavailable` before any child starts.
+    Raises `Refused` on policy and `Unavailable` when the CLI doesn't answer; a route's prepare() may raise its
+    own error before any child starts.
     """
     asked = backend is not None or llm.asked_backend() in ("api", "plan")
     chosen = resolve(key_file, backend=backend)
@@ -281,7 +282,7 @@ async def connect(
         client = ClaudeSDKClient(dataclasses.replace(options, env=_child_env(options, key, gateway)))
         try:
             verdict = await _gate(client, keep_env, timeout_s, chosen)
-            verdict = dataclasses.replace(verdict, route=taken, databricks_service=service)
+            verdict = dataclasses.replace(verdict, route=taken, service=service)
             if not verdict.allowed:
                 raise Refused(verdict.reason, verdict)
             passed = True

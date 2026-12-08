@@ -7,7 +7,7 @@
 #         file a page. The pages are never committed: only the notes drawn from them are.
 #   dir   a folder read where it is, relative to the home (the workspace, or the crew's clone).
 #
-# A web page behind a sign-in (a LinkedIn profile) is fetched by one of the crew's own flows in the owner's browser:
+# A web page behind a sign-in (a profile page) is fetched by one of the crew's own flows in the owner's browser:
 # its source names the flow (`via`) and the file it saves (`copy`), and crewkit reads that file rather than crawl.
 # The list is in priority order: the first source is the primary one, and its notes win where two disagree.
 #
@@ -118,8 +118,9 @@ def problems(home: Path, kdir: Path | None = None, crew: bool = False) -> list[s
 # ---- where a source sits ----------------------------------------------------------------------------------------------
 
 def cache_root() -> Path:
-    base = os.environ.get("CREWKIT_CACHE") or os.path.join(os.environ.get("XDG_CACHE_HOME") or "~/.cache", "crewkit")
-    return Path(base).expanduser() / "sources"
+    from crewkit.spec import cache_dir
+
+    return Path(os.environ.get("CREWKIT_CACHE") or cache_dir() / "crewkit").expanduser() / "sources"
 
 
 def cached(source: dict) -> Path:
@@ -646,7 +647,7 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
 #   metadata:
 #     type: reference
 #   sources:
-#     - {source: harper-docs, path: docs/replication/overview.md}
+#     - {source: acme-docs, path: docs/replication/overview.md}
 #   ---
 #
 # knowledge/sources.md is derived from that frontmatter by `knowledge index`: one line a note, by source.

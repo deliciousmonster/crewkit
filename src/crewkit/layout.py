@@ -6,7 +6,7 @@
 #   paths: {name: path}       relative to the record; the names code uses, over BASE's
 #   map: {path: {holds, load_when?}}   the crew's rows
 #   files: [{path, kind, by}]  crewkit.rebuild's rules: the crew's, then BASE's for a path the crew does not name
-#   sdlc: {load_when, sources}   optional: load_when for the SDLC rows, and the files `migrate --sdlc` names as drafts
+#   sdlc: {load_when}         optional: load_when for the SDLC rows
 import os
 import re
 from dataclasses import dataclass, field
@@ -20,20 +20,23 @@ MAP_CLOSE = "<!-- /map -->"
 
 # What every workspace has, whatever the crew: the paths crewkit's own commands name (the state, settings and decision
 # files, the journal, evidence, knowledge and archive folders, sdlc/ for the SDLC deliverables, and the map file), the build
-# output no rebuild keeps, and who writes the files crewkit's sdlc, knowledge, migrate and onboard write. A crew's layout names
+# output no rebuild keeps, and who writes the files crewkit's sdlc, knowledge, import and onboard write. A crew's layout names
 # only its own. Files the machine's global gitignore matches (an OS's own, like Finder's) are never read at all.
 BASE: dict = {
     "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
               "decisions": "state/decisions.md", "journal": "journal", "evidence": "evidence", "knowledge": "knowledge",
               "archive": "archive", "sdlc": "sdlc", "brief": "sdlc/brief.md", "interview": "sdlc/interview.md",
               "requirements": "sdlc/requirements.md", "design": "sdlc/design", "development": "sdlc/development.md"},
-    "files": [{"path": "**/__pycache__/", "kind": "junk", "by": "Python's bytecode cache"},
+    "files": [{"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
+              {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
+              {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"},
+              {"path": "**/__pycache__/", "kind": "junk", "by": "Python's bytecode cache"},
               {"path": ".claude/", "kind": "source", "by": "Claude Code: the owner's settings and permissions for this folder"},
               {"path": "**/.gitignore", "kind": "source", "by": "the owner: what the folder's git keeps out"},
               {"path": "**/.venv/", "kind": "junk", "by": "a virtualenv a tool made; `uv sync` remakes it"},
               {"path": "**/node_modules/", "kind": "junk", "by": "npm; `npm install` remakes it"},
               {"path": "sdlc/", "kind": "source", "by": "crewkit sdlc: the deliverables, from `sdlc init`, then the owner"},
-              {"path": "archive/", "kind": "source", "by": "migrate and every retirement: retired copies, never rewritten"},
+              {"path": "archive/", "kind": "source", "by": "every retirement (`sdlc retire`): retired copies, never rewritten"},
               {"path": "knowledge/sources.yaml", "kind": "source",
                "by": "crewkit knowledge: the sources declared here, from `knowledge add` and `sync`"},
               {"path": "knowledge/sources/", "kind": "source",

@@ -11,18 +11,14 @@ import re
 import shlex
 import subprocess
 import tomllib
+from functools import partial
 from pathlib import Path
 
+from crewkit.git import git
 from crewkit.install import InstallError, _kind
 
 TIMEOUT = 8  # seconds per git call
-
-
-def _git(*args: str, cwd: Path | None = None) -> str:
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT)
-    if r.returncode:
-        raise OSError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "git failed")
-    return r.stdout
+_git = partial(git, timeout=TIMEOUT)
 
 
 def _version(tag: str) -> tuple[int, ...] | None:

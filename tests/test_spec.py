@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from crewkit import install as ik
+from crewkit import spec as spec_mod
 from installcase import ODD, PYPROJECT, Base
 
 
@@ -56,26 +57,26 @@ class Doctor(Base):
 class Resolution(Base):
     def test_order_env_then_config_then_skill_path(self):
         skill = self.root / "skills/demo"
-        self.assertEqual(ik.resolve_crew_path("democrew", skill), self.root.resolve())
+        self.assertEqual(spec_mod.resolve_crew_path("democrew", skill), self.root.resolve())
         cfg = self.tmp / "cfgroot"
         cfg.mkdir()
         (self.home / ".config/democrew").mkdir(parents=True)
         (self.home / ".config/democrew/crew-path").write_text(str(cfg))
-        self.assertEqual(ik.resolve_crew_path("democrew", skill), cfg)
+        self.assertEqual(spec_mod.resolve_crew_path("democrew", skill), cfg)
         env = self.tmp / "envroot"
         env.mkdir()
-        self.assertEqual(ik.resolve_crew_path("democrew", skill, {"DEMOCREW_HOME": str(env)}), env)
+        self.assertEqual(spec_mod.resolve_crew_path("democrew", skill, {"DEMOCREW_HOME": str(env)}), env)
 
     def test_stale_values_fall_through_and_none_resolves(self):
         (self.home / ".config/democrew").mkdir(parents=True)
         (self.home / ".config/democrew/crew-path").write_text("/nonexistent/x")
-        self.assertEqual(ik.resolve_crew_path("democrew", self.root / "skills/demo", {"DEMOCREW_HOME": "/nope"}), self.root.resolve())
-        self.assertIsNone(ik.resolve_crew_path("democrew", None, {}))
+        self.assertEqual(spec_mod.resolve_crew_path("democrew", self.root / "skills/demo", {"DEMOCREW_HOME": "/nope"}), self.root.resolve())
+        self.assertIsNone(spec_mod.resolve_crew_path("democrew", None, {}))
 
     def test_skill_symlink_resolves_through_real_path(self):
         self.run_install()
         link = self.claude / "skills/demo"
-        self.assertEqual(ik.resolve_crew_path("democrew", link, {}), self.root.resolve())
+        self.assertEqual(spec_mod.resolve_crew_path("democrew", link, {}), self.root.resolve())
 
     def test_find_root_walks_up(self):
         self.assertEqual(ik.find_root(self.root / "skills/demo"), self.root)

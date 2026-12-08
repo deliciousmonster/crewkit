@@ -19,8 +19,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from crewkit import app
 from crewkit.spec import InstallError, Spec, bin_dir, config_dir, doctor, find_root, home, load_spec, manifests
-from crewkit.spec import resolve_crew_path as resolve_crew_path  # re-exported: the README names it here
 
 RESTART = "restart Claude Code (or open a new session) to load the skill"
 
@@ -107,9 +107,8 @@ def _list_of(v, fits) -> bool:
 
 
 def _hook_record(h) -> bool:
-    """{"event", "group"}, or the bare group installs before 0.6.0 recorded."""
-    return isinstance(h, dict) and ("event" not in h
-                                    or isinstance(h["event"], str) and isinstance(h.get("group"), dict))
+    """{"event", "group"}: the event and the settings.json hook group install added."""
+    return isinstance(h, dict) and isinstance(h.get("event"), str) and isinstance(h.get("group"), dict)
 
 
 # Each list install.json holds and what each item must be: links and agent or launcher files it wrote, settings
@@ -166,25 +165,19 @@ def _link(target: Path, link: Path, force: bool, man: dict, said: list[str]) -> 
 
 
 def _hook_groups(spec: Spec) -> list[tuple[str, dict]]:
-    """(event, settings.json hook group) for each hook the crew declares, `hook` as SessionStart. A hook is shell
-    text, so `{crew_path}` goes in shell-quoted; a permission and an agent file take it as written."""
-    declared = ([{"event": "SessionStart", "command": spec.hook}] if spec.hook else []) + spec.hooks
+    """(event, settings.json hook group) for each hook the crew declares. A hook is shell text, so `{crew_path}` goes
+    in shell-quoted; a permission and an agent file take it as written."""
     root = shlex.quote(str(spec.root))
     out = []
-    for h in declared:
+    for h in spec.hooks:
         group = {"matcher": h["matcher"]} if h.get("matcher") else {}
         group["hooks"] = [{"type": "command", "command": h["command"].replace("{crew_path}", root)}]
         out.append((h["event"], group))
     return out
 
 
-def _recorded_hook(h: dict) -> tuple[str, dict]:
-    # Installs before 0.6.0 recorded a bare SessionStart group.
-    return (h["event"], h["group"]) if "event" in h else ("SessionStart", h)
-
-
 def _recorded_hooks(rec: dict) -> list[tuple[str, dict]]:
-    return [_recorded_hook(h) for h in rec.get("hooks", [])]
+    return [(h["event"], h["group"]) for h in rec.get("hooks", [])]
 
 
 def _events(declared: list[tuple[str, dict]], rec: dict | None) -> set[str]:
@@ -219,12 +212,10 @@ def _read_others(crew: str, said: list[str]) -> list[tuple[object, list[tuple[st
                 continue
             hooks = []
             for h in _items(s, "hooks", bad):
-                if not isinstance(h, dict):
-                    bad.append("a hook record is not an object")
-                elif "event" in h and not isinstance(h.get("group"), dict):
-                    bad.append("a hook record names no group")
+                if not _hook_record(h):
+                    bad.append("a hook record is not {event, group}")
                 else:
-                    hooks.append(_recorded_hook(h))
+                    hooks.append((h["event"], h["group"]))
             out.append((s.get("file"), hooks, _items(s, "permissions", bad)))
         if bad:
             said.append(f"ignored malformed parts of {path}: {'; '.join(dict.fromkeys(bad))}")
@@ -385,7 +376,7 @@ def _preflight(spec: Spec, links: list[tuple[Path, Path]], files: list[tuple[Pat
 
 def _planned(spec: Spec, claude: Path) -> tuple[list, list]:
     """The skill links an install makes, as (target, link), and the agent and launcher files, as (path, text, mode)."""
-    links = [(spec.root / spec.skills_dir / s, claude / "skills" / s) for s in spec.skills]
+    links = [(spec.root / "skills" / s, claude / "skills" / s) for s in spec.skills]
     for target, _ in links:
         if not (target / "SKILL.md").is_file():
             raise InstallError(f"{target} has no SKILL.md; check [tool.crewkit] skills")
@@ -411,7 +402,7 @@ def install(spec: Spec, scope: str = "user", target: Path | None = None, force: 
     # Read every input before anything changes: a record or settings.json that will not parse stops the install here.
     man = _load_manifest(spec.name, "nothing installed")
     settings, data, others, wrong = claude / "settings.json", None, [], []
-    if spec.hook or spec.hooks or spec.permissions or any(s["file"] == str(settings) for s in man["settings"]):
+    if spec.hooks or spec.permissions or any(s["file"] == str(settings) for s in man["settings"]):
         data = _read_object(settings, "nothing installed")
         others = _read_others(spec.name, said)
         old = next((s for s in man["settings"] if s["file"] == str(settings)), None)
@@ -542,16 +533,8 @@ def standard_problems(root: Path, config: Path) -> list[str]:
     return out
 
 
-CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
-             "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
-             "flow": "crewkit.flow", "onboard": "crewkit.onboard",
-             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials",
-             "browser": "crewkit.browser"}
-
-
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
-    """`crewkit`: with no word, setup; `setup | list | upgrade | remove`, `install <source>` and `uninstall <crew>` (remove's
-    other name) manage the crews on this
+    """`crewkit`: with no word, setup; `setup | list | upgrade | remove` and `install <source>` manage the crews on this
     machine (crewkit.manage); `install | uninstall | doctor | update | lint` act on the crew clone at or above --root
     (default: the cwd), and `sdlc | denylist | new | knowledge` need no crew. A crew's own CLI passes its `root`, so its command is
     `<crew-cli> install`."""
@@ -577,10 +560,8 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             from crewkit import worktrees
 
             return worktrees.main(args[1:])
-        if args[0] == "uninstall" and len(args) > 1 and not args[1].startswith("-"):
-            return manage.run(manage.remove, args[1:])
-    if args[:1] and args[0] in CLONELESS:  # these need no crew clone
-        return __import__(CLONELESS[args[0]], fromlist=["main"]).main(args[1:])
+    if args[:1] and args[0] in app.CLONELESS:  # these need no crew clone
+        return __import__(app.CLONELESS[args[0]], fromlist=["main"]).main(args[1:])
     argv = args
     ap = argparse.ArgumentParser(prog="crewkit", description="Install a crew's Claude Code skills from its clone.")
     sub = ap.add_subparsers(dest="cmd", required=True)

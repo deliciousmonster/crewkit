@@ -2,7 +2,7 @@
 # run detached, and a screen or tmux session started detached (crewkit.guard.background).
 from pathlib import Path
 
-SOAK = ("Docker work belongs to the soak procedure, which runs a container in the foreground with `--rm` "
+FOREGROUND = ("Run the container in the foreground with `--rm` "
         "(`timeout <duration> docker run --rm --name <name> ...`), or stops it by name (`docker stop <name>`) "
         "before its deadline")
 # Options that take no value; any other option consumes the word after it unless it carries `=`.
@@ -50,13 +50,13 @@ def _container(words: list) -> str | None:
         rest = rest[1:]
     if rest[:1] in (["run"], ["exec"]):
         if _detach(_split(rest[1:], RUN_PLAIN, RUN_LETTERS)[0]):
-            return f"`{name} {rest[0]} -d` leaves work running in a container after the call returns. {SOAK}"
+            return f"`{name} {rest[0]} -d` leaves work running in a container after the call returns. {FOREGROUND}"
     elif rest[:1] == ["compose"]:
         sub = _split(rest[1:], COMPOSE_PLAIN)[1]
         after = [w for w in sub[1:] if w.startswith("-")]  # compose takes flags among the services
         if sub[:1] == ["up"] and (_detach(after) or any(w.partition("=")[0] == "--wait" for w in after)):
             label = name if name.endswith("-compose") else f"{name} compose"
-            return f"`{label} up -d` leaves its containers running after the call returns. {SOAK}"
+            return f"`{label} up -d` leaves its containers running after the call returns. {FOREGROUND}"
     return None
 
 

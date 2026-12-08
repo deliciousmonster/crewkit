@@ -3,7 +3,6 @@ git sources, a project as its own source, launchers in rules, keys given to a co
 workspace started from a spec."""
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -12,23 +11,20 @@ from pathlib import Path
 import yaml
 
 from crewkit import credentials, crewspec, guard, knowledge, new
+from installcase import git
 from tests.test_factory import Crew
 
-GIT = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
-
-def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, env=GIT, check=True, capture_output=True, text=True).stdout
 
 
 def repo(path: Path) -> Path:
     path.mkdir(parents=True)
-    git(path, "init", "-q", "-b", "main")
+    git("init", "-q", "-b", "main", cwd=path)
     for rel in ("docs/a.md", "docs/b.md", "src/x.py", "README.md"):
         (path / rel).parent.mkdir(parents=True, exist_ok=True)
         (path / rel).write_text(f"# {rel}\n\n## Part\n")
-    git(path, "add", "-A")
-    git(path, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "one")
+    git("add", "-A", cwd=path)
+    git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "one", cwd=path)
     return path
 
 
@@ -60,7 +56,7 @@ class GitSources(unittest.TestCase):
         s = knowledge.declare(home, home / "knowledge", f"file://{self.up}", paths=["docs/"])
         knowledge.sync_one(home, home / "knowledge", s)
         dest = home / "knowledge" / knowledge.FOLDER / s["name"]
-        self.assertEqual(git(dest, "rev-list", "--count", "HEAD").strip(), "1")
+        self.assertEqual(git("rev-list", "--count", "HEAD", cwd=dest), "1")
         self.assertTrue((dest / "docs/a.md").is_file())
         self.assertFalse((dest / "src/x.py").exists())
         mods = (home / ".gitmodules").read_text()
@@ -68,7 +64,7 @@ class GitSources(unittest.TestCase):
 
     def test_the_projects_own_repository_is_a_folder_source(self):
         home = repo(self.tmp / "proj")
-        git(home, "remote", "add", "origin", "https://github.com/someone/proj.git")
+        git("remote", "add", "origin", "https://github.com/someone/proj.git", cwd=home)
         ws = home / "agents"
         (ws / "notes.md").parent.mkdir()
         (ws / "notes.md").write_text("mine\n")
@@ -87,7 +83,7 @@ class GitSources(unittest.TestCase):
         ws = home / "agents"
         ws.mkdir()
         (ws / "a.md").write_text("a")
-        git(home, "add", "-A")
+        git("add", "-A", cwd=home)
         files = knowledge.dir_files(ws, home, {"kind": "dir", "path": ".."})
         self.assertNotIn("node_modules/x.js", files)
         self.assertFalse(any(f.startswith("agents/") for f in files))
@@ -208,13 +204,13 @@ class Record(Crew):
         state = self.ws / "state"
         state.mkdir(parents=True, exist_ok=True)
         ctx = type("Ctx", (), {"folder": state})()
-        git(self.ws, "init", "-q", "-b", "trunk")
+        git("init", "-q", "-b", "trunk", cwd=self.ws)
         self.assertEqual((f.vcs_base_default(ctx), f.vcs_merge_default(ctx)), ("trunk", "direct"))
         (state / "workspace.yaml").write_text("vcs: {base: origin/dev, merge: pr}\n")
         self.assertEqual((f.vcs_base_default(ctx), f.vcs_merge_default(ctx)), ("origin/dev", "pr"))
 
     def test_onboarding_records_how_the_folder_is_versioned(self):
-        git(self.ws.parent, "init", "-q", "-b", "trunk")
+        git("init", "-q", "-b", "trunk", cwd=self.ws.parent)
         spec = self.ws.parent / "ws.spec.yaml"
         spec.write_text(yaml.safe_dump({"owner": {"name": "Pat"}, "goal": "Briefs.", "sources": [],
                                         "credentials": [], "browser": "none", "vcs": "commit"}))

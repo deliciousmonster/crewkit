@@ -30,6 +30,12 @@ def lines(name):
     return (FIX / name).read_text(encoding="utf-8").splitlines(keepends=True)
 
 
+def armed(transcript, now):
+    """The id of the last wake cron scheduled and not since deleted or expired, or None."""
+    live = wake._live(wake._Scan(transcript).crons, now)
+    return live[-1] if live else None
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()).resolve()
@@ -61,7 +67,7 @@ class Stop(Case):
         out = self.stop(self.transcript("incident-lead.jsonl"), RESUMED)
         self.assertEqual(out["decision"], "block")
         self.assertEqual(out["reason"], (
-            "1 in flight (Docker: soak runs, agent, 5h50m) and nothing will wake you: CronCreate cron "
+            "1 in flight (Docker: load runs, agent, 5h50m) and nothing will wake you: CronCreate cron "
             f"'4,19,34,49 * * * *', prompt 'developer wake check --session {SESSION}', then end the turn."))
 
     def test_an_interim_notification_keeps_the_agent_in_flight_and_a_final_one_ends_it(self):
@@ -75,13 +81,13 @@ class Stop(Case):
 
     def test_a_live_cron_that_is_not_a_wake_is_never_named_for_deletion(self):
         path = self.transcript("status-cron.jsonl")
-        self.assertIsNone(wake.armed(path, at("2026-11-01T00:00:00")))
+        self.assertIsNone(armed(path, at("2026-11-01T00:00:00")))
         self.assertIsNone(self.stop(path, at("2026-11-01T00:00:00")))
 
     def test_a_live_wake_cron_silences_the_hook(self):
         path = self.transcript("incident-lead.jsonl", "wake-cron.jsonl")
         self.assertIsNone(self.stop(path, at("2026-11-30T16:00:00")))
-        self.assertEqual(wake.armed(path, at("2026-11-30T16:00:00")), "3a983099")
+        self.assertEqual(armed(path, at("2026-11-30T16:00:00")), "3a983099")
 
     def test_stop_hook_active_is_silent_as_the_probe_recorded_it(self):
         probe = [json.loads(x) for x in lines("probe-stops.jsonl")]
@@ -98,19 +104,19 @@ class Stop(Case):
     def test_a_deleted_wake_cron_is_gone(self):
         path = self.transcript("wake-cron-deleted.jsonl", session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
         now = at("2026-11-12T23:40:00")
-        self.assertIsNone(wake.armed(path, now))
+        self.assertIsNone(armed(path, now))
         self.assertIsNone(self.stop(path, now, session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7"))
 
     def test_a_wake_cron_lapses_when_claude_code_expires_it(self):
         path = self.transcript(("wake-cron-deleted.jsonl", 2), session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
-        self.assertEqual(wake.armed(path, at("2026-11-19T20:00:00")), "7a8b2238")
-        self.assertIsNone(wake.armed(path, at("2026-11-19T21:00:00")))  # created 11-12 20:54, 7 days
+        self.assertEqual(armed(path, at("2026-11-19T20:00:00")), "7a8b2238")
+        self.assertIsNone(armed(path, at("2026-11-19T21:00:00")))  # created 11-12 20:54, 7 days
 
     def test_claude_code_exiting_ends_its_session_crons_and_its_tasks(self):
         path = self.transcript("incident-lead.jsonl", "wake-cron.jsonl", "exit.jsonl")
         now = at("2026-11-30T16:00:00")
         self.assertEqual(self.ids(path), {})
-        self.assertIsNone(wake.armed(path, now))
+        self.assertIsNone(armed(path, now))
         self.assertIsNone(self.stop(path, now))
         resumed = self.transcript("wake-cron.jsonl", "exit.jsonl", "incident-lead.jsonl")
         self.assertEqual(self.stop(resumed, now)["decision"], "block")
@@ -118,21 +124,21 @@ class Stop(Case):
     def test_a_durable_cron_outlives_the_process(self):
         path = self.transcript("wake-cron.jsonl", "exit.jsonl")
         path.write_text(path.read_text(encoding="utf-8").replace('"durable": false', '"durable": true'), encoding="utf-8")
-        self.assertEqual(wake.armed(path, at("2026-11-30T16:00:00")), "3a983099")
+        self.assertEqual(armed(path, at("2026-11-30T16:00:00")), "3a983099")
 
     def test_a_one_shot_wake_cron_is_spent_once_it_fires(self):
         path = self.transcript(("wake-cron-deleted.jsonl", 2), "cron-fire.jsonl",
                                session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
         text = path.read_text(encoding="utf-8")
         now = at("2026-11-13T00:00:00")
-        self.assertEqual(wake.armed(path, now), "7a8b2238")
+        self.assertEqual(armed(path, now), "7a8b2238")
         path.write_text(text.replace('"recurring": true, "durable"', '"recurring": false, "durable"').replace("89f02c5f", "7a8b2238"),
                         encoding="utf-8")
-        self.assertIsNone(wake.armed(path, now))
+        self.assertIsNone(armed(path, now))
 
     def test_a_wake_cron_for_another_session_does_not_arm_this_one(self):
         path = self.transcript("wake-cron.jsonl", session="bf3b94fb-6ca6-4983-9fad-db5eacd982c7")
-        self.assertIsNone(wake.armed(path, at("2026-11-30T16:00:00")))
+        self.assertIsNone(armed(path, at("2026-11-30T16:00:00")))
 
     def test_the_reason_cuts_long_labels_and_lists_at_most_five_tasks(self):
         launch = json.loads(lines("killed.jsonl")[1])
@@ -158,7 +164,7 @@ class TwoCrews(Case):
 
     OTHER = "00000000-0000-4000-8000-00000000c0de"  # two-crews.jsonl's session; not a recorded id
     NOW = at("2026-11-30T16:00:00")
-    HOOKS = (("developer", ("agents/state/state.md",)), ("employmentcrew", ("facts/facts.yaml",)))
+    HOOKS = (("developer", ("agents/state/state.md",)), ("acmecrew", ("facts/facts.yaml",)))
 
     def setUp(self):
         super().setUp()
@@ -170,7 +176,7 @@ class TwoCrews(Case):
         path = self.transcript(*parts, session=self.OTHER)
         text = path.read_text(encoding="utf-8").replace("/tmp/claude/project", str(self.d))
         if prompt:
-            text = text.replace(f"employmentcrew wake check --session {self.OTHER}", prompt)
+            text = text.replace(f"acmecrew wake check --session {self.OTHER}", prompt)
         path.write_text(text, encoding="utf-8")
         return path
 
@@ -186,18 +192,18 @@ class TwoCrews(Case):
         self.assertEqual(dev["decision"], "block")
         self.assertEqual(dev["reason"].count("CronCreate"), 1)
         self.assertIn(f"prompt 'developer wake check --session {self.OTHER}'", dev["reason"])
-        self.assertNotIn("employmentcrew", dev["reason"])
+        self.assertNotIn("acmecrew", dev["reason"])
 
     def test_the_events_cwd_decides_over_the_transcripts(self):
         dev, emp = self.both(self.session("incident-lead.jsonl", ("two-crews.jsonl", 1)), cwd=self.d / "jobs")
         self.assertIsNone(dev)
-        self.assertIn(f"prompt 'employmentcrew wake check --session {self.OTHER}'", emp["reason"])
+        self.assertIn(f"prompt 'acmecrew wake check --session {self.OTHER}'", emp["reason"])
 
     def test_any_crews_wake_cron_for_the_session_silences_every_hook(self):
         path = self.session("incident-lead.jsonl", "two-crews.jsonl")
         self.assertEqual(self.both(path), [None, None])
         self.assertEqual(self.both(path, scoped=False), [None, None])
-        self.assertEqual(wake.armed(path, self.NOW), "3a983099")
+        self.assertEqual(armed(path, self.NOW), "3a983099")
 
     def test_a_cron_naming_the_session_and_wake_check_in_any_form_counts(self):
         path = self.session("incident-lead.jsonl", "two-crews.jsonl",
@@ -270,7 +276,7 @@ class Rows(Case):
     def test_a_monitor_is_neither_in_flight_nor_a_wake(self):
         path = self.transcript("monitor.jsonl")
         self.assertEqual(self.ids(path), {})
-        self.assertIsNone(wake.armed(path, at("2026-10-15T20:00:00")))
+        self.assertIsNone(armed(path, at("2026-10-15T20:00:00")))
 
     def test_a_workflow_is_in_flight_until_it_completes(self):
         row = self.ids(self.transcript(("workflow.jsonl", 1)))["w4m3695e0"]
@@ -350,7 +356,7 @@ class Check(Case):
         self.incident(31)
         code, out = self.run_check()
         self.assertEqual(code, 1)
-        self.assertRegex(out, rf"^{AGENT}  Docker: soak runs  \(agent\)  age \S+  last write 31m ago  no deadline  silent$")
+        self.assertRegex(out, rf"^{AGENT}  Docker: load runs  \(agent\)  age \S+  last write 31m ago  no deadline  silent$")
         self.assertEqual(self.run_check("--quiet-after", "45m")[0], 0)
 
     def test_an_agent_that_wrote_29_minutes_ago_is_not_flagged(self):

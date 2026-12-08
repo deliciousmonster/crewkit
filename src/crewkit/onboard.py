@@ -20,7 +20,8 @@ KEY = re.compile(r"^(?P<indent> *)(?P<key>[^\s#:][^:#]*?):(?P<rest>.*)$")
 UNSET = object()
 
 
-def get(doc: Any, dotted: str, default=UNSET):
+def get(doc: Any, dotted: str, default: Any = None) -> Any:
+    """The value at a dotted path, or `default` (UNSET, to tell a missing field from an empty one)."""
     for part in dotted.split("."):
         if not isinstance(doc, dict) or part not in doc:
             return default
@@ -28,10 +29,13 @@ def get(doc: Any, dotted: str, default=UNSET):
     return doc
 
 
-def put(doc: dict, dotted: str, value) -> None:
+def put(doc: dict, dotted: str, value: Any) -> None:
+    """Set the value at a dotted path, making each mapping on the way."""
     *head, last = dotted.split(".")
     for part in head:
-        doc = doc.setdefault(part, {})
+        if not isinstance(doc.get(part), dict):
+            doc[part] = {}
+        doc = doc[part]
     doc[last] = value
 
 
@@ -128,8 +132,8 @@ WHOLE = "."  # a `writes` field that stands for the whole file: a text document 
 
 
 def place(rel: str, answers: dict) -> str | None:
-    """A `writes` path with `{dotted}` answers filled in (`resumes/base/{base.slug}.md`); None while one is unset."""
-    values = {m: get(answers, m) for m in PLACE.findall(rel)}
+    """A `writes` path with `{dotted}` answers filled in (`reports/{report.slug}.md`); None while one is unset."""
+    values = {m: get(answers, m, UNSET) for m in PLACE.findall(rel)}
     if any(v is UNSET or v in (None, "") for v in values.values()):
         return None
     return PLACE.sub(lambda m: str(values[m.group(1)]), rel)
@@ -147,7 +151,7 @@ def apply(ws: Path, layout: dict, answers: dict) -> list[str]:
         text = f.read_text() if f.exists() else ""
         new = text
         for field, source in fields.items():
-            value = get(answers, source)
+            value = get(answers, source, UNSET)
             if value is UNSET:
                 continue
             new = (str(value).rstrip("\n") + "\n") if field == WHOLE else set_text(new, field, value)
@@ -177,7 +181,7 @@ def extract(ws: Path, layout: dict, template: Path | None = None) -> dict:
                 value = text if text.strip() and not same else UNSET
             else:
                 doc = (yaml.safe_load(text) or {}) if doc is None else doc
-                value = get(doc, field)
+                value = get(doc, field, UNSET)
             if value is not UNSET and value not in (None, "", [], {}):
                 put(answers, source, value)
     return answers
@@ -185,7 +189,7 @@ def extract(ws: Path, layout: dict, template: Path | None = None) -> dict:
 
 def after(ws: Path, layout: dict, answers: dict) -> list[str]:
     """The layout's `onboard.after` functions, run once the answers are written: each `function(ws, answers)` returns
-    the lines to print (what it built from them, such as employmentcrew's record from the base resume). Then the
+    the lines to print (what it built from them, such as a record built from a file the owner gave). Then the
     `sources` answer, when there is one, is declared in the workspace's knowledge/sources.yaml (crewkit.knowledge)."""
     from crewkit import browser, credentials, knowledge
     from crewkit.layout import based
@@ -225,7 +229,7 @@ def add(root: Path, question: dict, file: str, field: str, check: bool = False) 
     spec_path = root / "crew.spec.yaml"
     text = spec_path.read_text()
     spec = yaml.safe_load(text) or {}
-    layout = get(spec, "config.layout", None)
+    layout = get(spec, "config.layout")
     if not isinstance(layout, dict):
         raise ValueError("the spec has no config.layout; run `crewkit spec generate` on a version-2 spec first")
     ob = layout.get("onboard") or {}
@@ -250,7 +254,7 @@ def add(root: Path, question: dict, file: str, field: str, check: bool = False) 
         raise ValueError(f"{iv_rel}: " + "; ".join(problems))
     tpl = root / "templates" / "workspace" / file
     tpl_text = tpl.read_text() if tpl.is_file() else ""
-    new_tpl = tpl_text if get(yaml.safe_load(tpl_text) or {}, field) is not UNSET else set_text(tpl_text, field, None)
+    new_tpl = tpl_text if get(yaml.safe_load(tpl_text) or {}, field, UNSET) is not UNSET else set_text(tpl_text, field, None)
     generate.files(text, root)  # the new spec must generate before anything is written
     done = [iv_rel, "crew.spec.yaml"] + ([f"templates/workspace/{file}"] if new_tpl != tpl_text else [])
     if check:

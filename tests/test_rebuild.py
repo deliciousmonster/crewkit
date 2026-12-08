@@ -118,9 +118,9 @@ class Rebuild(unittest.TestCase):
             self.assertEqual(rebuild.crew_main(["verify", str(self.t / "new")], EXAMPLE, "examplecrew"), 0)
         self.assertIn("fixed point", out.getvalue())
 
-    def test_init_and_migrate_work_on_the_layouts_root_in_the_folder_named(self):
-        """With a root, a folder names its root/: init starts it there, resolve finds it from inside, and migrate
-        gathers a record kept elsewhere into it."""
+    def test_init_and_import_work_on_the_layouts_root_in_the_folder_named(self):
+        """With a root, a folder names its root/: init starts it there, resolve finds it from inside, and import
+        folds a record kept elsewhere into it."""
         import json
         from dataclasses import replace
 
@@ -140,7 +140,7 @@ class Rebuild(unittest.TestCase):
         self.assertEqual((found["ws"], found["workdir"], found["exists"]), (str(d / "agents"), str(d), True))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(rebuild.main(["migrate", str(d), "--from", str(d / "notes"), "--apply"], spec), 0)
+            self.assertEqual(rebuild.main(["import", str(d / "agents"), "--from", str(d / "notes"), "--apply"], spec), 0)
         self.assertEqual((d / "agents/journal/2026-01-01.md").read_text(), "ran\n", out.getvalue())
         self.assertIn("nothing committed", out.getvalue())
 

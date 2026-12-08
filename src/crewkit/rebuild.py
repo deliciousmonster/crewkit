@@ -2,7 +2,7 @@
 # workspace can hold:
 #
 #   generate: [module:function, ...]   each returns {path: text or bytes} computed from the workspace: the derived
-#                                      files (the map in AGENTS.md, a table rebuilt from a log, a resume rendered
+#                                      files (the map in AGENTS.md, a table rebuilt from a log, a document rendered
 #                                      from the record). `map` names crewkit's own: the layout's map, rewritten.
 #   files: [{path: <glob>, kind: source | template | junk, by: <who writes it>}, ...]
 #                                      every other file, first match wins. `source` is what a flow wrote (`by` names
@@ -16,9 +16,6 @@
 #                                      (paths.settings), which also finds it from any folder inside or from the folder
 #                                      that holds it (WorkspaceLayout.workspace_of); `resolve` names the fields
 #                                      `workspace resolve` reads out of it; `describe(ws, info)` adds a crew's own.
-#   upgrades: {<version>: module:function, ...}
-#                                      what `workspace upgrade` runs, in version order, on a workspace last built by
-#                                      an older release, before refreshing its derived and template files.
 #
 # `build` copies the sources into a new folder, adds the template files the workspace lacks, runs the generators in
 # order and writes the build record; a file no rule names stops a rebuild. `verify` builds twice into a scratch folder
@@ -26,6 +23,7 @@
 import argparse
 import hashlib
 import importlib
+import json
 import os
 import re
 import shutil
@@ -38,8 +36,8 @@ from pathlib import Path
 
 import yaml
 
+from crewkit import onboard, workspace
 from crewkit.layout import WorkspaceLayout
-from crewkit import workspace
 from crewkit.workspace import skeleton, vcs_of
 
 KINDS = ("source", "template", "junk")
@@ -268,7 +266,6 @@ def verify(source: Path, spec: Spec) -> tuple[dict, dict]:
 def restart(source: Path, spec: Spec) -> list[str]:
     """Start a fresh workspace from the template and the answers `source` holds; the fields that come out different
     (none, when onboarding regenerates what this workspace was started with)."""
-    from crewkit import onboard
 
     if not onboard.writes(spec.layout.data):
         return []
@@ -298,7 +295,6 @@ def apply(source: Path, spec: Spec) -> list[str]:
 def describe(ws: Path, spec: Spec) -> dict:
     """What `workspace resolve` prints: the folder, whether it is started (its settings file), how it is versioned, the
     release that last built it, the fields the layout's `workspace.resolve` names, and the crew's own additions."""
-    from crewkit import onboard
 
     ws = Path(ws)
     info: dict = {"workdir": str(spec.layout.workdir_of(ws)), "ws": str(ws), "exists": (ws / spec.marker).is_file(),
@@ -306,9 +302,8 @@ def describe(ws: Path, spec: Spec) -> dict:
     for name, ref in (spec.settings.get("resolve") or {}).items():
         file, _, field_ = str(ref).partition(":")
         f = ws / spec.path(file)
-        doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
-        value = onboard.get(doc, field_) if field_ else doc
-        info[name] = None if value is onboard.UNSET else value
+        doc = workspace.read_yaml(f)
+        info[name] = onboard.get(doc, field_) if field_ else doc
     settings = ws / spec.path("settings")
     info["vcs"] = workspace.policy(ws, settings.parent)
     info["account"] = workspace.read_yaml(settings).get("account") or {}  # who the crew acts as: github, git_author
@@ -327,31 +322,12 @@ def describe(ws: Path, spec: Spec) -> dict:
 def init(ws: Path, spec: Spec) -> dict:
     """Start `ws` from the template, never overwriting (a folder not yet started gets the SDLC deliverables too),
     then refresh its derived files: a rebuild right after changes nothing."""
-    from crewkit import workspace
 
     ws = Path(ws)
     started = (ws / spec.marker).is_file()
     written = workspace.init(spec.layout.workdir_of(ws), ws, spec.template, sdlc=not started)
     done = apply(ws, spec)
     return {**describe(ws, spec), "wrote": written, "derived": done}
-
-
-def _key(version: str) -> tuple:
-    """A release's sort key: its leading numbers (0.7.0 < 0.10.0); anything else sorts as 0."""
-    return tuple(int(x) for x in re.findall(r"\d+", str(version).split("+")[0])[:3]) or (0,)
-
-
-def upgrade(ws: Path, spec: Spec) -> list[str]:
-    """Bring a workspace an older release built up to this one: each `upgrades:` step newer than the release that
-    built it, in order, then the derived and template files refreshed and the build record rewritten."""
-    ws = Path(ws)
-    was = spec.built(ws)
-    done = []
-    for v, ref in sorted((spec.layout.data.get("upgrades") or {}).items(), key=lambda kv: _key(str(kv[0]))):
-        if (was is None or _key(str(v)) > _key(was)) and _key(str(v)) <= _key(spec.version or "0"):
-            done += [f"{v}: {line}" for line in resolve(str(ref))(ws) or []] or [f"{v}: ran {ref}"]
-    done += apply(ws, spec)
-    return [f"built by {was or 'no recorded release'}; now {spec.crew} {spec.version}", *done]
 
 
 def digest(ws: Path) -> str:
@@ -379,24 +355,16 @@ def summary(report: dict, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-COMMANDS = ("files", "verify", "rebuild", "apply", "interview", "onboard", "extract", "resolve", "init", "upgrade",
-            "migrate")
+def import_ws(ws: Path, spec: Spec, sources: list[str], do: bool) -> str:
+    """`<crew> workspace import`: fold records kept elsewhere into the workspace (crewkit.gather). Commits nothing;
+    without `do`, only the plan."""
+    from crewkit import gather
 
-
-def migrate_ws(ws: Path, spec: Spec, sources: list[str], sdlc: bool, do: bool) -> str:
-    """`<crew> workspace migrate`: gather a folder's agent files into its workspace (crewkit.migrate): records kept
-    elsewhere (--from), loose evidence and knowledge put in shape, and with sdlc the deliverables it lacks. Commits
-    nothing; without `do`, only the plan."""
-    from crewkit import migrate
-
-    lay = spec.layout
-    layout = migrate.Layout(lay.root, spec.template, marker=spec.marker, sdlc=sdlc,
-                            sdlc_sources=dict((lay.data.get("sdlc") or {}).get("sources") or {}))
-    planned = migrate.plan(lay.workdir_of(ws), layout, sources)
-    out = [migrate.summary(planned)]
+    planned = gather.plan(ws, sources)
+    out = [gather.summary(planned)]
     if do:
-        done = migrate.apply(planned)
-        lay.write_map(ws)  # the map only, so a rerun on a workspace in shape changes no byte
+        done = gather.apply(planned)
+        spec.layout.write_map(ws)
         out.append(f"applied {len(done)} steps; nothing committed")
     return "\n".join(out)
 
@@ -424,9 +392,7 @@ def from_spec(ws: Path, spec: Spec, file: Path) -> int:
     overwritten."""
     import contextlib
     import io
-    import json
 
-    from crewkit import onboard
 
     doc = yaml.safe_load(Path(file).read_text()) or {}
     if not isinstance(doc, dict):
@@ -440,12 +406,12 @@ def from_spec(ws: Path, spec: Spec, file: Path) -> int:
             interview(list(argv), spec, ws)
         return json.loads(buf.getvalue() or "{}")
 
-    held = (yaml.safe_load(out.read_text()) or {}) if out.is_file() else {}
+    held = workspace.read_yaml(out)
     questions = (yaml.safe_load((spec.root / spec.onboard["interview"]).read_text()) or {}).get("questions") or []
     differ = [f"{q['id']}: the workspace holds {json.dumps(have, default=str)}, the spec says {json.dumps(want)}"
               for q in questions
-              if (want := onboard.get(doc, str(q.get("fills") or q["id"]))) is not onboard.UNSET
-              and (have := onboard.get(held, str(q.get("fills") or q["id"]))) is not onboard.UNSET and have != want]
+              if (want := onboard.get(doc, str(q.get("fills") or q["id"]), onboard.UNSET)) is not onboard.UNSET
+              and (have := onboard.get(held, str(q.get("fills") or q["id"]), onboard.UNSET)) is not onboard.UNSET and have != want]
     if differ:
         print(f"{file}: answered differently before; change the spec or the workspace's {spec.onboard['answers']}:\n"
               + "\n".join(f"  {d}" for d in differ), file=sys.stderr)
@@ -454,7 +420,7 @@ def from_spec(ws: Path, spec: Spec, file: Path) -> int:
     nxt = call("next")
     while not nxt.get("done"):
         q = by_id.get(nxt.get("id"), {})
-        value = onboard.get(doc, str(q.get("fills") or nxt.get("id")))
+        value = onboard.get(doc, str(q.get("fills") or nxt.get("id")), onboard.UNSET)
         if value is onboard.UNSET:
             print(json.dumps(nxt, indent=2))
             return 3
@@ -489,8 +455,7 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
                       ("extract", "the answers the workspace holds, as the onboarding interview's output"),
                       ("resolve", "the workspace a path names, as JSON: started or not, its release, its fields"),
                       ("init", "start a workspace from the template; refresh what is derived"),
-                      ("upgrade", "bring a workspace an older release built up to this one"),
-                      ("migrate", "gather the folder's agent files into the workspace; --apply to carry it out")):
+                      ("import", "fold records kept elsewhere into the workspace; --apply to carry it out")):
         p = sub.add_parser(name, help=doc)
         p.add_argument("ws", nargs="?", help="the workspace (default: found from the current folder)")
         if name == "rebuild":
@@ -505,21 +470,22 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             p.add_argument("--spec", type=Path, help="the workspace's onboarding answers, in the shape of its "
                                                      "state/onboard.yaml: each question is answered from it, the "
                                                      "rest are asked, and it onboards when none is left")
-        if name == "migrate":
-            p.add_argument("--from", dest="sources", action="append", default=[],
+        if name == "import":
+            p.add_argument("--from", dest="sources", action="append", default=[], required=True,
                            help="<dir>[=<into>], a record kept elsewhere; repeatable")
-            p.add_argument("--sdlc", action="store_true", help="also scaffold the SDLC deliverables it lacks")
             p.add_argument("--apply", dest="do", action="store_true", help="carry the plan out; without it, print it")
     for name in own:  # listed in the help; they ran above
         if name not in sub.choices:
             sub.add_parser(name, help=f"the crew's own ({spec.settings['commands'][name]})")
     a = ap.parse_args(argv)
     ws = Path(ws_of(a.ws)).expanduser().resolve()
-    if a.cmd == "migrate":
-        print(migrate_ws(ws, spec, a.sources, a.sdlc, a.do))
+    if a.cmd == "import":
+        if not (ws / spec.marker).is_file():
+            print(f"{ws} holds no workspace; `{spec.crew} workspace init` first", file=sys.stderr)
+            return 2
+        print(import_ws(ws, spec, a.sources, a.do))
         return 0
     if a.cmd in ("resolve", "init"):
-        import json
 
         if a.cmd == "init":
             ws.mkdir(parents=True, exist_ok=True)
@@ -527,11 +493,7 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         if a.cmd == "init" and getattr(a, "spec", None):
             return from_spec(ws, spec, Path(a.spec))
         return 0
-    if a.cmd == "upgrade":
-        print("\n".join(upgrade(ws, spec)))
-        return 0
     if a.cmd in ("onboard", "extract"):
-        from crewkit import onboard
 
         data = spec.layout.data
         if not onboard.writes(data):

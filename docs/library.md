@@ -5,14 +5,13 @@
 There's no PyPI release; a crew depends on crewkit from its git tag.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.55.2"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.56.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.55.2"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.56.0"
 ```
 
 It needs Python 3.11 or newer, on macOS or Linux, and its `agent-sdk` extra pins
-`claude-agent-sdk==0.2.183`, which bundles Claude Code 2.1.326. Add `databricks` for the gateway route
-and `run` for the CrewAI path.
+`claude-agent-sdk==0.2.183`, which bundles Claude Code 2.1.326. Add `run` for the CrewAI path.
 
 ## One gated call
 
@@ -57,23 +56,22 @@ When policy stops the run, `connect` raises `Refused`, and when the CLI doesn't 
 | Reason | Raised when |
 |---|---|
 | `backend_invalid`, `plan_not_pinned` | `CREW_LLM_BACKEND` is unknown, or `auto` would fall to the plan |
-| `route_invalid`, `route_needs_backend`, `route_not_built:api`, `databricks_gateway_unconfigured` | `CREW_LLM_ROUTE` can't be taken as set |
+| `route_invalid`, or the reason a registered route gives | `CREW_LLM_ROUTE` can't be taken as set |
 | `options_unsafe:<field>` | an option would bring back built-in tools, settings or another route |
 | `keep_env_forbidden:<name>` | `keep_env` names a credential, provider, proxy or Node variable |
 | `no_key`, `empty_key`, `key_unreadable:<errno>` | `api` has no usable key |
 | `account_missing`, `account_shape`, `provider:<name>`, `api_key_present`, `token_present`, `not_subscription`, `subscription_in_api_mode`, `cli_version_unknown` | the CLI's account report doesn't match the backend |
 | `connect_timeout`, `cli_failed:<error>` | `Unavailable`: the CLI didn't start or answer within `timeout_s` |
-| `databricks_gateway_*` | `DatabricksGatewayUnavailable`, before any child starts (see below) |
 
-`connect` bounds only the start (`timeout_s`), not a turn, and it doesn't fall back from the gateway
-to the direct route. Nor does it stop Claude Code from reading managed settings or an Anthropic
+`connect` bounds only the start (`timeout_s`), not a turn, and it doesn't fall back from a registered
+route to the direct one. Nor does it stop Claude Code from reading managed settings or an Anthropic
 profile under the `HOME` it keeps. While the SDK starts the child, `os.environ` holds only the
 allowlist, for every thread in the process, so call `connect` before starting threads that read or
 write the environment.
 
 ## The `run` extra
 
-crewkit's core needs only `pyyaml`; `import crewkit`, `crewkit.workspace`, `crewkit.migrate`, `crewkit.sdlc`, `crewkit.denylist`, `crewkit.spec` and `crewkit.install` never import CrewAI. CrewAI and crewai-tools (pinned, Python below 3.14) come in the extra `crewkit[run]`, and it's needed for `crewkit.builder`, `crewkit.cli` and `crewkit.plan_llm`, the headless path. For `crewkit.agent_sdk` install `crewkit[agent-sdk]`, and for `crewkit.databricks_gateway` install `crewkit[databricks]`; both import their SDK only when called. Each crew depends on plain `crewkit` and offers its own extra, for example `examplecrew[run] = ["crewkit[run]"]`.
+crewkit's core needs only `pyyaml`; `import crewkit`, `crewkit.workspace`, `crewkit.sdlc`, `crewkit.denylist`, `crewkit.spec` and `crewkit.install` never import CrewAI. CrewAI and crewai-tools (pinned, Python below 3.14) come in the extra `crewkit[run]`, and it's needed for `crewkit.builder`, `crewkit.cli` and `crewkit.plan_llm`, the headless path. For `crewkit.agent_sdk` install `crewkit[agent-sdk]`; it imports the SDK only when called. Each crew depends on plain `crewkit` and offers its own extra, for example `examplecrew[run] = ["crewkit[run]"]`.
 
 Two task keys beside CrewAI's schema change how a task builds. Setting `runtime: claude_code` marks
 a task that needs a signed-in browser or the owner's approval; the builder skips it and says so.
@@ -111,23 +109,10 @@ their products, including agents built on the Claude Agent SDK. Use the API key 
 methods described in the Quickstart instead." Either way, crewkit checks which account the CLI
 reports before sending a prompt, and refuses on a mismatch.
 
-`CREW_LLM_ROUTE=databricks-gateway`, with `CREW_LLM_BACKEND=plan`, sends that same sign-in through a
-Databricks Unity AI Gateway model provider service in relayed mode, and each call is then logged in the
-workspace's `system.ai_gateway.usage`. It doesn't change what the sign-in is for: your own use on your
-own machine, under Anthropic's note above. Set `CREW_DATABRICKS_PROFILE` to a `~/.databrickscfg`
-profile and `CREW_DATABRICKS_SERVICE` to the service's full name, and install
-`crewkit[agent-sdk,databricks]`.
-
-Before each session, crewkit fetches a Databricks token through that profile and checks the service is
-relayed (so it can't bill an API key behind your back) and serves models. It hands the token to the
-Claude Code child alone, where other processes of your user can read it for the child's life. If any
-of that fails, `connect` raises `DatabricksGatewayUnavailable` before anything is sent. The reason is
-`databricks_gateway_service_invalid` for a service name other than `<catalog>.<schema>.<name>` of
-letters, digits, `_` and `-`, and `databricks_gateway_unreachable` for a redirect from the workspace,
-which is never followed with the token. Going direct is your program's choice, with
-`connect(..., route="direct")`. Databricks documents this mode for `ug claude` run by a developer;
-crewkit's SDK route is tested against it but isn't that documented client. Only `crewkit.agent_sdk`
-takes the route; the CrewAI path ignores it.
+`CREW_LLM_ROUTE` names where the request goes: `direct`, the one route crewkit builds in, or a route a
+crew registers with `crewkit.routes.register` (a name, a `refusal(backend, asked_backend)` and an async
+`prepare()` that returns the child's extra environment). Only `crewkit.agent_sdk` takes the route; the
+CrewAI path ignores it.
 
 Part of the account report is undocumented (`apiProvider`), so the gate matches the exact key set
 Claude Code 2.1.326 reported on each route, recorded under `tests/fixtures/accounts/2.1.326/`. Any CLI

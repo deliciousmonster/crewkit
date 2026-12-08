@@ -36,12 +36,12 @@ guard denied WebSearch, which the role does not hold.
 
 Claude Code labels each notification from a background agent with the description the Agent tool was given
 when it was spawned, and keeps that label for the agent's life. A SendMessage that continues the agent for a
-different target changes nothing crewkit or a hook can reach: on 2026-10-29 an agent spawned as "Apply: Netflix
-Agent Platform SEM" was continued for Asurion and then Parallax, and every notification still read Netflix.
+different target changes nothing crewkit or a hook can reach: an agent spawned for one target and continued for two
+more reported every notification under the first target's name.
 crewkit cannot relabel an agent. What it gives a crew to render:
 
 - `LEAD_DELEGATION`, rules for the Lead's skill: one agent per target, spawned with `label(flow, target)`
-  (`Apply: Asurion - Staff SEM`, one line, at most 60 characters); SendMessage only to continue an agent on the
+  (`Draft: Acme - Q3 report`, one line, at most 60 characters); SendMessage only to continue an agent on the
   target it was spawned for, opening with `Target: <target>` and with `summary` set to the same; and a
   report's first line, not the notification's title, as the truth about which target it covers.
 - `SUBAGENT_TARGET`, a rule for every role's brief: each report opens with `Target: <target>`, and a

@@ -6,15 +6,13 @@ from pathlib import Path
 from unittest import mock
 
 from crewkit import home, manage
+from installcase import git
 
 # Local repositories stand in for GitHub here; git refuses file:// submodules unless told to.
 GIT_ENV = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always",
            "GIT_CONFIG_KEY_1": "user.name", "GIT_CONFIG_VALUE_1": "t", "GIT_CONFIG_KEY_2": "user.email",
            "GIT_CONFIG_VALUE_2": "t@t"}
 
-
-def git(*args, cwd):
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
 
 
 class HomeRepo(unittest.TestCase):
@@ -85,7 +83,7 @@ class HomeRepo(unittest.TestCase):
 
 class Upgrade(unittest.TestCase):
     def test_a_process_running_from_the_crews_environment_is_found(self):
-        root = Path("/somewhere/employmentcrew")
-        ps = "123 /somewhere/employmentcrew/.venv/bin/python guard.py\n456 /usr/bin/other\n"
+        root = Path("/somewhere/acmecrew")
+        ps = "123 /somewhere/acmecrew/.venv/bin/python guard.py\n456 /usr/bin/other\n"
         with mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, ps, "")):
-            self.assertEqual(manage.running(root), ["123 /somewhere/employmentcrew/.venv/bin/python guard.py"])
+            self.assertEqual(manage.running(root), ["123 /somewhere/acmecrew/.venv/bin/python guard.py"])

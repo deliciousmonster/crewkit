@@ -8,7 +8,7 @@ The price is what the calls would cost on the API, not what a Claude plan bills.
 `report(session, turn, command=, budgets=)` covers the last turn, every turn, or the cycle since a
 command such as `/example`; from a report, `line(rep)` gives the cycle's closing line,
 `Tokens this cycle: 54.1k · API price: $0.02`, and `by_key([rep, ...])` totals the subagents whose
-label names a key, a Linear ticket by default (`Build: ABC-123`). Through a crew's command, `<crew> usage` prints the last turn, the
+label names a key, a tracker key by default (`Build: ABC-123`). Through a crew's command, `<crew> usage` prints the last turn, the
 cycle (`--line`), every key's row and the total (`--keys`, or a bare call when the spec's `usage.default` is `keys`)
 or one key's line (`--ticket ABC-123`).
 
@@ -21,8 +21,7 @@ newlines only, since JSON leaves U+2028 unescaped.
 
 Every call is priced in integer nano-dollars, with `nanos` beside every `usd` (the Lead, each agent,
 the total and each `by_key` row), and since `usd` is `cycle_usd(nanos)`, a ticket's figure and the cycle's line over the same calls print the same cents.
-Against 0.14.1, totals rise on sessions with depth-2 agents, and a per-agent or per-ticket figure can
-fall where a fork's replayed calls now count in the window that first visits them. Given a session
+A fork's replayed calls count in the window that first visits them. Given a session
 id, `session_path(id)` returns the one transcript it names, so a crew's command can take `--session`
 instead of guessing by mtime.
 
@@ -37,6 +36,5 @@ It prints nothing before a typed `/<skill>` or after another installed crew's sk
 Nor does it print when the reply's last call isn't yet in the transcript after three tries 100 ms
 apart, or past its 1.5 s budget (a 3 s alarm ends it outright). It never fails the hook. Because
 the command names the crew's own interpreter with `-I`, the folder Claude Code runs it in can't shadow
-`crewkit`; `|| true` keeps a crew without a `.venv` silent. Any crew pinned below 0.15.0 has no hook,
-and `crewkit doctor` warns when the crew's `.venv` can't import it. Through the crew's own launcher
+`crewkit`; `|| true` keeps a crew without a `.venv` silent. `crewkit doctor` warns when the crew's `.venv` can't import it. Through the crew's own launcher
 `uv run` syncs `.venv` first, so the row reads `[warn]` mainly from `crewkit doctor --root <clone>`.

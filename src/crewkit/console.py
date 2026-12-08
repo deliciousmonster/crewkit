@@ -10,8 +10,7 @@ to the list in ~/.config/crewkit/console.yaml, and serves every workspace on tha
 list alone. It prints `http://127.0.0.1:<port>/?t=<token>` and serves until interrupted. The token is kept in that
 file, readable by its owner alone, so the address stays the same from one start to the next. The port is 3000, or the next free one up to
 3019 when 3000 is taken and --port wasn't given; --port N takes N or fails. The page shows the views ui.yaml declares, each
-fed by a layout file or a provider (a crew command that prints JSON), and runs its actions. This release runs `tool`
-actions, a crew command with no model; `headless` and `session` actions are declared and shown but not yet run.
+fed by a layout file or a provider (a crew command that prints JSON), and runs its actions, each a crew command.
 A `questions` view shows what the crew is waiting to hear from the owner, from a provider printing
 `{"questions": [...]}`, and records each answer by running the view's `answer` command with the owner's words on
 stdin. `<crew> sdlc questions` and `<crew> sdlc answer` serve the SDLC's sdlc/interview.md this way.
@@ -39,6 +38,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
+from crewkit.guard import above
+from crewkit.sdlc import ANSWER_STATES
+
 PORT, PORTS_TRIED = 3000, 20  # the default port, and how many from it to try when it's taken
 PROVIDER_TIMEOUT = 30  # seconds a provider may take to print its JSON
 TOOL_TIMEOUT = 600  # seconds a tool action may run before it is killed
@@ -61,11 +63,7 @@ class ConsoleError(Exception):
 
 def find_workspace(start: Path, marker: str) -> Path | None:
     """The nearest folder at or above `start` holding `marker`, or None."""
-    start = start.expanduser().resolve()
-    for d in (start, *start.parents):
-        if (d / marker).exists():
-            return d
-    return None
+    return next(iter(above(start.expanduser().resolve(), marker)), None)
 
 
 def _stamp(path: Path) -> tuple:
@@ -89,16 +87,14 @@ def _stamp(path: Path) -> tuple:
 
 
 QID = re.compile(r"[A-Za-z0-9][\w.-]{0,63}")
-ANSWER_STATES = ("answered", "deferred")
 
 
 class Console:
     """One crew's ui.yaml over one workspace. `paths` is layout.yaml's paths; `runner` is the argv prefix that
-    runs the crew's console script (`[/path/to/employmentcrew]`), each command's words following it."""
+    runs the crew's console script (`[/path/to/acmecrew]`), each command's words following it."""
 
-    def __init__(self, ui: dict, paths: dict, ws: Path, runner: list, token: str | None = None):
+    def __init__(self, ui: dict, paths: dict, ws: Path, runner: list):
         self.ui, self.paths, self.ws, self.runner = ui, dict(paths), Path(ws), list(runner)
-        self.token = token or secrets.token_urlsafe(24)
         self.runs: dict[str, dict] = {}
         self._busy = threading.Lock()  # one run at a time in a workspace
         self._runs = threading.Lock()
@@ -129,9 +125,7 @@ class Console:
                          "undo": (a.get("undo") or {}).get("label") or "",
                          "fields": [{"id": f["id"], "label": f["label"], "kind": f.get("kind", "text"),
                                      "required": bool(f.get("required", True)), "hint": str(f.get("hint") or "")}
-                                    for f in a.get("fields") or []],
-                         "available": a["mode"] == "tool",
-                         "why": "" if a["mode"] == "tool" else f"{a['mode']} actions run in a later crewkit release"}
+                                    for f in a.get("fields") or []]}
                         for a in self.ui.get("actions") or []],
             "config": [{"id": c["id"], "title": c.get("title") or c["id"], "path": self.paths[c["path"]]}
                        for c in self.ui.get("config") or []],
@@ -235,11 +229,9 @@ class Console:
 
     def start(self, ident: str, values: dict | None = None, undo: bool = False) -> dict:
         """Start action `ident` in the background and return its run; ConsoleError while another run holds the
-        workspace, or for a mode this release doesn't run. An action's field values go to its command's stdin and
+        workspace. An action's field values go to its command's stdin and
         nowhere else: not its argv, not the run record, not a file."""
         a = self._find("actions", ident)
-        if a["mode"] != "tool":
-            raise ConsoleError(f"`{ident}` is a {a['mode']} action; this crewkit runs tool actions only", 501)
         if undo and not a.get("undo"):
             raise ConsoleError(f"`{ident}` has nothing to undo", 404)
         stdin = None if undo else self._values(a, values)
@@ -432,10 +424,7 @@ def hub_of(data: dict, runners: dict | None = None) -> Hub:
     return hub
 
 
-def handler(target: Console | Hub) -> type[BaseHTTPRequestHandler]:
-    hub = target if isinstance(target, Hub) else Hub(target.token)
-    if isinstance(target, Console):
-        hub.add("main", target.ui.get("title") or "Console", "", str(target.ws), target)
+def handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "crewkit-console"
@@ -560,21 +549,20 @@ def handler(target: Console | Hub) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(target: Console | Hub, port: int = 0) -> ThreadingHTTPServer:
-    """A server for a Hub, or for one Console as workspace `main`, on 127.0.0.1 (port 0 picks a free one), not
-    yet serving."""
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler(target))
+def serve(hub: Hub, port: int = 0) -> ThreadingHTTPServer:
+    """A server for a Hub on 127.0.0.1 (port 0 picks a free one), not yet serving."""
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler(hub))
     server.daemon_threads = True
     return server
 
 
-def bind(console: Console | Hub, port: int | None) -> ThreadingHTTPServer:
+def bind(hub: Hub, port: int | None) -> ThreadingHTTPServer:
     """serve() on `port`, or with None on PORT or the next free port after it (PORTS_TRIED in all)."""
     if port is not None:
-        return serve(console, port)
+        return serve(hub, port)
     for p in range(PORT, PORT + PORTS_TRIED):
         try:
-            return serve(console, p)
+            return serve(hub, p)
         except OSError:
             continue
     raise ConsoleError(f"ports {PORT} to {PORT + PORTS_TRIED - 1} are all taken; pass --port")

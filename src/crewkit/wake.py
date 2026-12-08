@@ -22,7 +22,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from crewkit import guard, stopline, usage
+from crewkit import shell, stopline, usage
+from crewkit.guard import above
 from crewkit.agents import QUIET_MINUTES, WAKE_CRON
 
 COMMAND = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop {crew} || true"
@@ -78,7 +79,7 @@ def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | Non
     if res.get("backgroundTaskId"):
         inp = use.get("input") or {}
         command = str(inp.get("command") or "")
-        limit = guard.deadline(command)
+        limit = shell.deadline(command)
         out = OUTPUT.search(text)
         return {"id": str(res["backgroundTaskId"]), "kind": "shell", "label": inp.get("description") or command[:60],
                 "started": at, "deadline": at + limit if limit else None, "path": out.group(1) if out else None}
@@ -211,12 +212,6 @@ def rows(transcript: Path) -> list[dict]:
             | {"last_write": _mtime(t.get("path")) or t["started"]} for t in _Scan(transcript).tasks.values()]
 
 
-def armed(transcript: Path, now: float | None = None) -> str | None:
-    """The id of the last wake cron scheduled and not since deleted or expired, or None."""
-    live = _live(_Scan(transcript).crons, time.time() if now is None else now)
-    return live[-1] if live else None
-
-
 def age(sec: float) -> str:
     sec = max(0, int(sec))
     if sec < 60:
@@ -239,12 +234,7 @@ def flag(row: dict, now: float, quiet: float) -> str:
 
 def ours(cwd: object, markers: tuple[str, ...]) -> bool:
     """Whether a session at `cwd` is the crew's: no markers, or a marker file at cwd or above. Unknown is not."""
-    if not markers:
-        return True
-    if not isinstance(cwd, str) or not os.path.isabs(cwd):
-        return False
-    p = Path(cwd)
-    return any((d / m).is_file() for d in (p, *p.parents) for m in markers)
+    return not markers or (isinstance(cwd, str) and bool(above(cwd, *markers)))
 
 
 def stop(raw: str, crew: str, now: float | None = None, *, markers: tuple[str, ...] = ()) -> str | None:
@@ -279,7 +269,7 @@ def check(argv: list[str]) -> int:
     ap.add_argument("--quiet-after", default=f"{QUIET_MINUTES}m")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    quiet = guard.seconds(a.quiet_after)
+    quiet = shell.seconds(a.quiet_after)
     if quiet is None:
         ap.error(f"--quiet-after takes a duration such as 30m, not {a.quiet_after!r}")
     path = usage.session_path(a.session)

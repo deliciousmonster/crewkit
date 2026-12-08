@@ -7,7 +7,6 @@ from pathlib import Path
 from crewkit import app
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTALLER = app.INSTALLER
 COMMANDS = {
     "render": "examplecrew.render:main",
     "path": "examplecrew.main:path",

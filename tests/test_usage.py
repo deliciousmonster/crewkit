@@ -9,6 +9,7 @@ from unittest import mock
 import usagecase as uc
 
 from crewkit import usage
+from usagecase import typed
 
 
 def call(mid, model="claude-opus-5-5", inp=10, w1h=0, w5m=0, read=0, out=0, speed="standard", blocks=1, tool=None):
@@ -18,10 +19,6 @@ def call(mid, model="claude-opus-5-5", inp=10, w1h=0, w5m=0, read=0, out=0, spee
     content = [{"type": "tool_use", "id": tool, "name": "Agent", "input": {"description": "x"}}] if tool else [{"type": "text", "text": "t"}]
     # Claude Code writes one row per content block, each carrying the call's whole usage.
     return [{"type": "assistant", "message": {"id": mid, "model": model, "usage": u, "content": content}} for _ in range(blocks)]
-
-
-def typed(text):
-    return {"type": "user", "message": {"content": text}, "timestamp": "t"}
 
 
 class Price(unittest.TestCase):

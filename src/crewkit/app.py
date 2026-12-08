@@ -1,5 +1,6 @@
-# One console script per crew, `<prog> <command> [args]`, built the same way for every crew: crewkit's installer
-# commands, crewkit's own `sdlc` and `wake`, then the crew's tools. Agents run a literal command every call rather
+# The command words: one console script per crew, `<prog> <command> [args]`, built the same way for every crew
+# (crewkit's installer commands, crewkit's own `sdlc` and `wake`, then the crew's tools), and the words `crewkit`
+# answers without a crew clone (CLONELESS). Agents run a literal command every call rather
 # than keeping one in a shell variable, which zsh does not word-split. Standard library only: a crew's CLI imports
 # nothing it does not run, so `install` works before the crew's own dependencies do.
 #
@@ -14,10 +15,9 @@
 # with the crew's clone and command instead, since it reads the crew's spec, layout and skills. crewkit's commands run
 # under crewkit's names in every crew; a crew's own commands run its own code.
 import importlib
+import runpy
 import sys
 from pathlib import Path
-
-from crewkit.commands import dispatch
 
 INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "uninstall": "Remove what install added.",
              "doctor": "Check the prerequisites.", "update": "Report a clone or crewkit pin that is behind; change nothing.",
@@ -26,6 +26,12 @@ CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.c
            "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions",
            "mail": "crewkit.mail", "knowledge": "crewkit.knowledge",
            "credentials": "crewkit.credentials", "browser": "crewkit.browser"}
+# The words `crewkit` itself answers with no crew clone (crewkit.install.main).
+CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
+             "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
+             "flow": "crewkit.flow", "onboard": "crewkit.onboard",
+             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials",
+             "browser": "crewkit.browser"}
 
 
 def table(commands: dict) -> dict:
@@ -45,30 +51,35 @@ def usage(prog: str, commands: dict) -> str:
         f"  {n:<{width}}  {INSTALLER.get(n) or rows[n]}" for n in rows)
 
 
+def _code(e: SystemExit) -> int:
+    """The exit code a SystemExit carries; a string is a usage line, printed as sys.exit would print it."""
+    if isinstance(e.code, str):
+        print(e.code, file=sys.stderr)
+    return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+
+
 def run(prog: str, name: str, target: str, args: list, root: Path | None = None) -> int:
-    """Run one command's target with its arguments; its exit code."""
-    if ":" not in target and root is not None and target.startswith("crewkit."):  # importing runs a script
-        mod = importlib.import_module(target)
-        if hasattr(mod, "crew_main"):
-            try:
-                return mod.crew_main(list(args), root=root, prog=prog) or 0
-            except SystemExit as e:
-                if isinstance(e.code, str):
-                    print(e.code, file=sys.stderr)
-                return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
-    if ":" not in target:
-        return dispatch({name: target}, [name, *args], prog=prog)
-    module, attr = target.split(":", 1)
-    obj = getattr(importlib.import_module(module), attr)
+    """Run one command's target with its arguments; its exit code. A module runs as __main__ with `<prog> <name>`
+    as its program name, unless it is crewkit's own and has crew_main, which takes the crew's clone."""
     try:
+        if ":" not in target:
+            mod = importlib.import_module(target) if root is not None and target.startswith("crewkit.") else None
+            if mod is not None and hasattr(mod, "crew_main"):
+                return mod.crew_main(list(args), root=root, prog=prog) or 0
+            saved, sys.argv = sys.argv, [f"{prog} {name}", *args]
+            try:
+                runpy.run_module(target, run_name="__main__")
+            finally:
+                sys.argv = saved
+            return 0
+        module, attr = target.split(":", 1)
+        obj = getattr(importlib.import_module(module), attr)
         if hasattr(obj, "main") and not isinstance(obj, type(sys)):  # a click command or group
             obj.main(args=list(args), prog_name=f"{prog} {name}")
             return 0
         code = obj(list(args))
     except SystemExit as e:
-        if isinstance(e.code, str):
-            print(e.code, file=sys.stderr)
-        return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        return _code(e)
     return code if isinstance(code, int) else 0
 
 

@@ -66,7 +66,7 @@ A workspace's top level is its map and its folders:
 Every file rule in a crew's layout sits under one of those; a rule for a top-level pattern (`*.md`) or a folder the
 map does not name fails `lint`. A file no rule names fails `workspace verify`, so a stray at the top of a workspace
 is caught the first time it is checked. When a crew keeps its record inside a folder that belongs to something
-else, as developercrew does inside a repository, the layout's `root` (`agents/`) holds the workspace, and the
+else, such as a repository, the layout's `root` (`agents/`) holds the workspace, and the
 same rules apply inside it.
 
 ## Changing the standard

@@ -25,7 +25,7 @@ class CrewSpec(unittest.TestCase):
         self.assertEqual(caps["mail"]["claude_code"]["tools"], ["mcp__claude_ai_Gmail__create_draft"])
 
     def test_a_flow_declares_the_tools_its_role_holds(self):
-        text = crewspec.files(SPEC)["skills/desk/flows/research.md"]
+        text = crewspec.skill_files(SPEC)["skills/desk/flows/research.md"]
         self.assertIn("**Tools:** `Read`, `Grep`, `Glob`, `Write`, `Edit`, `WebSearch`, `WebFetch`", text)
 
     def test_the_spec_must_agree_with_itself(self):

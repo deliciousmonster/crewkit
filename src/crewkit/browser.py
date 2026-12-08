@@ -7,7 +7,7 @@
 #     decided: 2026-12-07
 #
 # Claude Code drives one browser, the Claude in Chrome extension (mcp__claude-in-chrome__*); other assistants' browser
-# extensions (ChatGPT's, Gemini in Chrome, Perplexity's Comet) are not tools a crew can call. `workspace resolve`
+# extensions are not tools a crew can call. `workspace resolve`
 # carries a `browser` field with what the Lead does before any flow: ask when nothing is recorded, or call
 # `tabs_context_mcp` and stop the browser flows until the owner reconnects when it fails. crewkit can't make that call
 # itself (it is an MCP tool of the session), so the check is the Lead's, every session.
@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import re
 import sys
 from pathlib import Path
 
-import yaml
+
+from crewkit.workspace import read_yaml, set_block
 
 AGENTS = ("claude-in-chrome", "none")
 PROBE = "mcp__claude-in-chrome__tabs_context_mcp"
@@ -27,7 +27,7 @@ PROBE = "mcp__claude-in-chrome__tabs_context_mcp"
 
 def recorded(settings: Path) -> str | None:
     f = Path(settings)
-    doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+    doc = read_yaml(f)
     value = (doc.get("browser") or {}).get("agent") if isinstance(doc.get("browser"), dict) else None
     return value if value in AGENTS else None
 
@@ -37,20 +37,9 @@ def record(settings: Path, agent: str, day: str | None = None) -> None:
     if agent not in AGENTS:
         raise ValueError(f"browser: `{agent}` is not one of {', '.join(AGENTS)}")
     f = Path(settings)
-    text = f.read_text() if f.is_file() else ""
     block = (f"browser:  # the browser the crew drives, checked at every session start (crewkit.browser)\n"
              f"  agent: {agent}\n  decided: {day or dt.date.today().isoformat()}\n")
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if re.match(r"^browser:", line)), None)
-    if start is None:
-        new = text + ("" if not text or text.endswith("\n") else "\n") + block
-    else:
-        end = start + 1
-        while end < len(lines) and (lines[end].startswith((" ", "\t")) or not lines[end].strip()):
-            end += 1
-        new = "".join(lines[:start]) + block + "".join(lines[end:])
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(new)
+    set_block(f, "browser", block)
 
 
 def summary(settings: Path, crew: str = "<crew>") -> dict:

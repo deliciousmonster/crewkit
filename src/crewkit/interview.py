@@ -16,7 +16,7 @@ only where a question says to.
         check: {fn: crew_name}            a function returning the problems with an answer
         confirm: true                     show a produced answer: accept it, edit it, or redo it with a note
         optional: true                    a text question a blank answer settles (it writes nothing)
-        inputs: [resume.md]               files an inference may read, relative to the output's folder
+        inputs: [notes.md]                files an inference may read, relative to the output's folder
 
 Any of `options`, `default` and `answer` is a literal, a registered function (`{fn: name, args: {..}}`, or
 `{fn: "module:function"}` for one a crew supplies) or an inference (`{infer: <model ref>, prompt: <text or a file
@@ -51,10 +51,14 @@ from typing import Any, Callable
 
 import yaml
 
+from crewkit.workspace import read_yaml
+
+from crewkit.crewspec import CRON
+from crewkit.onboard import get, put
+
 TYPES = ("text", "choice", "multi", "bool", "number", "cron", "path", "list", "yaml")
 PARAMS = {"id", "fills", "type", "ask", "why", "needs", "when", "options", "default", "answer", "check", "confirm",
           "inputs", "other", "optional"}
-CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
 ID = re.compile(r"^[a-z][a-z0-9_.-]*$")
 SLOT = re.compile(r"\{([a-z_][a-z0-9_.]*)\}")
 FENCE = re.compile(r"^```[a-z]*\n(.*?)\n?```\s*$", re.S)
@@ -78,25 +82,6 @@ def function(name: str):
 
 
 # ---- paths in a document ---------------------------------------------------------------------------------------------
-
-def get(doc: Any, path: str, default: Any = None) -> Any:
-    cur = doc
-    for part in path.split("."):
-        if not isinstance(cur, dict) or part not in cur:
-            return default
-        cur = cur[part]
-    return cur
-
-
-def put(doc: dict, path: str, value: Any) -> None:
-    *head, last = path.split(".")
-    cur = doc
-    for part in head:
-        if not isinstance(cur.get(part), dict):
-            cur[part] = {}
-        cur = cur[part]
-    cur[last] = value
-
 
 def is_set(value: Any) -> bool:
     return value is not None and value != "" and value != [] and value != {}
@@ -296,7 +281,7 @@ class Replay:
 
     def __init__(self, path: Path, infer: Infer | None = None, strict: bool = False):
         self.path, self.infer, self.strict = Path(path), infer, strict
-        self.replies: dict = (yaml.safe_load(self.path.read_text()) or {}) if self.path.exists() else {}
+        self.replies: dict = read_yaml(self.path)
 
     def __call__(self, ref: str, prompt: str) -> str:
         key = sha(prompt)
@@ -530,9 +515,6 @@ class Interview:
         self.record["answers"][q["id"]] = {"value": value, **prov, "at": self.today}
         self.record["pending"].pop(q["id"], None)
         self.write()
-
-    def current(self) -> dict | None:
-        return self.step()
 
     def answer(self, qid: str, value: Any = UNSET, *, accept: bool = False, redo: str | None = None) -> dict:
         """Answer the question `qid`: a value, accept its draft, or redo the draft with a note. Returns

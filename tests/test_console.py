@@ -72,7 +72,6 @@ UI = {
                "answer": ["answer", "--ws", "{ws}", "{id}", "{state}"]}],
     "actions": [{"id": "rebuild", "label": "Rebuild", "mode": "tool", "command": ["rebuild", "--ws", "{ws}"]},
                 {"id": "slow", "label": "Slow", "mode": "tool", "command": ["slow", "1"]},
-                {"id": "inbox", "label": "Inbox", "mode": "headless", "prompt": "/demo inbox"},
                 {"id": "connect", "label": "Connect mail", "mode": "tool", "command": ["connect", "--ws", "{ws}"],
                  "status": "linked", "undo": {"label": "Disconnect", "command": ["unlink", "--ws", "{ws}"]},
                  "fields": [{"id": "address", "label": "Address"},
@@ -114,14 +113,12 @@ class UiSchema(unittest.TestCase):
             (lambda u: u["providers"]["lanes"].update(command="lanes"), "ui.yaml: providers.lanes.command: expected a list of words, the crew command's arguments"),
             (lambda u: u["providers"]["lanes"].update(watch=["nowhere"]), "ui.yaml: providers.lanes.watch: `nowhere` is not a path name in layout.yaml"),
             (lambda u: u["actions"][0].pop("command"), "ui.yaml: actions.rebuild.command: expected a list of words, the crew command's arguments"),
-            (lambda u: u["actions"][2].pop("prompt"), "ui.yaml: actions.inbox: a headless action needs a `prompt`"),
-            (lambda u: u["actions"][2].update(mode="cron"), "ui.yaml: actions.inbox.mode: `cron` is not one of tool, headless, session"),
+            (lambda u: u["actions"][1].update(mode="headless"), "ui.yaml: actions.slow.mode: `headless` is not one of tool"),
             (lambda u: u["actions"][0].update(confirm="yes"), "ui.yaml: actions.rebuild.confirm: expected true or false"),
-            (lambda u: u["actions"][3]["fields"][1].update(kind="pin"), "ui.yaml: actions.connect.fields[1].kind: `pin` is not one of text, secret"),
-            (lambda u: u["actions"][3]["fields"][1].update(id="address"), "ui.yaml: actions.connect.fields[1].id: `address` appears twice"),
-            (lambda u: u["actions"][2].update(fields=[{"id": "a", "label": "A"}]), "ui.yaml: actions.inbox.fields: only a tool action takes fields"),
-            (lambda u: u["actions"][3].update(status="ghost"), "ui.yaml: actions.connect.status: `ghost` is not under providers"),
-            (lambda u: u["actions"][3]["undo"].pop("label"), "ui.yaml: actions.connect.undo.label: expected the words the owner reads"),
+            (lambda u: u["actions"][2]["fields"][1].update(kind="pin"), "ui.yaml: actions.connect.fields[1].kind: `pin` is not one of text, secret"),
+            (lambda u: u["actions"][2]["fields"][1].update(id="address"), "ui.yaml: actions.connect.fields[1].id: `address` appears twice"),
+            (lambda u: u["actions"][2].update(status="ghost"), "ui.yaml: actions.connect.status: `ghost` is not under providers"),
+            (lambda u: u["actions"][2]["undo"].pop("label"), "ui.yaml: actions.connect.undo.label: expected the words the owner reads"),
             (lambda u: u["actions"][0].update(undo=["x"]), "ui.yaml: actions.rebuild.undo: expected {label, command} on a tool action"),
             (lambda u: u["config"][0].update(path="facts"), "ui.yaml: config.targets.path: `facts` is not a path name in layout.yaml"),
             (lambda u: u.update(views=[]), "ui.yaml: views: the console needs at least one view"),
@@ -146,7 +143,9 @@ class Fixture(unittest.TestCase):
         (self.ws / "state" / "qs.json").write_text(json.dumps(QS))
         (self.tmp / "crew.py").write_text(CREW)
         self.runner = [sys.executable, str(self.tmp / "crew.py")]
-        self.console = console.Console(UI, PATHS, self.ws, self.runner, token="tok")
+        self.console = console.Console(UI, PATHS, self.ws, self.runner)
+        self.hub = console.Hub("tok")
+        self.hub.add("main", "Demo", "", str(self.ws), self.console)
 
     def wait(self, run_id, seconds=10):
         end = time.time() + seconds
@@ -159,11 +158,11 @@ class Fixture(unittest.TestCase):
 
 
 class Reading(Fixture):
-    def test_describe_marks_only_tool_actions_available(self):
+    def test_describe_names_the_views_and_actions(self):
         d = self.console.describe()
         self.assertEqual(d["title"], "Demo")
         self.assertEqual([v["id"] for v in d["views"]], ["pipeline", "state", "out", "broken", "junk", "ask"])
-        self.assertEqual({a["id"]: a["available"] for a in d["actions"]}, {"rebuild": True, "slow": True, "inbox": False, "connect": True})
+        self.assertEqual([a["id"] for a in d["actions"]], ["rebuild", "slow", "connect"])
         self.assertEqual(d["config"], [{"id": "targets", "title": "Targets", "path": "state/targets.yaml"}])
 
     def test_a_provider_view_carries_what_the_crew_command_printed(self):
@@ -279,13 +278,8 @@ class Actions(Fixture):
             self.assertEqual(str(e.exception), why)
         self.assertEqual(self.console.runs, {})
 
-    def test_headless_actions_are_declared_but_not_run_yet(self):
-        with self.assertRaises(console.ConsoleError) as e:
-            self.console.start("inbox")
-        self.assertEqual(e.exception.status, 501)
-
     def test_a_command_that_does_not_start_ends_the_run_and_frees_the_workspace(self):
-        broken = console.Console(UI, PATHS, self.ws, [str(self.tmp / "no-such-crew")], token="tok")
+        broken = console.Console(UI, PATHS, self.ws, [str(self.tmp / "no-such-crew")])
         done = None
         run = broken.start("rebuild")
         end = time.time() + 5
@@ -299,7 +293,7 @@ class Actions(Fixture):
 class Http(Fixture):
     def setUp(self):
         super().setUp()
-        self.server = console.serve(self.console)
+        self.server = console.serve(self.hub)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -341,9 +335,6 @@ class Http(Fixture):
         status, body, _ = self.request("POST", "/api/w/main/action/rebuild", {"X-Crewkit-Token": "tok"})
         self.assertEqual(status, 202)
         self.wait(json.loads(body)["id"])
-        status, body, _ = self.request("POST", "/api/w/main/action/inbox", {"X-Crewkit-Token": "tok"})
-        self.assertEqual(status, 501)
-        self.assertIn("headless", json.loads(body)["error"])
 
     def test_an_answer_is_posted_as_json_with_the_token_in_a_header(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -385,15 +376,15 @@ class Ports(Fixture):
     def test_the_default_is_3000_and_a_taken_port_moves_to_the_next(self):
         servers = []
         try:
-            first = console.bind(self.console, None)
+            first = console.bind(self.hub, None)
             servers.append(first)
             if first.server_address[1] != console.PORT:
                 self.skipTest(f"port {console.PORT} is in use on this machine")
-            second = console.bind(self.console, None)
+            second = console.bind(self.hub, None)
             servers.append(second)
             self.assertEqual(second.server_address[1], console.PORT + 1)
             with self.assertRaises(OSError):
-                console.bind(self.console, console.PORT)  # a port asked for by name is that port or nothing
+                console.bind(self.hub, console.PORT)  # a port asked for by name is that port or nothing
         finally:
             for s in servers:
                 s.server_close()
@@ -401,7 +392,7 @@ class Ports(Fixture):
     def test_when_every_port_is_taken_it_says_so(self):
         with mock.patch.object(console, "serve", side_effect=OSError("in use")):
             with self.assertRaises(console.ConsoleError) as e:
-                console.bind(self.console, None)
+                console.bind(self.hub, None)
         self.assertEqual(str(e.exception), "ports 3000 to 3019 are all taken; pass --port")
 
 
@@ -417,11 +408,11 @@ class Registry(unittest.TestCase):
 
     def test_a_workspace_is_one_entry_however_often_it_is_added_and_names_make_unique_slugs(self):
         data = console.read_registry()
-        console.register(data, "Pat", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
-        console.register(data, "Pat", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "b")
-        console.register(data, "Pat Doe", "employmentcrew", self.tmp, "employmentcrew", self.tmp / "a")
+        console.register(data, "Pat", "acmecrew", self.tmp, "acmecrew", self.tmp / "a")
+        console.register(data, "Pat", "acmecrew", self.tmp, "acmecrew", self.tmp / "b")
+        console.register(data, "Pat Doe", "acmecrew", self.tmp, "acmecrew", self.tmp / "a")
         self.assertEqual([w["name"] for w in data["workspaces"]], ["Pat Doe", "Pat"])
-        console.register(data, "", "developercrew", self.tmp, "developercrew", self.tmp / "c")
+        console.register(data, "", "betacrew", self.tmp, "betacrew", self.tmp / "c")
         self.assertEqual(console.slugs(data), ["pat-doe", "pat", "c"])
 
     def test_the_file_is_the_owners_alone_and_keeps_its_token(self):
@@ -475,7 +466,7 @@ class Main(unittest.TestCase):
             (tmp / "ws" / "facts.yaml").write_text("x: 1\n")
             code, out, err = self.main("--check", "--ws", str(tmp / "ws" / "state"), root=root)
             self.assertEqual((code, err), (0, ""))
-            self.assertEqual(out, f"console: 6 views, 4 actions over {(tmp / 'ws').resolve()}\n")
+            self.assertEqual(out, f"console: 6 views, 3 actions over {(tmp / 'ws').resolve()}\n")
             code, _, err = self.main("--check", "--ws", str(tmp), root=root)
             self.assertEqual(code, 1)
             self.assertIn("no workspace at or above", err)

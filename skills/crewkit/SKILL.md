@@ -1,6 +1,6 @@
 ---
 name: crewkit
-description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], tool <crew>, workspace <crew> <folder>, list, upgrade <crew>, uninstall <crew> or doctor, or asks to install a crew, build a new crew, add a tool to a crew, rebuild a crew's workspace, or set crewkit up."
+description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], tool <crew>, workspace <crew> <folder>, list, upgrade <crew>, remove <crew> or doctor, or asks to install a crew, build a new crew, add a tool to a crew, rebuild a crew's workspace, or set crewkit up."
 ---
 
 # /crewkit
@@ -72,8 +72,7 @@ parts that need judgment (the flows, the connections, the roles) for the owner t
    says otherwise, and is created only with `gh repo create` on their yes.
 
 From then on `crew.spec.yaml` is the crew's source: edit it and run `crewkit spec generate` in the crew, never the
-generated config, `main.py`, `guard.py` or `[tool.crewkit]` tables. `crewkit spec extract <crew>` writes a spec for a
-crew that has none, from its config and pyproject.
+generated config, `main.py`, `guard.py` or `[tool.crewkit]` tables.
 
 ## /crewkit tool <crew>
 
@@ -108,8 +107,8 @@ scratch folder and passes when the second rebuild changes nothing and every file
 as refreshed, added and dropped. `<crew> workspace rebuild <folder> <new folder>` writes the rebuilt copy, `apply`
 refreshes the derived files in place on the owner's yes, and `extract` prints the onboarding answers a workspace
 holds, which `onboard` writes into a fresh one. `<crew> workspace resolve <folder>` says whether it is started and
-which release last built it; when that is older than the crew's, `<crew> workspace upgrade <folder>` runs the layout's
-`upgrades:` steps and refreshes it. Never touch an owner's sources: the rebuild copies them.
+which release last built it; when that is older than the crew's, `<crew> workspace apply <folder>` refreshes it.
+Never touch an owner's sources: the rebuild copies them.
 
 ## Models
 
@@ -117,13 +116,13 @@ which release last built it; when that is older than the crew's, `<crew> workspa
 billing is ready on this machine. To change one, edit the crew's `crew.spec.yaml` (or its `models.yaml`,
 `agents.yaml` `model:`, `tasks.yaml` `model:`), rerender with `<crew> render`, and run its tests.
 
-## /crewkit list, upgrade <crew>, uninstall <crew>
+## /crewkit list, upgrade <crew>, remove <crew>
 
 - `crewkit list`: the crews in the crews folder, the release each is at, and whether it is installed.
 - `crewkit upgrade <crew>`: shows the commits and any change to what install writes (hooks, permissions, agents)
   between the crew's release and its newest. Show the owner, and on their yes run `crewkit upgrade <crew> --yes`;
   it tests the new release and reinstalls, or stays where it was if the tests fail.
-- `crewkit uninstall <crew>` (or `crewkit remove <crew>`): removes what install added to this agent (its skill, agents,
+- `crewkit remove <crew>`: removes what install added to this agent (its skill, agents,
   hooks and permissions) and keeps its folder.
 
 ## Worktrees

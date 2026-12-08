@@ -39,7 +39,7 @@ event = "PreToolUse"
 matcher = "Bash"
 command = "python3 {crew_path}/guard.py pre"
 
-[[tool.crewkit.hooks]]           # the cycle's usage line after every reply (crewkit 0.15.0 or later)
+[[tool.crewkit.hooks]]           # the cycle's usage line after every reply
 event = "Stop"
 command = "{crew_path}/.venv/bin/python -I -m crewkit.stopline <skill> || true"
 
@@ -74,11 +74,11 @@ Its counterpart, `uninstall`, removes a link only while it still points at the c
 
 Crew repositories may be private. Without access, `uv run` fails while fetching it, before crewkit starts, so the access message comes from uv and git; each crew's Quickstart says so before the first command.
 
-Skills find the crew in this order: `$<CREW>_HOME` (name upper-cased, `-` as `_`), then `~/.config/<crew>/crew-path`, then two levels up from the real path of the skill's own directory. `crewkit.install.resolve_crew_path(crew, skill_dir)` implements it.
+Skills find the crew in this order: `$<CREW>_HOME` (name upper-cased, `-` as `_`), then `~/.config/<crew>/crew-path`, then two levels up from the real path of the skill's own directory. `crewkit.spec.resolve_crew_path(crew, skill_dir)` implements it.
 
 Crews depend on it by tag:
 
 ```toml
 [tool.uv.sources]
-crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.55.2" }
+crewkit = { git = "https://github.com/deliciousmonster/crewkit", tag = "v0.56.0" }
 ```

@@ -48,10 +48,28 @@ provider's key when it's set and its plan otherwise. `CREW_LLM_BACKEND` override
 Interactive work in Claude Code bills the session's own sign-in, and Claude-model roles bill with it. Headless runs
 (the Agent SDK path, CrewAI where a crew ships it) bill the backend: `crewkit.agent_sdk.connect` checks which account
 the Claude CLI is about to bill before the first prompt and stops on a mismatch, so a run meant for your plan never
-quietly bills a key. Where Claude requests go is a route (`crewkit.routes`): `direct`, or a Databricks model-serving
-gateway (`plan` only, with `CREW_DATABRICKS_PROFILE` and `CREW_DATABRICKS_SERVICE`). Each crew reports a cycle's
+quietly bills a key. Where Claude requests go is a route (`crewkit.routes`): `direct`, or one a crew registers. Each crew reports a cycle's
 tokens and their price at API list rates (`<crew> usage`), so you can see what a plan run would have cost on a key.
 
 Tested here: model resolution, crew generation, rendering and the guard, on Claude Code with the Anthropic models.
 The OpenAI and Google calls are built from those CLIs' documented flags and LiteLLM's model prefixes; they haven't
 run against a live account yet.
+
+## The plan backend under CrewAI
+
+On the plan backend, a reply in Claude's own tool-call markup (`<invoke name=...>`) is rewritten as the
+`Action:` lines CrewAI parses, and a worker holding tools that gives a final answer before any tool
+result is asked once to call a tool first. `CREW_PLAN_DEBUG=<file>` appends one JSON line per
+`claude -p` call: the agent, the model, `session` (`new`, `reused`, `retry` or `oneshot`), `sent` (the
+characters sent), the wall time and the CLI's own `duration_ms` and `duration_api_ms`, so process
+startup can be told from model time, then what was sent and the reply. A reused process reports
+`duration_api_ms` summed over its life.
+
+Each conversation keeps one `claude -p` process in stream-json mode, and a call sends it only what
+CrewAI added since its last reply, usually the tool's `Observation:`. That saves a process start
+per call: on a three-lookup CrewAI task on 2026-10-27, startup overhead fell from 1.24 s to 0.14 s a
+call and later calls sent the process a few hundred characters instead of the whole history. A
+process is reused only while the reply it remembers is the one CrewAI kept; a reply that wrote past a
+stop word, or was rewritten from tool-call markup, starts a new process with the full history. At
+most eight idle processes are kept, and all close when the run exits. `CREW_PLAN_PERSIST=0` restores
+one process per call.

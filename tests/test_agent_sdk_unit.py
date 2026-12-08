@@ -16,7 +16,6 @@ from crewkit import agent_sdk, llm
 from crewkit.agent_sdk import Refused, Unavailable, check, resolve, resolve_route
 
 NO_FILE = Path("/nonexistent/crewkit-key")
-DB = {"CREW_DATABRICKS_PROFILE": "example", "CREW_DATABRICKS_SERVICE": "main.default.my_service"}
 
 
 def key_file(test: unittest.TestCase, text: str) -> Path:
@@ -85,17 +84,11 @@ class ResolveRoute(unittest.TestCase):
                 return "refused:" + err.reason
 
     def test_resolve_route(self):
-        gw = {"CREW_LLM_ROUTE": "databricks-gateway", **DB}
         self.assertEqual(self.route({}), "direct")
-        self.assertEqual(self.route(gw), "databricks-gateway")
-        self.assertEqual(self.route(gw, asked=False), "refused:route_needs_backend")
-        self.assertEqual(self.route(gw, "api"), "refused:route_not_built:api")
-        for name in DB:
-            self.assertEqual(self.route({k: v for k, v in gw.items() if k != name}),
-                             "refused:databricks_gateway_unconfigured")
+        self.assertEqual(self.route({"CREW_LLM_ROUTE": "direct"}, "api", asked=False), "direct")
         self.assertEqual(self.route({"CREW_LLM_ROUTE": "gateway"}), "refused:route_invalid")
         self.assertEqual(self.route({"CREW_LLM_ROUTE": ""}), "refused:route_invalid")
-        self.assertEqual(self.route(gw, route="direct"), "direct")
+        self.assertEqual(self.route({"CREW_LLM_ROUTE": "gateway"}, route="direct"), "direct")
         backend_env = {"CREW_LLM_BACKEND": "gateway"}
         with mock.patch.dict(os.environ, backend_env, clear=True), self.assertRaises(Refused) as caught:
             resolve(NO_FILE)
@@ -104,7 +97,7 @@ class ResolveRoute(unittest.TestCase):
         for env in ({}, {"ANTHROPIC_API_KEY": "k"}, {"CREW_LLM_BACKEND": "plan"}):
             with mock.patch.dict(os.environ, env, clear=True):
                 plain = llm.backend(NO_FILE)
-            with mock.patch.dict(os.environ, {**env, **gw}, clear=True):
+            with mock.patch.dict(os.environ, {**env, "CREW_LLM_ROUTE": "direct"}, clear=True):
                 self.assertEqual(llm.backend(NO_FILE), plain)
 
 

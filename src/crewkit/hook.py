@@ -11,36 +11,51 @@
 #   - then the crew's checks, in order, each (event, policy) -> reason or None;
 #   - on SubagentStop, a gated role sent back when it edited after its last passing gate run (gate_stop).
 # A backstop fails open: an unreadable event or policy denies nothing, and the crew's rules still bind.
+import functools
 import json
 import re
 import sys
 from pathlib import Path
 
-from crewkit.guard import denial, deny, in_workspace, rule_matches
+from crewkit.guard import above, denial, deny, rule_matches
+from crewkit import usage
 from crewkit.shell import commands
 
 def records(cwd: str, policy: dict) -> list[Path]:
     """The settings file of each record at or above cwd, nearest first: a folder holding roles.json's `record`
     (layout.yaml's place) settings file."""
     settings = policy["record"]["settings"]
-    return [d / settings for d in [Path(cwd or "."), *Path(cwd or ".").parents] if (d / settings).is_file()]
+    return [d / settings for d in above(cwd, settings)]
+
+
+def _settings(path: Path) -> dict:
+    """A record's settings, parsed once while the file is unchanged; {} when it names neither roles nor credentials,
+    and when it does not parse, since a half-edited file fails open as the backstop does."""
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return _parsed(path, st.st_mtime_ns, st.st_size)
+
+
+@functools.lru_cache(maxsize=32)
+def _parsed(path: Path, mtime: int, size: int) -> dict:
+    text = path.read_text()
+    if not re.search(r"^(?:roles|credentials):", text, re.M):
+        return {}
+    import yaml
+
+    try:
+        doc = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def overrides(cwd: str, policy: dict) -> dict:
     """The `roles:` section of the nearest workspace.yaml above cwd, or {}, with `never` and `subagents.never`
     joined from every workspace above it, so a checkout's rules also bind a worktree that carries a record."""
-    found = []
-    for settings in records(cwd, policy):
-        text = settings.read_text() if settings.is_file() else ""
-        roles: dict = {}
-        if re.search(r"^roles:", text, re.M):
-            import yaml
-
-            try:
-                roles = (yaml.safe_load(text) or {}).get("roles") or {}
-            except yaml.YAMLError:  # a half-edited file fails open, as the backstop does
-                pass
-        found.append(roles)
+    found = [_settings(s).get("roles") or {} for s in records(cwd, policy)]
     if not found:
         return {}
     sub = [r for f in found for r in (f.get("subagents") or {}).get("never") or []]
@@ -53,15 +68,7 @@ def secrets(cwd: str, policy: dict) -> list[Path]:
 
     found = []
     for settings in records(cwd, policy):
-        text = settings.read_text() if settings.is_file() else ""
-        if not re.search(r"^credentials:", text, re.M):
-            continue
-        import yaml
-
-        try:
-            listed = (yaml.safe_load(text) or {}).get("credentials") or []
-        except yaml.YAMLError:
-            continue
+        listed = _settings(settings).get("credentials") or []
         ws = Path(str(settings)[: -len(policy["record"]["settings"])]) / (policy["record"].get("workspace") or "")
         found += [expand(c["path"], ws) for c in listed if isinstance(c, dict) and c.get("path")]
     return found
@@ -127,10 +134,7 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
     if locs := secrets(event.get("cwd", ""), policy):
         from crewkit.credentials import reason as secret, touched
 
-        probe = event  # a Bash line is read as written too: the shell reader drops redirections like `< file`
-        if tool == "Bash":
-            written = str((raw.get("tool_input") or {}).get("command") or "")
-            probe = event | {"tool_input": {"command": f"{written}\n{event['tool_input']['command']}"}}
+        probe = event | {"tool_input": raw.get("tool_input") or {}} if tool == "Bash" else event  # as written
         if loc := touched(probe, locs, Path(event.get("cwd") or ".")):
             return secret(loc)
     else:  # a bare `mcp__<server>` rule names every tool of that server, as settings.json reads it
@@ -140,7 +144,7 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
         if rule := next((r for r in policy.get("subagents_never") or [] if rule_matches(r, tool, command)), None):
             return f"`{rule}` is on the crew's subagent never-list (tools.yaml); only the Lead does it, on the owner's word."
     marker, where = policy["record"]["settings"], "tools.yaml, or the workspace's roles:"
-    bound = event.get("agent_type") in policy["agents"] or in_workspace(event.get("cwd", ""), marker)
+    bound = event.get("agent_type") in policy["agents"] or bool(above(event.get("cwd", ""), marker))
     if reason := guarded(event, policy, lifted, bound):
         return reason
     if reason := denial(event, policy, marker, where, raw=raw):
@@ -154,8 +158,7 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
 def tool_calls(transcript: str) -> tuple:
     """(name, input, is_error) for each tool call in a subagent's transcript, in order, and its last text."""
     uses, errors, text = [], {}, ""
-    for line in Path(transcript).read_text().splitlines():
-        entry = json.loads(line)
+    for entry in usage.rows(Path(transcript)):
         if entry.get("type") not in ("assistant", "user"):
             continue
         content = (entry.get("message") or {}).get("content")

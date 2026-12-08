@@ -46,7 +46,7 @@ class Lag(Exception):
 
 
 def state_dir() -> Path:
-    return Path(os.environ.get("XDG_CACHE_HOME") or spec.home() / ".cache") / "crewkit" / "stopline"
+    return spec.cache_dir() / "crewkit" / "stopline"
 
 
 def state_path(session_id, skill) -> Path | None:
@@ -56,11 +56,6 @@ def state_path(session_id, skill) -> Path | None:
     if not isinstance(skill, str) or not SKILL.fullmatch(skill):
         return None
     return state_dir() / f"{session_id}-{skill}.json"
-
-
-def starts(p: str, skill: str) -> bool:
-    """The cycle rule `report` uses: a typed prompt that ran /<skill>."""
-    return f"<command-name>/{skill}" in p or p.startswith(f"/{skill}")
 
 
 def _markers(skill: str) -> tuple[bytes, bytes]:
@@ -147,7 +142,7 @@ def _find_start(fd: int, size: int, skill: str) -> tuple[int, int | None]:
     end = _end(fd, size)
     for lo, buf in _back(fd, end):
         if any(m in buf for m in _markers(skill)):
-            hits = [at for at, r in _rows(buf, lo) if (p := usage.prompt(r)) is not None and starts(p, skill)]
+            hits = [at for at, r in _rows(buf, lo) if (p := usage.prompt(r)) is not None and usage.starts_cycle(p, skill)]
             if hits:
                 return end, hits[-1]
     return end, None
@@ -177,9 +172,9 @@ def _text(r: dict) -> list[str]:
 def _lead_row(st: dict, at: int, r: dict, skill: str, others: set, seen_last: dict, name: str) -> None:
     p = usage.prompt(r)
     if p is not None:
-        if starts(p, skill):
+        if usage.starts_cycle(p, skill):
             _fresh(st, at)
-        if any(starts(p, o) for o in others):
+        if any(usage.starts_cycle(p, o) for o in others):
             st["other_at"] = at
     if "start_at" not in st:
         return

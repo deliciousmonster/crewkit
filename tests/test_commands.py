@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import commands, lint
+from crewkit import app, lint
 
 
 class Dispatch(unittest.TestCase):
@@ -19,7 +19,7 @@ class Dispatch(unittest.TestCase):
 
     def run_it(self, argv):
         with mock.patch("sys.stdout", new=io.StringIO()) as out, mock.patch("sys.stderr", new=io.StringIO()) as err:
-            code = commands.dispatch({"demo": "democmd"}, argv, prog="crew")
+            code = app.main("crew", Path(self.tmp.name), {"demo": "democmd"}, argv)
         return code, out.getvalue(), err.getvalue()
 
     def test_a_subcommand_runs_its_module_as_main_with_its_arguments(self):
@@ -34,7 +34,7 @@ class Dispatch(unittest.TestCase):
     def test_an_unknown_command_prints_the_list(self):
         code, _, err = self.run_it(["nope"])
         self.assertEqual(code, 2)
-        self.assertIn("demo  democmd", err)
+        self.assertRegex(err, r"demo +democmd")
 
 
 class Lint(unittest.TestCase):

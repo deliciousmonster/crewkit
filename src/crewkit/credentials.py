@@ -23,11 +23,13 @@ import argparse
 import json
 import os
 import re
-import shlex
 import sys
 from pathlib import Path
 
-import yaml
+
+from crewkit.workspace import read_yaml, set_block
+
+from crewkit import shell
 
 USES = {"git": ("ssh-key", "token"), "web": ("token", "cookies", "netrc")}
 USE_HELP = {"ssh-key": "a private ssh key file, for a git URL over ssh",
@@ -48,7 +50,7 @@ class Refused(Exception):
 
 def _doc(settings: Path) -> dict:
     f = Path(settings)
-    return (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+    return read_yaml(f)
 
 
 def locations(settings: Path) -> list[dict]:
@@ -84,21 +86,10 @@ def problems(data) -> list[str]:
 def _write(settings: Path, found: list[dict]) -> None:
     """Rewrite the `credentials:` block of workspace.yaml in place, keeping every other line and comment."""
     f = Path(settings)
-    text = f.read_text() if f.is_file() else ""
     block = ("credentials:  # where keys are kept: the crew uses them and never reads them (crewkit.credentials)\n"
              + "".join(f"  - {{path: {json.dumps(c['path'])}, holds: {json.dumps(c.get('holds') or '')}"
                        + (f", env: {c['env']}" if c.get("env") else "") + "}\n" for c in found)) if found else ""
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if re.match(r"^credentials:", line)), None)
-    if start is None:
-        new = text + ("" if not text or text.endswith("\n") else "\n") + block
-    else:
-        end = start + 1
-        while end < len(lines) and (lines[end].startswith((" ", "\t")) or not lines[end].strip()):
-            end += 1
-        new = "".join(lines[:start]) + block + "".join(lines[end:])
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(new)
+    set_block(f, "credentials", block)
 
 
 def add(settings: Path, path: str, holds: str = "", env: str | None = None) -> bool:
@@ -168,13 +159,13 @@ def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
         return next((loc for loc in locs if p == loc or loc in p.parents), None)
     if tool != "Bash":
         return None
-    for line in str(given.get("command") or "").splitlines():
-        try:
-            words = shlex.split(line)
-        except ValueError:
-            words = line.split()
-        while words and re.fullmatch(r"\w+=\S*|sudo|time|command|exec|nohup|timeout|\d+[smhd]?", words[0]):
-            words = words[1:]
+    text = str(given.get("command") or "")
+    try:
+        runs = [(words, [t for _, t in redirects]) for words, redirects, _ in shell.walk(text)]
+    except (ValueError, RecursionError):
+        runs = [(line.split(), []) for line in text.splitlines()]
+    for words, targets in runs:
+        words = shell.peel(words)
         if words[:2] == ["uv", "run"]:
             rest, i = words[2:], 0
             while i < len(rest) and rest[i].startswith("-"):
@@ -183,10 +174,10 @@ def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
         if len(words) > 1 and words[1] == "credentials" and Path(words[0]).name not in READERS:
             if "exec" not in words:
                 continue  # `<crew> credentials add <path>`: names where a key is, reads nothing
-            inner = " ".join(words[words.index("--") + 1:] if "--" in words else words[words.index("exec") + 1:])
-            if re.search(r"\$\{?[A-Z_][A-Z0-9_]*|\b(?:printenv|env|set|export|declare)\b|/proc/", inner):
+            words = words[words.index("--") + 1:] if "--" in words else words[words.index("exec") + 1:]
+            if re.search(r"\$\{?[A-Z_][A-Z0-9_]*|\b(?:printenv|env|set|export|declare)\b|/proc/", " ".join(words)):
                 return Path("<the keys exec sets>")  # a command that would print the keys it was given
-            line = inner
+        line = " ".join([*words, *targets])
         for loc in locs:
             forms = {str(loc), str(loc).replace(str(Path.home()), "~", 1), str(loc).replace(str(Path.home()), "$HOME", 1)}
             if loc.is_relative_to(cwd) and loc != cwd:

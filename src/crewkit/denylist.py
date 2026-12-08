@@ -142,19 +142,13 @@ def report(root: Path) -> Report:
     return Report(hits, skipped, notes)
 
 
-def check(root: Path) -> tuple[list[Hit], str | None]:
-    """Every hit, and why the term scan was skipped (no list), or None when it ran."""
-    r = report(root)
-    return r.hits, r.skipped
-
-
 def assert_clean(test: unittest.TestCase, root: Path) -> None:
     """Fail on any hit; skip, with the reason, when no list is installed and the structural check passed."""
-    hits, skipped = check(root)
-    if hits:
-        test.fail("private content in tracked files:\n" + "\n".join(map(str, hits)))
-    if skipped:
-        test.skipTest(skipped)
+    r = report(root)
+    if r.hits:
+        test.fail("private content in tracked files:\n" + "\n".join(map(str, r.hits)))
+    if r.skipped:
+        test.skipTest(r.skipped)
 
 
 def main(argv: list[str] | None = None) -> int:

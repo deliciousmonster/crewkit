@@ -199,9 +199,7 @@ def backend_for(provider: str) -> str:
     from crewkit import llm
 
     asked = os.environ.get(f"CREW_LLM_BACKEND_{provider.upper()}") or llm.asked_backend() or "auto"
-    if asked == "auto":
-        return "api" if os.environ.get(PROVIDERS[provider].key_env) else "plan"
-    return asked
+    return llm.pick(asked, bool(os.environ.get(PROVIDERS[provider].key_env)))
 
 
 def run(choice: Choice, prompt: str, backend: str | None = None, timeout: int = 900) -> str:

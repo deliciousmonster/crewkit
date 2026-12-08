@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import app
+from crewkit import app, crewspec
 
 NARRATIVE = ("skills", "knowledge")
 WORD = r"[a-z][a-z0-9_-]*"
@@ -24,7 +24,7 @@ def commands(spec: dict) -> dict[str, str]:
     """Every word `<crew> <word>` runs: crewkit's own, then the spec's."""
     from crewkit.generate import commands_of
 
-    return app.table(commands_of(spec, _package(spec)))
+    return app.table(commands_of(spec, crewspec.package(spec["name"])))
 
 
 def taught(root: Path, prog: str) -> dict[str, list[str]]:
@@ -54,10 +54,6 @@ def check(root: Path) -> list[str]:
     problems += [f"`{prog} {w}` is taught in {', '.join(files)} but is no command" for w, files in sorted(named.items())
                  if w not in known]
     return problems
-
-
-def _package(spec: dict) -> str:
-    return str(spec.get("package") or str(spec.get("name") or "crew").replace("-", "_"))
 
 
 def module_text(name: str, prog: str, purpose: str, writes: str | None) -> str:
@@ -157,7 +153,7 @@ def add(root: Path, answers: dict, check: bool = False) -> list[str]:
     root = Path(root)
     spec_path = root / "crew.spec.yaml"
     spec = _spec(root)
-    prog, pkg = str(spec.get("command") or spec["name"]), _package(spec)
+    prog, pkg = str(spec.get("command") or spec["name"]), crewspec.package(spec["name"])
     name = str(answers["name"])
     module = f"{pkg}.tools.{name.replace('-', '_')}"
     if name in commands(spec):

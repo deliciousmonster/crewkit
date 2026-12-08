@@ -30,6 +30,6 @@ class Routes(unittest.TestCase):
         self.assertEqual(e.exception.reason, "route_not_built:plan")
         self.assertEqual(asyncio.run(agent_sdk._gateway("test-gateway")), ({"GATEWAY_URL": "https://gw.example"}, "svc"))
 
-    def test_direct_and_databricks_are_built_in(self):
-        self.assertEqual(sorted(routes.REGISTRY), ["databricks-gateway", "direct"])
+    def test_direct_is_built_in(self):
+        self.assertEqual(sorted(routes.REGISTRY), ["direct"])
         self.assertEqual(asyncio.run(routes.get("direct").prepare()), ({}, None))

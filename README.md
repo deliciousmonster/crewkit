@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/insta
 ```
 
 It clones crewkit into `~/crewkit/crewkit` at its newest release, writes one launcher, `~/.local/bin/crewkit`, and
-changes nothing else. Open your agent anywhere and run `crewkit`; it installs the `/crewkit` skill and asks where
+makes `~/crewkit` a git repository of your own with crewkit pinned in it; it edits no shell profile. Open your agent anywhere and run `crewkit`; it installs the `/crewkit` skill and asks where
 crews live. Restart the agent so the skill loads.
 
 ## Create a New Crew
@@ -120,7 +120,7 @@ workspaces.
 
 | Command | Flags and params | What it does |
 |---|---|---|
-| `crewkit` | `--crews <dir>` `--host <agent>` `--backend api\|plan` | Setup: the skill, prerequisites, where crews live, how headless runs bill |
+| `crewkit` | `--crews <dir>` `--host <agent>` `--backend plan\|api\|auto` | Setup: the skill, prerequisites, where crews live, how headless runs bill |
 | `crewkit list` | | Every crew, its release, and whether it's installed |
 | `crewkit install <owner/repo[@tag]>` | `--yes` `--host` `--force` | Clone, lint, test and install a crew |
 | `crewkit upgrade <crew>` | `--yes` `--now` `--host` | Move a crew to its newest release, rolled back if its tests fail |
@@ -128,7 +128,7 @@ workspaces.
 | `crewkit home init\|sync` | | Keep the crews folder as your git repository, each crew pinned |
 | `crewkit interview run\|next\|answer\|status\|check <name>` | `--out <file>` `--seed <file>` `--agent` | Run an interview into a document |
 | `crewkit new [dir]` | `--spec <file>` `--name` `--skill` `--guide` `--no-git` | Generate a crew from a spec |
-| `crewkit spec check\|generate\|extract` | `--check` | Check a spec, regenerate a crew from it, or write one from a crew |
+| `crewkit spec check\|generate` | `--check` | Check a crew's spec, or regenerate the crew from it |
 | `crewkit tool add\|check`, `crewkit flow add`, `crewkit onboard add` | | Grow a crew: a tool, a flow, an onboarding question |
 | `crewkit lint` | `--root <crew>` | Hold a crew to the schema and the standard |
 | `crewkit knowledge <action>` | `--ws <ws>` or `--crew <crew>` | Knowledge sources: `add`, `list`, `sync`, `check`, `guide` |
@@ -140,7 +140,7 @@ workspaces.
 | `crewkit console` | `--port` `--open` | A local web console over your workspaces |
 | `crewkit denylist` | `--dir <repo>` | Private names and paths in tracked files |
 | `<crew> workspace init\|interview\|onboard <ws>` | `--spec <file>` (init) | Start a workspace and onboard it |
-| `<crew> workspace verify\|upgrade\|rebuild\|resolve <ws>` | | Check it, move it to the crew's release, rebuild its derived files |
+| `<crew> workspace verify\|apply\|rebuild\|resolve <ws>` | | Check it, bring it to the crew's release, rebuild its derived files |
 
 ```sh
 crewkit list                                                # what's here

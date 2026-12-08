@@ -27,8 +27,7 @@ def version() -> str:
 
 def values(name: str, skill: str) -> dict:
     """The placeholders a template file or path holds, filled for a crew called `name` whose skill is `/skill`."""
-    pkg = re.sub(r"\W", "_", name.lower())
-    return {'"__CREWKIT_SOURCE__"': source(), "__NAME__": name, "__PKG__": pkg, "__PROG__": name, "__SKILL__": skill, "__PREFIX__": f"{skill}-",
+    return {'"__CREWKIT_SOURCE__"': source(), "__NAME__": name, "__PKG__": crewspec.package(name), "__SKILL__": skill,
             "__TITLE__": name[:1].upper() + name[1:], "__CREWKIT__": version()}
 
 
@@ -47,12 +46,8 @@ def fill(text: str, vals: dict) -> str:
     return text
 
 
-def default_skill(name: str) -> str:
-    return name[:-4] if name.endswith("crew") and len(name) > 4 else name
-
-
 def example(name: str = "examplecrew", skill: str | None = None) -> dict:
-    return crewspec.load(crewspec.EXAMPLE) | {"name": name, "skill": skill or default_skill(name)}
+    return crewspec.load(crewspec.EXAMPLE) | {"name": name, "skill": skill or crewspec.default_skill(name)}
 
 
 def plan(spec: dict) -> dict:
@@ -70,7 +65,7 @@ def plan(spec: dict) -> dict:
         vals[key] = f"{{fn: {fn}, args: {{up: true}}}}" if project else f"{{fn: {fn}}}"
     out = {fill(str(f.relative_to(TEMPLATE)), vals): fill(f.read_text(), vals)
            for f in sorted(TEMPLATE.rglob("*")) if f.is_file() and "__pycache__" not in f.parts}
-    out |= {k: v for k, v in crewspec.files(spec).items() if k.startswith("skills/")}
+    out |= crewspec.skill_files(spec)
     text = generate.from_compact(spec, {})  # crewkit writes every install table a new crew has
     out["crew.spec.yaml"] = text
     return out | generate.files(text, pyproject=out["pyproject.toml"])
@@ -93,7 +88,7 @@ def create(target: Path, spec: dict) -> list[str]:
         (target / rel).write_text(text)
     vals = values(spec["name"], spec["skill"])
     config = target / "src" / vals["__PKG__"] / "config"
-    rendered = render.standard(schema.load(config), prog=spec["name"], skill=spec["skill"], prefix=vals["__PREFIX__"],
+    rendered = render.standard(schema.load(config), prog=spec["name"], skill=spec["skill"], prefix=f"{spec['skill']}-",
                                sources=f"src/{vals['__PKG__']}/config/")
     render.sync(rendered, target, [".claude/agents", f"skills/{spec['skill']}/roles"], f"{spec['name']} render",
                 echo=lambda _: None)
@@ -157,7 +152,7 @@ def main(argv=None) -> int:
         return 2
     spec = (spec or example(name)) | {"name": name}
     if a.skill or not spec.get("skill"):
-        spec["skill"] = a.skill or default_skill(name)
+        spec["skill"] = a.skill or crewspec.default_skill(name)
     written = create(target, spec)
     print(f"crewkit new: {len(written)} files in {target}")
     if not a.no_git:

@@ -1,9 +1,9 @@
 """guard.background: a Bash call whose work can outlive it is refused, with the bounded shape named."""
 import unittest
 
-from crewkit import agents, guard
+from crewkit import agents, guard, shell
 
-# The line a soak subagent ran on 2026-11-30: a detached sampler and a nohup docker run, neither bounded.
+# The line a load subagent ran on 2026-11-30: a detached sampler and a nohup docker run, neither bounded.
 INCIDENT = ("( while true; do echo $(date) >> mem-run2.txt; sleep 20; done ) & echo $! > memloop2.pid; "
             "nohup docker run --rm img sh /src/run2.sh > run2.log 2>&1 &")
 SAMPLER = ("timeout 2h sh -c 'cargo test > run.log 2>&1 & W=$!; while kill -0 $W 2>/dev/null; "
@@ -73,13 +73,13 @@ class Refused(unittest.TestCase):
         self.assert_refused("at now <<< make", says="`at`")
 
 
-    def test_a_detached_container_or_session_is_refused_and_pointed_at_the_soak_procedure(self):
+    def test_a_detached_container_or_session_is_refused_and_run_in_the_foreground(self):
         for command in ("docker run -d img", "docker run --detach img", "podman run -d img", "docker run -itd img",
                         "docker run -e A=1 -v x:y --name n -d img", "docker -H h container run -d img",
                         "docker run --detach=true img", "docker exec -d c sh", "docker compose up -d",
                         "docker compose -f a.yml up web --detach", "docker-compose up -d", "docker compose up --wait",
                         "sh -c 'docker run -d img'"):
-            self.assert_refused(command, says="Docker work belongs to the soak procedure")
+            self.assert_refused(command, says="Run the container in the foreground")
             self.assertIn("in the foreground with `--rm`", why(command))
         for command in ("screen -dm sleep 9999", "screen -d -m x", "screen -dmS name x", "tmux new -d",
                         "tmux new-session -d", "tmux -L s new -s x -d", "tmux new-window", "tmux splitw -h"):
@@ -134,12 +134,12 @@ class Allowed(unittest.TestCase):
 
 class Deadline(unittest.TestCase):
     def test_the_timeout_head_gives_the_deadline_in_seconds(self):
-        self.assertEqual(guard.deadline("timeout 2h zsh gate.sh > gate.out 2>&1"), 7200)
-        self.assertEqual(guard.deadline("A=1 timeout -s KILL 45m make"), 2700)
-        self.assertEqual(guard.deadline("timeout 90 make"), 90)
-        self.assertIsNone(guard.deadline("make; timeout 1h x"))
-        self.assertIsNone(guard.deadline("timeout 0 make"))
-        self.assertIsNone(guard.deadline("echo 'unbalanced"))
+        self.assertEqual(shell.deadline("timeout 2h zsh gate.sh > gate.out 2>&1"), 7200)
+        self.assertEqual(shell.deadline("A=1 timeout -s KILL 45m make"), 2700)
+        self.assertEqual(shell.deadline("timeout 90 make"), 90)
+        self.assertIsNone(shell.deadline("make; timeout 1h x"))
+        self.assertIsNone(shell.deadline("timeout 0 make"))
+        self.assertIsNone(shell.deadline("echo 'unbalanced"))
 
 
 if __name__ == "__main__":

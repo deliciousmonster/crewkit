@@ -2,7 +2,6 @@
 import contextlib
 import io
 import os
-import subprocess
 import tempfile
 import threading
 import unittest
@@ -14,16 +13,7 @@ from unittest import mock
 import yaml
 
 from crewkit import interview, knowledge, onboard, standard
-
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
-    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@localhost", "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@localhost"}
-
-
-def git(*args, cwd):
-    subprocess.run(["git", "-c", "protocol.file.allow=always", *args], cwd=cwd, check=True, capture_output=True,
-                   env=ENV)
-
+from installcase import git
 
 def upstream(root: Path) -> Path:
     """A repository with docs/ and src/, on main, one commit."""
@@ -69,7 +59,7 @@ class Kinds(Base):
     def test_the_kind_comes_from_the_target(self):
         (self.ws / "docs").mkdir()
         self.assertEqual(knowledge.kind_of("docs", self.ws), "dir")
-        self.assertEqual(knowledge.kind_of("https://github.com/HarperFast/documentation", self.ws), "git")
+        self.assertEqual(knowledge.kind_of("https://github.com/acme/documentation", self.ws), "git")
         self.assertEqual(knowledge.kind_of("git@github.com:o/r.git", self.ws), "git")
         self.assertEqual(knowledge.kind_of("https://example.com/r.git", self.ws), "git")
         self.assertEqual(knowledge.kind_of("https://docs.example.com/", self.ws), "web")
@@ -78,7 +68,7 @@ class Kinds(Base):
             knowledge.kind_of("nowhere", self.ws)
 
     def test_names(self):
-        self.assertEqual(knowledge.name_of("https://github.com/HarperFast/documentation.git"), "documentation")
+        self.assertEqual(knowledge.name_of("https://github.com/acme/documentation.git"), "documentation")
         self.assertEqual(knowledge.name_of("https://docs.example.com/"), "example-docs")
         self.assertEqual(knowledge.name_of("../docs"), "docs")
 
@@ -94,7 +84,7 @@ class Dir(Base):
         self.assertIn("read in place", out)
 
     def test_a_folder_beside_the_workspace_resolves_from_the_working_folder(self):
-        (self.root / "docs").mkdir()  # a project's docs/, its workspace in ws/ (developercrew's agents/)
+        (self.root / "docs").mkdir()  # a project's docs/, its workspace in ws/ (betacrew's agents/)
         s = knowledge.declare(self.ws, self.ws / "knowledge", "docs")
         self.assertEqual(s["path"], "../docs")
 
@@ -313,21 +303,21 @@ class Flow(Base):
     def test_a_page_behind_a_sign_in_is_read_from_the_copy_its_flow_saves_and_can_be_made_primary(self):
         (self.ws / "context").mkdir()
         run("--ws", str(self.ws), "add", "context")
-        code, out = run("--ws", str(self.ws), "add", "https://www.linkedin.com/in/someone/", "--name", "linkedin",
-                        "--via", "profile-sync", "--copy", "profile/linkedin.live.md", "--first")
+        code, out = run("--ws", str(self.ws), "add", "https://social.example.com/in/someone/", "--name", "profile",
+                        "--via", "profile-sync", "--copy", "profile/profile.live.md", "--first")
         self.assertEqual(code, 0, out)
-        self.assertEqual([s["name"] for s in self.sources()], ["linkedin", "context"])
-        code, out = run("--ws", str(self.ws), "sync", "linkedin")
+        self.assertEqual([s["name"] for s in self.sources()], ["profile", "context"])
+        code, out = run("--ws", str(self.ws), "sync", "profile")
         self.assertEqual(code, 1)
         self.assertIn("`profile-sync` flow", out)
         (self.ws / "profile").mkdir()
-        (self.ws / "profile" / "linkedin.live.md").write_text("# Someone\n")
-        (self.ws / "profile" / "linkedin.md").write_text("derived\n")
-        code, out = run("--ws", str(self.ws), "sync", "linkedin")
+        (self.ws / "profile" / "profile.live.md").write_text("# Someone\n")
+        (self.ws / "profile" / "profile.md").write_text("derived\n")
+        code, out = run("--ws", str(self.ws), "sync", "profile")
         self.assertEqual(code, 0, out)
         s = self.sources()[0]
-        self.assertEqual(knowledge.plan(self.ws, self.ws / "knowledge", s), ["linkedin.live.md"])
-        run("--ws", str(self.ws), "done", "linkedin")
+        self.assertEqual(knowledge.plan(self.ws, self.ws / "knowledge", s), ["profile.live.md"])
+        run("--ws", str(self.ws), "done", "profile")
         self.assertEqual(knowledge.plan(self.ws, self.ws / "knowledge", self.sources()[0]), [])
         code, out = run("--ws", str(self.ws), "list")
         self.assertIn("(primary)", out.splitlines()[0])
@@ -361,13 +351,13 @@ class Interviews(Base):
     def test_a_new_crew_declares_the_spec_s_domain_sources(self):
         from crewkit import crewspec, new
 
-        spec = crewspec.load(crewspec.EXAMPLE) | {"knowledge": ["https://github.com/HarperFast/documentation"]}
+        spec = crewspec.load(crewspec.EXAMPLE) | {"knowledge": ["https://github.com/acme/documentation"]}
         self.assertEqual(crewspec.check(spec), [])
         written = new.create(self.root / "examplecrew", spec)
         self.assertIn("knowledge/sources.yaml", written)
         data = yaml.safe_load((self.root / "examplecrew" / "knowledge" / "sources.yaml").read_text())
         self.assertEqual(data["sources"], [{"name": "documentation", "kind": "git",
-                                            "url": "https://github.com/HarperFast/documentation"}])
+                                            "url": "https://github.com/acme/documentation"}])
         self.assertNotIn("knowledge", yaml.safe_load((self.root / "examplecrew" / "crew.spec.yaml").read_text()))
         self.assertIn("knowledge: a list", "\n".join(crewspec.check(spec | {"knowledge": "x"})))
 

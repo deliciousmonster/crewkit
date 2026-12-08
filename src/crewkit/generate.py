@@ -1,24 +1,22 @@
-"""A crew from its spec, the same bytes every time; and the spec from a crew that was written by hand.
+"""A crew from its spec, the same bytes every time.
 
-A crew spec at version 2 is the one source of a crew's configuration. It holds what the /crewkit interview learns
-(name, skill, purpose) and, under `config:`, each of crewkit.schema's files whole, in the shape the crew's
+A crew spec is the one source of a crew's configuration. It holds what the /crewkit interview learns (name, skill,
+purpose) and, under `config:`, each of crewkit.schema's files whole, in the shape the crew's
 `src/<package>/config/<file>.yaml` holds it:
 
-    version: 2
-    name: employmentcrew          the crew's name, repository and package
+    name: acmecrew               the crew's name, repository and package
     skill: employ                 its slash command
-    command: employmentcrew       the command install puts on PATH (default: the name)
+    command: acmecrew             the command install puts on PATH (default: the name)
     purpose: >                    what it does and for whom
     config:
       agents:                     src/<package>/config/agents.yaml, comments and all
         ...
       tasks: ...                  and crew, tools, models, layout, ui
 
-`crewkit spec extract <crew>` writes the spec from a crew's config folder, copying each file's text under its key
-so every comment comes along. `crewkit spec generate <crew>` writes each config file back from the spec: the text
-of its section when the section is text (so the comments survive), YAML from the data when it isn't (a spec the
-interview expanded). `--check` fails on any file that differs. A compact spec (version 1, the interview's) is
-expanded through crewkit.crewspec.config first, so a new crew and a rewritten one come out of the same function.
+`crewkit spec generate <crew>` writes each config file from the spec: the text of its section, so the comments
+survive. `--check` fails on any file that differs. The interview drafts a compact spec, with no `config:`; `crewkit
+new` turns it into a crew spec through crewkit.crewspec.config (`from_compact`), so a new crew and a rewritten one
+come out of the same function.
 """
 from __future__ import annotations
 
@@ -41,31 +39,6 @@ class SpecError(Exception):
     pass
 
 
-def package_of(root: Path, name: str) -> str:
-    pkg = name.replace("-", "_")
-    if (root / "src" / pkg).is_dir():
-        return pkg
-    found = [p.parent.parent.name for p in (root / "src").glob("*/config/agents.yaml")]
-    if len(found) == 1:
-        return found[0]
-    raise SpecError(f"no src/<package>/config/ in {root}")
-
-
-def config_dir(root: Path, spec: dict) -> Path:
-    return root / "src" / str(spec.get("package") or spec["name"].replace("-", "_")) / "config"
-
-
-# ---- extract -----------------------------------------------------------------------------------------------------------
-
-def _pyproject(root: Path) -> dict:
-    try:
-        import tomllib
-    except ImportError:  # pragma: no cover
-        return {}
-    p = root / "pyproject.toml"
-    return tomllib.loads(p.read_text()) if p.exists() else {}
-
-
 def _scalar(key: str, value: str) -> str:
     return yaml.safe_dump({key: value}, sort_keys=False, allow_unicode=True, width=116).rstrip("\n")
 
@@ -73,26 +46,15 @@ def _scalar(key: str, value: str) -> str:
 def _head(name: str, pkg: str) -> list[str]:
     return [f"# {name}'s crew spec: the one source of its config and its frame. Edit it, then `crewkit spec generate`,",
             f"# which writes src/{pkg}/config/, main.py, guard.py and the install tables from it; `crewkit spec generate",
-            "# --check` (and the crew's contract test) fail when they differ.", "version: 2"]
+            "# --check` (and the crew's contract test) fail when they differ."]
 
 
 def _install_lines(install: dict | None) -> list[str]:
-    """The spec's `install:` mapping: the crew's own install entries; crewkit writes the rest."""
+    """The spec's `install:` mapping, the crew's own install entries (crewkit writes the rest); none when it is empty."""
+    if not install:
+        return []
     return yaml.safe_dump({"install": install or {}}, sort_keys=False, allow_unicode=True,
                           width=116).rstrip("\n").split("\n")
-
-
-def install_mapping(kit: dict, skill: str) -> dict:
-    """A hand-kept [tool.crewkit] table as the spec's `install:` mapping: what is the crew's own, less what crewkit
-    writes for every crew (its guard, stopline and wake hooks, and the flows table)."""
-    out = {k: kit[k] for k in ("repo", "hook", "permissions") if kit.get(k)}
-    own = [h for h in kit.get("hooks") or []
-           if not any(w in str(h.get("command")) for w in ("guard.py", "crewkit.stopline", "crewkit.wake"))]
-    if own:
-        out["hooks"] = [{k: h[k] for k in ("event", "matcher", "command") if h.get(k)} for h in own]
-    if kit.get("prerequisites"):
-        out["prerequisites"] = list(kit["prerequisites"])
-    return out
 
 
 def _section_lines(section: str, text: str) -> list[str]:
@@ -100,11 +62,11 @@ def _section_lines(section: str, text: str) -> list[str]:
 
 
 def from_compact(spec: dict, install: dict | None = None) -> str:
-    """The text of a version-2 spec for a compact (version-1) spec, the interview's: its config as crewspec makes it."""
+    """The text of a crew spec for a compact spec, the interview's: its config as crewspec makes it."""
     problems = crewspec.check(spec)
     if problems:
         raise SpecError("; ".join(problems))
-    pkg = spec["name"].replace("-", "_")
+    pkg = crewspec.package(spec["name"])
     lines = [*_head(spec["name"], pkg), _scalar("name", spec["name"]), _scalar("skill", spec["skill"]),
              _scalar("purpose", " ".join(str(spec["purpose"]).split())), *_install_lines(install), "config:"]
     for section, data in crewspec.config(spec).items():
@@ -112,47 +74,6 @@ def from_compact(spec: dict, install: dict | None = None) -> str:
     out = "\n".join(lines) + "\n"
     check_text(out)
     return out
-
-
-def extract(root: Path) -> str:
-    """The text of a version-2 spec for the crew at `root`, from its pyproject and config folder."""
-    root = Path(root).resolve()
-    meta = _pyproject(root)
-    project, kit = meta.get("project") or {}, ((meta.get("tool") or {}).get("crewkit") or {})
-    name = kit.get("name") or project.get("name") or root.name
-    skills = kit.get("skills") or [crewspec_skill(name)]
-    pkg = package_of(root, name)
-    lines = [*_head(name, pkg),
-             _scalar("name", name),
-             _scalar("skill", skills[0])]
-    if pkg != name.replace("-", "_"):
-        lines.append(_scalar("package", pkg))
-    command = (kit.get("bin") or [name])[0]
-    if command != name:
-        lines.append(_scalar("command", command))
-    lines.append(_scalar("purpose", project.get("description") or name))
-    lines += _install_lines(install_mapping(kit, skills[0]))
-    lines.append("config:")
-    folder = root / "src" / pkg / "config"
-    for section in SECTIONS:
-        path = folder / f"{section}.yaml"
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
-        if text.startswith(HEADER):
-            text = text[len(HEADER):]
-        if "\t" in text:
-            raise SpecError(f"{path}: a tab; YAML config is indented with spaces")
-        lines += _section_lines(section, text)
-    out = "\n".join(lines) + "\n"
-    check_text(out)
-    return out
-
-
-def crewspec_skill(name: str) -> str:
-    from crewkit.new import default_skill
-
-    return default_skill(name)
 
 
 # ---- the spec's text ----------------------------------------------------------------------------------------------------
@@ -196,30 +117,20 @@ def check_text(text: str) -> dict:
 
 # ---- generate ------------------------------------------------------------------------------------------------------------
 
-def expand(spec: dict) -> dict:
-    """A version-1 spec (the interview's) as version 2: its config generated by crewspec."""
-    if spec.get("version", 1) >= 2:
-        return spec
-    problems = crewspec.check(spec)
-    if problems:
-        raise SpecError("; ".join(problems))
-    return {"version": 2, "name": spec["name"], "skill": spec["skill"], "purpose": spec["purpose"],
-            "config": crewspec.config(spec)}
-
-
 def files(text: str, root: Path | None = None, pyproject: str | None = None) -> dict[str, str]:
     """{path relative to the crew's root: text} for every file the spec generates. The install tables are spliced
     into `pyproject` (the text of the crew's pyproject.toml), or into `root`'s when that is given."""
     spec = check_text(text)
-    spec = expand(spec)
-    pkg = str(spec.get("package") or spec["name"].replace("-", "_"))
+    if not isinstance(spec.get("config"), dict):
+        raise SpecError("no `config:`: a compact spec (the interview's) becomes a crew through `crewkit new --spec`")
+    pkg = crewspec.package(spec["name"])
     if pyproject is None and root is not None and (Path(root) / "pyproject.toml").is_file():
         pyproject = (Path(root) / "pyproject.toml").read_text(encoding="utf-8")
     out = frame(spec, pkg, pyproject)
     for section, data in (spec.get("config") or {}).items():
         if section not in SECTIONS:
             raise SpecError(f"config.{section}: not one of crewkit's config files ({', '.join(SECTIONS)})")
-        body = section_text(text, section) if spec.get("version", 1) >= 2 and text else None
+        body = section_text(text, section)
         if body is None:
             body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=116)
         out[f"src/{pkg}/config/{section}.yaml"] = HEADER + body
@@ -227,9 +138,6 @@ def files(text: str, root: Path | None = None, pyproject: str | None = None) -> 
 
 
 # ---- the frame: the code every crew has the same shape of ---------------------------------------------------------
-
-PY_HEADER = "# Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.\n"
-
 
 def _target(ref: str) -> tuple[str, str]:
     mod, _, attr = ref.partition(":")
@@ -257,10 +165,10 @@ def main_py(spec: dict, pkg: str) -> str:
     prog = str(spec.get("command") or spec["name"])
     rows = "\n".join(f"    {json_str(k)}: {json_str(v)}," for k, v in commands_of(spec, pkg).items())
     run = cli.get("run")
-    lines = [PY_HEADER + f"# `{prog} <command>`: crewkit's installer, `sdlc`, `wake` and `console`, then this crew's commands",
+    lines = [HEADER + f"# `{prog} <command>`: crewkit's installer, `sdlc`, `wake` and `console`, then this crew's commands",
              "# (crewkit.app)." + (" Arguments that name no command are the headless run." if run and cli.get("default") else ""),
              "import sys", "from pathlib import Path", "", "from crewkit import app", "",
-             "ROOT = Path(__file__).resolve().parents[2]", "INSTALLER = app.INSTALLER", "COMMANDS = {", rows, "}", "", "",
+             "ROOT = Path(__file__).resolve().parents[2]", "COMMANDS = {", rows, "}", "", "",
              "def path(argv=None) -> int:", '    """This crew\'s clone, for a skill to read its flows from."""',
              "    print(ROOT)", "    return 0", ""]
     if run:
@@ -281,7 +189,7 @@ def guard_py(spec: dict, pkg: str) -> str:
     checks = [_target(c) for c in g.get("checks") or []]
     stop = _target(g["stop"]) if g.get("stop") else None
     imports = sorted({m for m, _ in checks} | ({stop[0]} if stop else set()))
-    lines = [PY_HEADER + f"# Claude Code's hooks for /{spec['skill']}, over the .claude/roles.json `render` writes: crewkit.hook's guard",
+    lines = [HEADER + f"# Claude Code's hooks for /{spec['skill']}, over the .claude/roles.json `render` writes: crewkit.hook's guard",
              "# (the never-lists, each role held to its capabilities, the guarded acts), then this crew's own checks.",
              "import sys", "from pathlib import Path", "", "from crewkit import hook", ""]
     for m in imports:
@@ -301,7 +209,7 @@ def render_py(spec: dict, pkg: str) -> str:
     prog, skill = str(spec.get("command") or spec["name"]), spec["skill"]
     prefix = f"{skill}-"
     return "\n".join([
-        PY_HEADER + f"# `{prog} render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by crewkit's",
+        HEADER + f"# `{prog} render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by crewkit's",
         "# standard renderer.", "from pathlib import Path", "", "from crewkit import render, schema", "",
         "ROOT = Path(__file__).resolve().parents[2]", f'CONFIG = ROOT / "src" / "{pkg}" / "config"', "", "",
         "def files() -> dict:",
@@ -316,7 +224,7 @@ def contract_py(spec: dict, pkg: str) -> str:
     prog = str(spec.get("command") or spec["name"])
     check = (spec.get("render_check") or ["--check"]) if render_kind(spec) == "command" else ["--check"]
     return "\n".join([
-        PY_HEADER + "# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its",
+        HEADER + "# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its",
         "# rendered files are current, its guard denies its never-list, its skills teach every command it has, and a",
         "# workspace it starts rebuilds to a fixed point (crewkit.rebuild).",
         "import io", "import json", "import re", "import tempfile", "import unittest", "from contextlib import redirect_stdout",
@@ -401,19 +309,18 @@ def splice(pyproject_text: str, install: str) -> str:
 # A spec's `install:` mapping names only what is the crew's own; crewkit writes the rest the same way for every
 # crew: [tool.crewkit] from the name, skill and command, [tool.crewkit.flows] for `crewkit lint`, and the hooks every
 # crew runs (the guard on PreToolUse, and on SubagentStop when the spec's `guard:` has a `stop`; the stopline; the wake
-# check). It is the one form: a hand-kept table becomes one by `crewkit spec extract` (install_mapping).
+# check).
 #
 #   install:
 #     repo: owner/name              optional: where `crewkit install owner/name` and `update` find the crew
-#     hook: <command>               optional: a SessionStart hook ({crew_path} is the clone)
 #     permissions: [<rule>]         optional: settings.json permissions.allow entries install adds
 #     hooks: [{event, matcher?, command}]          optional: the crew's own hooks, after crewkit's
 #     prerequisites: [{name, level, binaries?, hint}]   optional: what `doctor` checks
 
 # Every tool the guard reads a call of: the shell and the tools that write, reach out, spawn or schedule.
-MATCHER = "Bash|Monitor|mcp__.*|WebFetch|WebSearch|Edit|Write|NotebookEdit|Agent|Task|Workflow|CronCreate|CronList|" \
+MATCHER = "Bash|Monitor|mcp__.*|WebFetch|WebSearch|Edit|Write|NotebookEdit|Agent|Workflow|CronCreate|CronList|" \
           "CronDelete|TaskStop"
-INSTALL_KEYS = ("repo", "hook", "permissions", "hooks", "prerequisites")
+INSTALL_KEYS = ("repo", "permissions", "hooks", "prerequisites")
 
 
 def _toml(value) -> str:
@@ -440,8 +347,7 @@ def install_toml(spec: dict, pkg: str) -> str:
     """The [tool.crewkit*] tables the spec's `install:` mapping writes."""
     inst = spec.get("install") or {}
     if not isinstance(inst, dict):
-        raise SpecError("install: a mapping of the crew's own entries (repo, hook, permissions, hooks, "
-                        "prerequisites)")
+        raise SpecError("install: a mapping of the crew's own entries (repo, permissions, hooks, prerequisites)")
     extra = sorted(set(inst) - set(INSTALL_KEYS))
     if extra:
         raise SpecError(f"install: {', '.join(extra)}: not one of {', '.join(INSTALL_KEYS)}")
@@ -452,8 +358,6 @@ def install_toml(spec: dict, pkg: str) -> str:
     if inst.get("repo"):
         out.append(f"repo = {_toml(inst['repo'])}")
     out += [f"bin = {_toml([prog])}", 'agents_dir = ".claude/agents"']
-    if inst.get("hook"):
-        out.append(f"hook = {_toml(inst['hook'])}")
     if inst.get("permissions"):
         out.append(f"permissions = {_toml(list(inst['permissions']))}")
     out += ["", "# `crewkit lint`: each flow a role runs declares its tools on a **Tools:** line, held to tools.yaml.",
@@ -506,7 +410,7 @@ def generate(root: Path, check: bool = False) -> tuple[int, list[str]]:
     root = Path(root).resolve()
     path = root / SPEC
     if not path.is_file():
-        return 2, [f"no {SPEC} in {root}; `crewkit spec extract {root}` writes one from the crew's config"]
+        return 2, [f"no {SPEC} in {root}"]
     want = files(path.read_text(encoding="utf-8"), root)
     differ = [rel for rel, text in want.items() if not (root / rel).is_file() or (root / rel).read_text() != text]
     if check:
@@ -537,30 +441,18 @@ def render_crew(root: Path, check: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="crewkit spec", description="A crew's spec: extract it, generate from it.")
+    ap = argparse.ArgumentParser(prog="crewkit spec", description="A crew's spec: check it, generate from it.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("extract", help="write crew.spec.yaml from a crew's config folder")
-    p.add_argument("root", type=Path, nargs="?", default=Path.cwd())
-    p.add_argument("--force", action="store_true", help="replace an existing crew.spec.yaml")
     p = sub.add_parser("generate", help="write the crew's config from its spec, then its rendered files")
     p.add_argument("root", type=Path, nargs="?", default=Path.cwd())
     p.add_argument("--check", action="store_true", help="change nothing; fail when a file differs")
-    p = sub.add_parser("check", help="check a spec without writing anything: the interview's, or a crew's version 2")
+    p = sub.add_parser("check", help="check a spec without writing anything: the interview's, or a crew's")
     p.add_argument("file", type=Path)
     a = ap.parse_args(argv)
     try:
-        if a.cmd == "extract":
-            target = a.root.resolve() / SPEC
-            if target.exists() and not a.force:
-                print(f"crewkit spec: {target} exists; --force replaces it", file=sys.stderr)
-                return 1
-            text = extract(a.root)
-            target.write_text(text, encoding="utf-8")
-            print(f"wrote {target} ({len(text.splitlines())} lines)")
-            return 0
         if a.cmd == "check":
             data = yaml.safe_load(a.file.read_text())
-            if isinstance(data, dict) and data.get("version") == 2:
+            if isinstance(data, dict) and "config" in data:
                 files(a.file.read_text())
                 problems: list[str] = []
             else:

@@ -19,11 +19,11 @@ except ModuleNotFoundError as e:
     Fake = None
 
 ROOT = Path(__file__).resolve().parents[1]
-README = ROOT / "docs" / "library.md"
+LIBRARY = ROOT / "docs" / "library.md"
 
 
 def quickstart() -> str:
-    text = README.read_text(encoding="utf-8")
+    text = LIBRARY.read_text(encoding="utf-8")
     section = text[text.index("## One gated call"):]
     return re.search(r"```python\n(.*?)```", section, re.S).group(1)
 
@@ -43,7 +43,7 @@ class Quickstart(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(claude_agent_sdk, "ClaudeAgentOptions", options), \
                 contextlib.redirect_stdout(out):
-            exec(compile(quickstart(), str(README), "exec"), {"__name__": "readme"})
+            exec(compile(quickstart(), str(LIBRARY), "exec"), {"__name__": "readme"})
         return out.getvalue()
 
     def test_quickstart_runs(self):

@@ -1,6 +1,6 @@
 """The real bundled CLI and, when configured, the real gateway: zero prompts, nothing billed.
 
-Runs only under CREWKIT_LIVE=1; the Databricks leg also needs CREW_DATABRICKS_PROFILE and _SERVICE.
+Runs only under CREWKIT_LIVE=1.
 """
 
 import asyncio
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from agentsdkcase import CLI_VERSION, account, fixture
+from agentsdkcase import CLI_VERSION, account
 
 LIVE = os.environ.get("CREWKIT_LIVE") == "1"
 try:
@@ -78,39 +78,6 @@ class LiveAccount(unittest.TestCase):
                                  timeout=60, check=False)
             got = json.loads(out.stdout.strip().splitlines()[-1])
             self.assertEqual(got["reason"], "ok", f"cold key probe {run}: {got}")
-
-
-@live
-@unittest.skipUnless(os.environ.get("CREW_DATABRICKS_PROFILE") and os.environ.get("CREW_DATABRICKS_SERVICE"),
-                     "set CREW_DATABRICKS_PROFILE and CREW_DATABRICKS_SERVICE")
-class LiveDatabricks(unittest.TestCase):
-    def test_live_databricks(self):
-        from crewkit import databricks_gateway as dg
-
-        env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
-        env.update(CREW_LLM_BACKEND="plan", CREW_LLM_ROUTE="databricks-gateway")
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(dg, "_get", wraps=dg._get) as get:
-            verdict = asyncio.run(connect_once())
-        self.assertEqual(get.call_count, 2, "the relayed read and the models read")
-        self.assertTrue(verdict.allowed, verdict.reason)
-        self.assertEqual((verdict.route, verdict.databricks_service), ("databricks-gateway", env["CREW_DATABRICKS_SERVICE"]))
-        self.assertEqual(verdict.account_keys, tuple(sorted(account("subscription"))), RERECORD)
-        header, host = dg._fetch(env["CREW_DATABRICKS_PROFILE"])
-        status, body = dg._get(host + dg.SERVICES_PATH + env["CREW_DATABRICKS_SERVICE"], {"Authorization": str(header)}, 10.0)
-        self.assertEqual(status, 200)
-        recorded = paths(fixture("provider-service-relayed"))
-        missing = recorded - paths(json.loads(body))
-        self.assertFalse(missing, f"the provider service body lost {sorted(missing)}; re-record tests/fixtures/databricks/")
-
-
-def paths(found: object, prefix: str = "") -> set[str]:
-    if not isinstance(found, dict):
-        return set()
-    out = set()
-    for key, value in found.items():
-        out.add(prefix + key)
-        out |= paths(value, prefix + key + ".")
-    return out
 
 
 if __name__ == "__main__":

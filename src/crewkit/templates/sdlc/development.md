@@ -1,6 +1,6 @@
 ---
 status: planned    # planned | active | blocked | accepted
-tracker: none      # none | linear | jira
+tracker: none      # none, or the tracker's name
 tracker_project:
 tracker_source: file   # file | board: which copy is authoritative
 synced:

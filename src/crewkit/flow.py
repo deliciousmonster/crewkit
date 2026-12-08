@@ -17,12 +17,13 @@ regenerates the crew; `crewkit lint` then holds its **Tools:** line to what the 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 import tomllib
 from pathlib import Path
 
 import yaml
+
+from crewkit.crewspec import NAME
 
 
 def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -84,7 +85,6 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
 
 # ---- adding a flow ---------------------------------------------------------------------------------------------------
 
-NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 
 
 def frame(title: str, purpose: str, reads: list[str], tools: list[str]) -> str:

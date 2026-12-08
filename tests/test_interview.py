@@ -222,17 +222,17 @@ class Engine(Base):
         self.assertEqual(rec["tagline"]["source"], "agent")
 
     def test_inputs_are_read_into_the_prompt_from_the_output_folder(self):
-        (self.tmp / "resume.md").write_text("Did things.")
+        (self.tmp / "notes.md").write_text("Did things.")
         text = """
         interview: t
         questions:
           - id: s
             fills: s
-            inputs: [resume.md]
+            inputs: [notes.md]
             answer: {infer: deep, prompt: "Summarize."}
         """
         self.interview(text, replies=["Did."]).step()
-        self.assertIn("## Input: resume.md\n\nDid things.", self.calls[0][1])
+        self.assertIn("## Input: notes.md\n\nDid things.", self.calls[0][1])
 
 
 class Determinism(Base):
@@ -333,7 +333,7 @@ class CrewInterview(Base):
         self.assertEqual(it.answer("schedules", example["schedules"])["next"], None)
         spec = crewspec.load(self.tmp / "crew.spec.yaml")
         self.assertEqual(crewspec.check(spec), [])
-        self.assertIn("skills/desk/flows/research.md", crewspec.files(spec))
+        self.assertIn("skills/desk/flows/research.md", crewspec.skill_files(spec))
         for key in ("flows", "roles", "connections", "capabilities", "never", "schedules"):
             self.assertEqual(spec[key], example[key], key)
 

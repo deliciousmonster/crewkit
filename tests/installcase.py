@@ -1,14 +1,25 @@
-"""The scratch folder every test makes and removes, and the scratch HOME and crew clone every install, uninstall and
-doctor test starts from."""
+"""The scratch folder every test makes and removes, one git helper, and the scratch HOME and crew clone every install,
+uninstall and doctor test starts from."""
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from crewkit import install as ik
+
+# git as the tests run it: none of the caller's GIT_ variables, a fixed identity, local file:// remotes allowed.
+GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def git(*args: str, cwd: Path) -> str:
+    """git's stdout, stripped; a failure fails the test."""
+    return subprocess.run(["git", "-c", "protocol.file.allow=always", *args], cwd=cwd, env=GIT_ENV, check=True,
+                          capture_output=True, text=True).stdout.strip()
 
 PYPROJECT = """\
 [project]
@@ -18,10 +29,13 @@ version = "0.1.0"
 [tool.crewkit]
 skills = ["demo", "demo-extra"]
 repo = "owner/democrew"
-hook = "echo {crew_path}"
 permissions = ["Bash(democrew *)"]
 agents_dir = "agents"
 bin = ["democrew"]
+
+[[tool.crewkit.hooks]]
+event = "SessionStart"
+command = "echo {crew_path}"
 
 [[tool.crewkit.hooks]]
 event = "PreToolUse"

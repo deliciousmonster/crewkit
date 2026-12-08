@@ -442,8 +442,7 @@ async function openWorkspace(next) {
   nav.append(el("h2", { text: "Views" }), ...ui.views.map((v) => el("button", { "data-key": v.id, onclick: () => show(v.id) },
     v.title, v.kind === "questions" ? el("span", { class: "badge", hidden: "" }) : null)));
   if (ui.actions.length) nav.append(el("h2", { text: "Actions" }), ...ui.actions.map((a) => {
-    const b = el("button", { class: "action", "data-key": `action:${a.id}`, title: a.why || "", onclick: () => act(a) }, a.label, el("span", { class: "mode", text: a.mode }));
-    if (!a.available) b.disabled = true;
+    const b = el("button", { class: "action", "data-key": `action:${a.id}`, onclick: () => act(a) }, a.label);
     return b;
   }));
   if (ui.config.length) nav.append(el("h2", { text: "Config" }), ...ui.config.map((c) => el("button", { "data-key": `config:${c.id}`, text: c.title, onclick: () => show(`config:${c.id}`) })));

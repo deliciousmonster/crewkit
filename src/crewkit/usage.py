@@ -21,7 +21,7 @@ integer nano-dollars (`nanos`), so `report` and `by_key` agree on the cents.
 
 A crew calls `report` for a window of the Lead's session (the last turn, every turn, or the cycle since a
 command such as /other), `line` for the one line a cycle ends with, and `by_key` to total the subagents
-whose label names a key, such as a Linear ticket (`Build: ABC-123`).
+whose label names a key, such as a ticket (`Build: ABC-123`).
 """
 import json
 import re
@@ -44,7 +44,7 @@ WRITE_5M, WRITE_1H, FAST = 1.25, 2.0, 2.0
 # Haiku 5.5 bills a prompt over 100K tokens at five times its base rates ($0.50 / $2.50).
 LONG = {"claude-haiku-5-5": (100_000, 5.0)}
 
-TICKET = r"\b[A-Z][A-Z0-9]+-\d+\b"  # a Linear (or Jira) key: ABC-123
+TICKET = r"\b[A-Z][A-Z0-9]+-\d+\b"  # a tracker key: ABC-123
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
@@ -55,18 +55,12 @@ def family(model: str) -> str | None:
     return max(hits, key=len) if hits else None
 
 
-def rates(model: str) -> tuple | None:
-    """The PRICES row for a model id, or None."""
-    f = family(model)
-    return PRICES[f] if f else None
-
-
 def price(model: str, u: dict) -> float | None:
     """One call's cost in USD at API list price, or None for a model PRICES lacks."""
-    r = rates(model)
-    if r is None:
+    f = family(model)
+    if f is None:
         return None
-    base_in, out, read = r
+    base_in, out, read = PRICES[f]
     cc = u.get("cache_creation") or {}
     w1h = int(cc.get("ephemeral_1h_input_tokens") or 0)
     w5m = int(cc.get("ephemeral_5m_input_tokens") or 0)
@@ -234,6 +228,11 @@ def selected(metas: dict, tool_ids: set, spawned: set) -> list[str]:
     return out
 
 
+def starts_cycle(p: str, skill: str) -> bool:
+    """Whether a typed prompt ran /<skill>: where a cycle starts, for report and the stop line alike."""
+    return f"<command-name>/{skill}" in p or p.startswith(f"/{skill}")
+
+
 def report(session: Path, turn: str = "last", top: int = 5, command: str | None = None,
            budgets: dict | None = None) -> dict:
     """The Lead's turns in a window of one session and every subagent spawned in them.
@@ -248,8 +247,7 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
     bounds = list(zip(starts, starts[1:] + [len(rs)]))
     if turn == "cycle":
         cmd = (command or "").lstrip("/")
-        runs = [i for i in starts if cmd and (f"<command-name>/{cmd}" in (prompt(rs[i]) or "")
-                                              or (prompt(rs[i]) or "").startswith(f"/{cmd}"))]
+        runs = [i for i in starts if cmd and starts_cycle(prompt(rs[i]) or "", cmd)]
         pick = [(runs[-1] if runs else starts[-1], len(rs))]
     else:
         pick = bounds if turn == "all" else [bounds[-1]] if turn == "last" else [bounds[int(turn) - 1]]
@@ -292,7 +290,7 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
 
 
 def by_key(reps: list[dict], pattern: str = TICKET) -> dict:
-    """Total the subagents of one or more reports by the first key their label names, such as the Linear
+    """Total the subagents of one or more reports by the first key their label names, such as the
     ticket in `Build: ABC-123`. Agents whose label names no key are left out; the Lead's own calls are not
     split, since one turn of the Lead serves several tickets."""
     out: dict = {}

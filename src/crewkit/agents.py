@@ -77,13 +77,13 @@ def policy(tools: dict, agents: dict, record: dict, never: list, gated: str | No
 
 # A background agent's notifications carry the description it was spawned with, and Claude Code keeps that label
 # for the agent's life: a SendMessage that continues it under a new target changes neither the label nor anything
-# crewkit can reach. On 2026-10-29 an agent spawned as "Apply: Netflix Agent Platform SEM" was continued for
-# Asurion and Parallax, and every notification still read Netflix. What a crew can own is below: a label built the
+# crewkit can reach. An agent spawned for one target and continued for two more reports every notification under the
+# first target's name. What a crew can own is below: a label built the
 # same way every time, a Lead rule of one agent per target, and a first line in every report that names the target,
 # so the notification's body reads right even where its title cannot.
 
 def label(flow: str, target: str, width: int = 60) -> str:
-    """The Agent tool's description for one flow on one target, `Apply: Asurion - Staff SEM`: one line, at
+    """The Agent tool's description for one flow on one target, `Draft: Acme - Q3 report`: one line, at
     most `width` characters, cut at a word where it must be cut."""
     text = re.sub(r"\s+", " ", f"{flow.strip()}: {target.strip()}").strip()
     if len(text) <= width:
@@ -92,16 +92,8 @@ def label(flow: str, target: str, width: int = 60) -> str:
     return (cut if len(cut) > len(flow) + 1 else text[: width - 3]).rstrip(" :,-") + "..."
 
 
-TARGET_LINE = "Target:"
-
-
-def target_of(report: str) -> str | None:
-    """The target a report's first non-blank line names (`Target: Asurion - Staff SEM`), or None."""
-    first = next((line.strip() for line in report.splitlines() if line.strip()), "")
-    return (first[len(TARGET_LINE):].strip() or None) if first.startswith(TARGET_LINE) else None
-
 LEAD_DELEGATION = """\
-- One agent per target. Spawn a fresh agent for each posting, title or repository a flow works on, with the
+- One agent per target. Spawn a fresh agent for each item a flow works on (a document, a ticket, a repository), with the
   description `<flow>: <target>` (crewkit.agents.label builds it), and run several at once by spawning several.
   Claude Code labels every notification from an agent with the description it was spawned with and never
   relabels it, so an agent continued for a second target reports under the first one's name.
@@ -113,7 +105,7 @@ LEAD_DELEGATION = """\
 
 SUBAGENT_TARGET = """\
 - Open every report, the first and each one after a continuation, with one line `Target: <target>`: the
-  posting, title or repository this report is about, as the Lead named it. The Lead reads that line, not the
+  item this report is about, as the Lead named it. The Lead reads that line, not the
   notification's title, which Claude Code fixed when you were spawned. If a continuation names a different
   target than the one you were spawned for, do the work, and say on the second line that you were spawned for
   <the first target>, so the Lead spawns a fresh agent next time."""
@@ -133,8 +125,8 @@ BACKGROUND = f"""\
   `$(...)` included; or the whole call runs as one `timeout <duration> sh -c '...'`. No Bash call detaches:
   no `nohup`, `setsid`, `disown`, `coproc` or `at`, no `&` without a later `wait` in the same command, scripts
   run by `sh -c`, `eval` or a here-document included, and no `docker run -d`, `docker compose up -d`,
-  `podman run -d`, `screen -dm` or `tmux new -d`. Docker work belongs to the soak procedure, which runs a
-  container in the foreground with `--rm` or stops it by name before its deadline. No
+  `podman run -d`, `screen -dm` or `tmux new -d`. Run a container in the foreground with
+  `--rm`, or stop it by name before its deadline. No
   Bash call holds an unbounded wait (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`,
   `yes`): a sampler loops on the work's pid (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
   other shape, for every agent in every folder, and names the rewrite: `{BOUNDED}`."""

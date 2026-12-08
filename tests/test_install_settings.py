@@ -76,26 +76,6 @@ class Prune(Base):
         self.run_install()
         self.assertEqual(self.settings(), {})
 
-    def test_a_pre_0_6_0_bare_session_start_record_still_works(self):
-        path = self.home / ".config/democrew/install.json"
-
-        def bare():  # the record as 0.5.x wrote it: the SessionStart group alone, with no event
-            man = json.loads(path.read_text())
-            man["settings"][0]["hooks"] = [h["group"] if h["event"] == "SessionStart" else h
-                                           for h in man["settings"][0]["hooks"]]
-            path.write_text(json.dumps(man))
-
-        self.run_install()
-        bare()
-        before = (self.claude / "settings.json").read_bytes()
-        self.run_install()  # still declared: kept once, not added again
-        self.assertEqual((self.claude / "settings.json").read_bytes(), before)
-        bare()
-        self.declare(('hook = "echo {crew_path}"', ""))  # no longer declared: the bare group is pruned
-        self.run_install()
-        self.assertNotIn("SessionStart", self.settings()["hooks"])
-        self.assertEqual([g["matcher"] for g in self.guards()], ["Bash"])
-
     def crew(self, name, hooks=(), perms=()):
         """A second crew's clone, with the hooks (event, matcher, command) and permissions it declares."""
         root = self.tmp / "clone" / name
@@ -111,16 +91,6 @@ class Prune(Base):
 
     def install_crew(self, spec):
         return ik.install(spec, which=lambda b: "/bin/" + b)
-
-    def test_a_record_without_a_permissions_key_installs(self):
-        self.run_install()
-        path = self.home / ".config/democrew/install.json"
-        man = json.loads(path.read_text())
-        del man["settings"][0]["permissions"]
-        path.write_text(json.dumps(man))
-        self.run_install()
-        self.assertEqual(self.settings()["permissions"]["allow"], ["Bash(democrew *)"])
-        self.assertEqual(json.loads(path.read_text())["settings"][0]["permissions"], [])  # it adds nothing new
 
     def test_a_group_and_permission_two_crews_declare_stay_when_one_stops(self):
         shared = [("PreToolUse", "Bash", "shared-guard")]
@@ -154,7 +124,7 @@ class Prune(Base):
 
     def test_an_entry_the_other_crew_installed_first_is_recorded_by_the_second_crew_too(self):
         shared = [("PreToolUse", "Bash", "shared-guard")]
-        self.install_crew(self.crew("alpha", shared, ["Bash(shared *)"]))  # as 0.10.2 left it: beta records nothing
+        self.install_crew(self.crew("alpha", shared, ["Bash(shared *)"]))  # beta records nothing yet
         beta = self.crew("beta", shared, ["Bash(shared *)"])
         self.install_crew(beta)
         man = json.loads((self.home / ".config/beta/install.json").read_text())
@@ -277,7 +247,7 @@ class ReadFirst(Base):
                                          "hooks": [{"event": "PreToolUse"}, {"event": "PreToolUse", "group": guard}]}]})
         said = ik.uninstall(self.spec)
         self.assertEqual(json.loads((self.claude / "settings.json").read_text()), {"hooks": {"PreToolUse": [guard]}})
-        self.assertTrue(any(str(path) in l and "names no group" in l for l in said), said)
+        self.assertTrue(any(str(path) in l and "not {event, group}" in l for l in said), said)
 
 
 class Shape(Base):

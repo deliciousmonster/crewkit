@@ -75,8 +75,8 @@ class Proc(unittest.TestCase):
         path = self.d / ".claude" / "projects" / "project" / f"{SESSION}.jsonl"
         path.parent.mkdir(parents=True)
         shutil.copy(FIX / "probe.jsonl", path)
-        code = ("import sys; from crewkit import commands; "
-                "sys.exit(commands.dispatch({'wake': 'crewkit.wake'}, sys.argv[1:], prog='developer'))")
+        code = ("import sys; from crewkit import app; "
+                "sys.exit(app.run('developer', 'wake', 'crewkit.wake', sys.argv[2:]))")
         r = subprocess.run([sys.executable, "-I", "-c", code, "wake", "check", "--session", SESSION],
                            capture_output=True, text=True, env=self.env, timeout=10, check=False)
         self.assertEqual((r.returncode, r.stdout), (0, "nothing in flight\n"), r.stderr)

@@ -25,12 +25,12 @@ from crewkit.layout import BASE
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
 # Every key a layout.yaml may hold, each read by crewkit.layout, crewkit.rebuild, crewkit.onboard, crewkit.mail or
 # crewkit.questions.
-LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "upgrades", "onboard", "questions",
+LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "onboard", "questions",
                "mail")
 WORKSPACE_KEYS = ("resolve", "describe", "commands")  # layout.yaml's workspace: (crewkit.rebuild)
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
-ACTION_MODES = ("tool", "headless", "session")
+ACTION_MODES = ("tool",)  # a crew command with no model
 FIELD_KINDS = ("text", "secret")  # a secret field is a password box; its value reaches the command's stdin alone
 UI_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 RULE = re.compile(r"^(?:[\w-]+|mcp__[\w.-]+(?:__[\w*.-]+)?\*?|\w+\(.*\))$", re.S)
@@ -169,9 +169,7 @@ def _command(found: list, where: str, value) -> None:
         found.append(f"{where}: expected a list of words, the crew command's arguments")
 
 
-def _fields(found: list, where: str, fields, mode) -> None:
-    if mode != "tool":
-        found.append(f"{where}: only a tool action takes fields")
+def _fields(found: list, where: str, fields) -> None:
     if not isinstance(fields, list) or not fields:
         found.append(f"{where}: expected a list of {{id, label, kind?, required?, hint?}}")
         return
@@ -256,14 +254,12 @@ def check_ui(ui, paths: dict) -> list[str]:
         mode = action.get("mode")
         if mode not in ACTION_MODES:
             found.append(f"ui.yaml: {where}.mode: `{mode}` is not one of {', '.join(ACTION_MODES)}")
-        elif mode == "tool":
+        else:
             _command(found, f"ui.yaml: {where}.command", action.get("command"))
-        elif not isinstance(action.get("prompt"), str) or not action["prompt"].strip():
-            found.append(f"ui.yaml: {where}: a {mode} action needs a `prompt`")
         if "confirm" in action and not isinstance(action["confirm"], bool):
             found.append(f"ui.yaml: {where}.confirm: expected true or false")
         if "fields" in action:
-            _fields(found, f"ui.yaml: {where}.fields", action["fields"], mode)
+            _fields(found, f"ui.yaml: {where}.fields", action["fields"])
         if "status" in action and action["status"] not in providers:
             found.append(f"ui.yaml: {where}.status: `{action['status']}` is not under providers")
         if "undo" in action:

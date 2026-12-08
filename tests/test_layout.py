@@ -37,14 +37,14 @@ class Layout(unittest.TestCase):
         from crewkit import schema
 
         layout = {"paths": {"state": "state/state.md", "facts": "facts.yaml"}, "map": [{"path": "x/", "holds": "X."}],
-                  "files": [BASE["files"][0], {"path": "x/", "kind": "source", "by": "the crew"}],
+                  "files": [BASE["files"][3], {"path": "x/", "kind": "source", "by": "the crew"}],
                   "legacy": {"root": "agents/old"}}
         found = [f for f in schema.check({"agents": {}, "tasks": {}, "crew": {}, "tools": {}, "models": {},
                                           "layout": layout}) if f.startswith("layout.yaml")]
         self.assertEqual(found, [
             "layout.yaml: paths.state: crewkit's own (layout.BASE); take it out of the crew's layout",
             "layout.yaml: map: expected a mapping",
-            "layout.yaml: legacy: not a layout key (root, paths, map, sdlc, files, generate, workspace, upgrades, "
+            "layout.yaml: legacy: not a layout key (root, paths, map, sdlc, files, generate, workspace, "
             "onboard, questions, mail)",
             "layout.yaml: files: `**/__pycache__/` repeats crewkit's own rule (layout.BASE); take it out of the crew's "
             "layout"])

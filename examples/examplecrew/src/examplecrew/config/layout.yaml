@@ -24,21 +24,6 @@ files:
 - path: briefs/
   kind: source
   by: The briefs, one file each, by date and topic.
-- path: state/
-  kind: source
-  by: 'the Lead: what is true now, at each milestone'
-- path: journal/
-  kind: source
-  by: 'every flow: one file a day'
-- path: evidence/
-  kind: source
-  by: 'every flow: what each run read'
-- path: knowledge/
-  kind: source
-  by: 'the ingest flow: notes and their sources'
-- path: archive/
-  kind: source
-  by: 'the Lead: what it retires'
 workspace:
   resolve:
     owner: settings:owner.name

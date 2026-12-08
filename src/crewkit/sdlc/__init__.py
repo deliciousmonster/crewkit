@@ -7,6 +7,7 @@ only the deliverables, never `journal/`, `evidence/` or `archive/`, so it costs 
 from __future__ import annotations
 
 import os
+import subprocess
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -391,10 +392,22 @@ def md_files(ws: Path):
         yield from (Path(d) / n for n in names if n.endswith(".md"))
 
 
+EDGE = r"(?<![\w./~-]){}(?![\w-]|\.[\w-])"  # a whole path: not another path's tail nor a longer name's start; a period ends it
+
+
+def _move(folder: Path, src: Path, dst: Path, tracked: bool) -> None:
+    """Move a file: `git mv` for a tracked one, so the index follows; else a rename."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if tracked:
+        subprocess.run(["git", "-C", str(folder), "mv", str(src.relative_to(folder)), str(dst.relative_to(folder))],
+                       check=True)
+    else:
+        src.rename(dst)
+
+
 def retire(ws: Path, paths: list[str]) -> list[str]:
     """Move draft-source files to archive/pre-sdlc/, rewrite references outside journal/, evidence/ and archive/, and log
     each move in archive/path-moves.md. Refuses, moving nothing, when a target exists or a path is outside ws."""
-    from crewkit.migrate import EDGE, _move
     from crewkit.workspace import git
 
     ws = Path(ws).resolve()
@@ -409,8 +422,7 @@ def retire(ws: Path, paths: list[str]) -> list[str]:
         moves.append((rel, f"archive/pre-sdlc/{rel}"))
     folder = Path(git(ws, "rev-parse", "--show-toplevel") or ws)
     for old, new in moves:
-        tracked = bool(git(ws, "ls-files", "--", old))
-        _move(folder, {"kind": "lift", "from": ws / old, "to": ws / new, "how": "git" if tracked else "rename"})
+        _move(folder, ws / old, ws / new, bool(git(ws, "ls-files", "--", old)))
     # A reference is the retired file's path from the workspace, from the folder that holds it, or absolute.
     spellings = {f"{base}{old}": f"{base}{new}" for old, new in moves for base in ("", f"{ws.name}/", f"{ws}/")}
     rx = re.compile(EDGE.format("(?:" + "|".join(map(re.escape, sorted(spellings, key=len, reverse=True))) + ")"))

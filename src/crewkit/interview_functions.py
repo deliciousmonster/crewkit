@@ -3,14 +3,15 @@ that hold a block of a crew spec to crewspec's rules before the rest of the spec
 from __future__ import annotations
 
 import json
-import os
 import shutil
 from pathlib import Path
 
 import yaml
 
-from crewkit import crewspec
-from crewkit.interview import Ctx, function, get
+
+from crewkit import crewspec, workspace
+from crewkit.interview import Ctx, function
+from crewkit.onboard import get
 from crewkit.knowledge import DOC_FOLDERS
 
 CLIS = ("gh", "git", "glab", "docker", "kubectl", "aws", "gcloud", "az", "terraform", "npm", "uv", "psql", "jq")
@@ -23,9 +24,7 @@ STANDARD_CAPABILITIES = {
 
 @function("default_skill")
 def default_skill(ctx: Ctx) -> str:
-    from crewkit.new import default_skill as skill
-
-    return skill(str(get(ctx.doc, "name") or ""))
+    return crewspec.default_skill(str(get(ctx.doc, "name") or ""))
 
 
 @function("crew_name")
@@ -115,23 +114,15 @@ def spec_block(ctx: Ctx, key: str, ignore: list[str] | None = None) -> list[str]
     return _spec_problems(ctx, key, tuple(ignore or ()))
 
 
-@function("env")
-def env(ctx: Ctx, name: str) -> str:
-    return os.environ.get(name, "")
-
-
 @function("from_file")
 def from_file(ctx: Ctx, path: str, field: str):
     """A value already in a workspace file, offered as the default: args `path` (relative to the output's folder, so
     `../facts/facts.yaml` from state/onboard.yaml) and `field` (dotted); None when the file or the field is empty."""
-    import yaml
-
-    from crewkit.onboard import UNSET, get as field_of
 
     f = ctx.folder / path
-    doc = (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
-    value = field_of(doc, field, None)
-    return None if value is UNSET or value in ("", [], {}) else value
+    doc = workspace.read_yaml(f)
+    value = get(doc, field)
+    return None if value in ("", [], {}) else value
 
 
 @function("answer_of")
@@ -141,10 +132,9 @@ def answer_of(ctx: Ctx, field: str):
 
 
 def _crew_spec(ctx: Ctx) -> dict:
-    import yaml
 
     f = ctx.folder / "crew.spec.yaml"
-    return (yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}
+    return workspace.read_yaml(f)
 
 
 @function("tool_name")
@@ -238,13 +228,6 @@ def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: li
 
 
 
-def _git_out(folder: Path, *args: str) -> str | None:
-    import subprocess
-
-    r = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
-
-
 def _vcs_folder(ctx: Ctx, path: str, up: bool) -> Path:
     folder = (ctx.folder / path).resolve()
     return folder.parent if up else folder
@@ -268,8 +251,8 @@ def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     if recorded := _recorded(ctx, "base"):
         return recorded
     folder = _vcs_folder(ctx, path, up)
-    head = _git_out(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    return head or _git_out(folder, "branch", "--show-current") or ""
+    head = workspace.git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return head or workspace.git(folder, "branch", "--show-current") or ""
 
 
 @function("vcs_merge_default")
@@ -277,7 +260,7 @@ def vcs_merge_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     """What the workspace records, else by a pull request when the repository has an origin, else directly."""
     if recorded := _recorded(ctx, "merge"):
         return recorded
-    return "pr" if _git_out(_vcs_folder(ctx, path, up), "remote", "get-url", "origin") else "direct"
+    return "pr" if workspace.git(_vcs_folder(ctx, path, up), "remote", "get-url", "origin") else "direct"
 
 
 @function("account_github_default")
@@ -296,7 +279,7 @@ def account_github_default(ctx: Ctx) -> str:
 def account_author_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     """`Name <email>` as git would author a commit in the folder, or nothing."""
     folder = _vcs_folder(ctx, path, up)
-    name, email = _git_out(folder, "config", "user.name"), _git_out(folder, "config", "user.email")
+    name, email = workspace.git(folder, "config", "user.name"), workspace.git(folder, "config", "user.email")
     return f"{name} <{email}>" if name and email else ""
 
 

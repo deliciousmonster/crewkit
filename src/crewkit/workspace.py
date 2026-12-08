@@ -106,7 +106,32 @@ def init(workdir: Path, ws: Path, template: Path, *, sdlc: bool = False) -> list
 
 
 def read_yaml(path: Path) -> dict:
-    return (yaml.safe_load(path.read_text()) or {}) if path.exists() else {}
+    """A YAML file's mapping; {} when the file is missing or empty."""
+    return (yaml.safe_load(path.read_text()) or {}) if path.is_file() else {}
+
+
+def set_block(settings: Path, key: str, block: str, intro: str = "") -> None:
+    """Write workspace.yaml's top-level `key:` block in place, keeping every other line and comment as it was; a new
+    block goes at the end, after `intro` (comment lines). ValueError, and nothing written, when the result would
+    change anything outside `key`."""
+    f = Path(settings)
+    text = f.read_text() if f.is_file() else ""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if re.match(rf"^{re.escape(key)}:", line)), None)
+    if start is None:
+        new = text + ("" if not text or text.endswith("\n") else "\n") + intro + block
+    else:
+        end = start + 1
+        while end < len(lines) and (lines[end].startswith((" ", "\t")) or not lines[end].strip()):
+            end += 1
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1  # the blank lines after the block stay
+        new = "".join(lines[:start]) + block + "".join(lines[end:])
+    old_doc, new_doc = yaml.safe_load(text) or {}, yaml.safe_load(new) or {}
+    if {k: v for k, v in old_doc.items() if k != key} != {k: v for k, v in new_doc.items() if k != key}:
+        raise ValueError(f"{f.name} would change outside `{key}:`; nothing written")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(new)
 
 
 def policy(workdir: Path, ws: Path) -> dict:
@@ -139,16 +164,7 @@ def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
            "decided": dt.date.today().isoformat()}
     block = "vcs:\n" + "".join(f"  {k}: {json.dumps(str(v)) if k == 'decided' else v}\n"
                                 for k, v in vcs.items() if v is not None)
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if line.startswith("vcs:")), None)
-    if start is None:
-        new = text + ("" if not text or text.endswith("\n") else "\n") + block
-    else:
-        end = start + 1
-        while end < len(lines) and (lines[end].startswith((" ", "\t")) or not lines[end].strip()):
-            end += 1
-        new = "".join(lines[:start]) + block + "".join(lines[end:])
-    f.write_text(new)
+    set_block(f, "vcs", block)
     return [f"vcs: commit {commit}, push {push}"]
 
 
@@ -197,28 +213,3 @@ def settings_problems(data) -> list[str]:
     from crewkit import browser, credentials
 
     return found + credentials.problems(data) + browser.problems(data)
-
-
-def _looks_like_record(names: set[str]) -> bool:
-    return "state.md" in names or ("AGENTS.md" in names and bool(names & {"journal", "state", "INTAKE.md"})) or {"knowledge", "journal"} <= names
-
-
-def find_records(workdir: Path, exclude: str, depth: int = 3) -> list[str]:
-    """Folders under `workdir` that hold agent records in some older layout, for the owner to pick from."""
-    found = []
-
-    def visit(d: Path, level: int):
-        try:
-            entries = list(d.iterdir())
-        except OSError:
-            return
-        rel = str(d.relative_to(workdir))
-        if d != workdir and (_looks_like_record({e.name for e in entries}) or re.search(r"(^|/)agents/[^/]+$", rel)):
-            found.append(rel)
-        elif level < depth:
-            for e in sorted(entries):
-                if e.is_dir() and not e.is_symlink() and e.name not in SKIP:
-                    visit(e, level + 1)
-
-    visit(Path(workdir), 0)
-    return [r for r in found if r != exclude]

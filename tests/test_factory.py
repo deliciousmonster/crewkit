@@ -1,5 +1,5 @@
 """The factory's last phases on a generated crew: crewkit's generic tools answer through the crew's own command, a
-workspace starts, onboards from recorded answers to the same bytes and upgrades across releases, and the crew grows
+workspace starts, onboards from recorded answers to the same bytes and refreshes across releases, and the crew grows
 by `crewkit flow add` and `crewkit onboard add` without a hand edit."""
 import contextlib
 import io
@@ -171,21 +171,13 @@ class Workspace(Crew):
         self.run_crew("workspace", "onboard", str(again))
         self.assertEqual(rebuild.digest(again), rebuild.digest(self.ws))
 
-    def test_upgrade_runs_each_newer_step_once_then_refreshes(self):
+    def test_apply_brings_a_workspace_an_older_release_built_to_this_one(self):
         spec = rebuild.crew_spec(self.crew, "examplecrew")
         rebuild.init(self.ws, spec)
         (self.ws / spec.record).write_text("crew: examplecrew\nversion: 0.0.9\n")
-        ran = []
-        spec.layout.data["upgrades"] = {"0.0.5": "x:old", "0.1.0": "x:new", "0.2.0": "x:future"}
-        real = rebuild.resolve
-        step = lambda ref: (lambda ws: ran.append(ref) or [f"{ref} ran"]) if ref.startswith("x:") else real(ref)
-        with mock.patch.object(rebuild, "resolve", side_effect=step):
-            lines = rebuild.upgrade(self.ws, spec)
-        self.assertEqual(ran, ["x:new"])
-        self.assertEqual(lines[0], "built by 0.0.9; now examplecrew 0.1.0")
-        self.assertIn("refreshed state/build.yaml", lines)
+        self.assertEqual(spec.built(self.ws), "0.0.9")
+        self.assertIn("refreshed state/build.yaml", rebuild.apply(self.ws, spec))
         self.assertEqual(spec.built(self.ws), "0.1.0")
-        self.assertEqual(rebuild.upgrade(self.ws, spec), ["built by 0.1.0; now examplecrew 0.1.0"])
 
 
 class Grow(Crew):

@@ -18,19 +18,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from crewkit.git import GitError, git
+
 SUFFIX = ".worktrees"
-
-
-def _git(*args: str, cwd: Path, check: bool = True) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
-    if check and done.returncode:
-        raise RuntimeError(f"git {' '.join(args)}: {done.stderr.strip() or done.stdout.strip()}")
-    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def repository(folder: Path) -> Path:
     """The main checkout of the repository `folder` is in, from the repository itself or any of its worktrees."""
-    common = _git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=Path(folder))
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=Path(folder))
     return Path(common).parent.resolve()
 
 
@@ -53,11 +48,11 @@ def add(repo: Path, name: str, *, branch: str | None = None, base: str = "HEAD",
     where = path(repo, name)
     where.parent.mkdir(parents=True, exist_ok=True)
     if detach:
-        _git("worktree", "add", "--quiet", "--detach", str(where), base, cwd=repo)
-    elif branch and _git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=repo, check=False):
-        _git("worktree", "add", "--quiet", str(where), branch, cwd=repo)
+        git("worktree", "add", "--quiet", "--detach", str(where), base, cwd=repo)
+    elif branch and git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=repo, check=False):
+        git("worktree", "add", "--quiet", str(where), branch, cwd=repo)
     else:
-        _git("worktree", "add", "--quiet", "-b", branch or name, str(where), base, cwd=repo)
+        git("worktree", "add", "--quiet", "-b", branch or name, str(where), base, cwd=repo)
     return where
 
 
@@ -86,11 +81,11 @@ class Worktree:
 
 
 def default_branch(repo: Path) -> str:
-    ref = _git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=repo, check=False)
+    ref = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=repo, check=False)
     if ref:
         return ref
     for b in ("main", "master"):
-        if _git("rev-parse", "--verify", "--quiet", f"refs/heads/{b}", cwd=repo, check=False):
+        if git("rev-parse", "--verify", "--quiet", f"refs/heads/{b}", cwd=repo, check=False):
             return b
     return "HEAD"
 
@@ -101,7 +96,7 @@ def listing(repo: Path) -> list[Worktree]:
     beside, base = home(repo), default_branch(repo)
     found: list[dict[str, str]] = []
     entry: dict[str, str] = {}
-    for line in _git("worktree", "list", "--porcelain", cwd=repo).splitlines() + [""]:
+    for line in git("worktree", "list", "--porcelain", cwd=repo).splitlines() + [""]:
         if not line:
             if entry and Path(entry["worktree"]).resolve() != repo:
                 found.append(entry)
@@ -116,8 +111,8 @@ def listing(repo: Path) -> list[Worktree]:
         wt = Worktree(where, e.get("branch", "").removeprefix("refs/heads/"), e.get("HEAD", ""), place,
                       locked="locked" in e)
         if where.is_dir():
-            wt.changes = len(_git("status", "--porcelain", cwd=where, check=False).splitlines())
-            wt.unpushed = len(_git("rev-list", "HEAD", "--not", "--remotes", *([base] if base != "HEAD" else []),
+            wt.changes = len(git("status", "--porcelain", cwd=where, check=False).splitlines())
+            wt.unpushed = len(git("rev-list", "HEAD", "--not", "--remotes", *([base] if base != "HEAD" else []),
                                    cwd=where, check=False).splitlines())
             wt.merged = base != "HEAD" and subprocess.run(
                 ["git", "merge-base", "--is-ancestor", "HEAD", base], cwd=where, capture_output=True).returncode == 0
@@ -129,9 +124,9 @@ def remove(repo: Path, wt: Worktree) -> str:
     """Remove a worktree that keeps no work, and its branch when that branch is merged. Never forces."""
     if wt.keeps_work:
         raise RuntimeError(f"{wt.path} holds work ({wt.describe()}); not removed")
-    _git("worktree", "remove", str(wt.path), cwd=repo)
+    git("worktree", "remove", str(wt.path), cwd=repo)
     if wt.branch and wt.merged:
-        _git("branch", "-d", wt.branch, cwd=repo, check=False)
+        git("branch", "-d", wt.branch, cwd=repo, check=False)
     folder = home(repo)
     if folder.is_dir() and not any(folder.iterdir()):
         folder.rmdir()
@@ -145,7 +140,7 @@ def move(repo: Path, wt: Worktree) -> str:
     if wt.locked:
         raise RuntimeError(f"{wt.path} is locked; not moved")
     target.parent.mkdir(parents=True, exist_ok=True)
-    _git("worktree", "move", str(wt.path), str(target), cwd=repo)
+    git("worktree", "move", str(wt.path), str(target), cwd=repo)
     return f"moved {wt.path} to {target}"
 
 
@@ -233,7 +228,7 @@ def main(argv=None) -> int:
         for w in chosen:
             try:
                 print(remove(repo, w) if a.action == "prune" else move(repo, w))
-            except RuntimeError as e:
+            except (RuntimeError, GitError) as e:
                 print(e)
                 code = 1
         return code

@@ -20,7 +20,7 @@ roles:
     facts:
       - id: acme-revenue
         text: Grew revenue 40%.
-        source: linkedin-2026-12
+        source: profile-2026-12
   - id: globex
     company: Globex
     facts: []
@@ -28,7 +28,7 @@ roles:
 retired: []
 """
 DAY = date(2026, 12, 5)
-# employmentcrew's questions block, as its layout names it
+# acmecrew's questions block, as its layout names it
 LAYOUT = {"paths": {"facts": "facts/facts.yaml", "interviews": "interviews"},
           "questions": {"store": "facts", "archive": "interviews",
                         "places": {"person": "About you", "education": "Education", "target": "What you're looking for",
@@ -102,8 +102,8 @@ class Questions(unittest.TestCase):
 
     def test_withdrawing_keeps_the_question_in_the_history(self):
         qid = facts.ask(self.store, "globex", "What did you sell?")
-        path = facts.withdraw(self.store, qid, "the LinkedIn read answered it", today=DAY)
-        self.assertIn("- Withdrawn: 2026-12-05: the LinkedIn read answered it\n", path.read_text())
+        path = facts.withdraw(self.store, qid, "the profile read answered it", today=DAY)
+        self.assertIn("- Withdrawn: 2026-12-05: the profile read answered it\n", path.read_text())
         self.assertEqual(facts.for_console(self.store), {"questions": []})
 
     def test_the_console_sees_where_each_answer_goes_and_what_it_adds(self):

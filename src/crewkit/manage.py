@@ -8,7 +8,7 @@
     crewkit worktree add | list | prune | move   worktrees beside their repository, in <repo>.worktrees/
     crewkit home init | sync      the crews folder as the owner's own git repository, each crew a pinned submodule
     crewkit upgrade <crew> [--yes]
-    crewkit remove <crew>         also `crewkit uninstall <crew>`
+    crewkit remove <crew>
 
 Every command prints what it found, then `next:` lines addressed to the agent: what to ask the owner, and the exact
 command to run on their answer. Nothing that changes the agent's configuration happens without `--yes`, and the
@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from crewkit import home, hosts
+from crewkit.git import GitError, git
 from crewkit.spec import InstallError, Spec, config_dir, doctor, load_spec
 
 SYNC_TIMEOUT = 600
@@ -34,13 +35,6 @@ TEST_TIMEOUT = 900
 
 def _run(argv: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
     return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
-
-
-def _git(*args: str, cwd: Path | None = None) -> str:
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=120, check=False)
-    if r.returncode:
-        raise InstallError(f"git {' '.join(args[:2])}: {(r.stderr or r.stdout).strip().splitlines()[-1:] or 'failed'}")
-    return r.stdout.strip()
 
 
 def _host(name: str | None) -> hosts.Host:
@@ -55,8 +49,8 @@ def _host(name: str | None) -> hosts.Host:
 
 def _tag(root: Path) -> str | None:
     try:
-        return _git("describe", "--tags", "--exact-match", "HEAD", cwd=root) or None
-    except InstallError:
+        return git("describe", "--tags", "--exact-match", "HEAD", cwd=root) or None
+    except GitError:
         return None
 
 
@@ -169,22 +163,22 @@ def fetch(source: str) -> tuple[Path, list[str]]:
     url, folder, ref = home.parse_source(source)
     dest = home.crews_dir() / folder
     if (dest / ".git").is_dir():
-        origin = _git("remote", "get-url", "origin", cwd=dest)
+        origin = git("remote", "get-url", "origin", cwd=dest)
         if origin.rstrip("/").removesuffix(".git") != url:
             raise InstallError(f"{dest} is a clone of {origin}, not {url}; move it aside or pick another crews folder")
-        if _git("status", "--porcelain", cwd=dest):
+        if git("status", "--porcelain", cwd=dest):
             raise InstallError(f"{dest} has uncommitted changes; nothing fetched")
-        _git("fetch", "--quiet", "--tags", "origin", cwd=dest)
+        git("fetch", "--quiet", "--tags", "origin", cwd=dest)
         said.append(f"fetched {url} into existing {dest}")
     elif dest.exists():
         raise InstallError(f"{dest} exists and is not a clone of {url}; move it aside")
     else:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _git("clone", "--quiet", url, str(dest))
+        git("clone", "--quiet", url, str(dest))
         said.append(f"cloned {url} into {dest}")
     ref = ref or _newest(url)
     if ref:
-        _git("-c", "advice.detachedHead=false", "checkout", "--quiet", ref, cwd=dest)
+        git("-c", "advice.detachedHead=false", "checkout", "--quiet", ref, cwd=dest)
         said.append(f"at {ref}")
     else:
         said.append("no release tag; at the default branch")
@@ -202,8 +196,7 @@ def check(root: Path) -> tuple[Spec, list[str], bool]:
     from crewkit.install import crew_config
 
     if crew_config(spec) is None:
-        lines.append("[warn] no config/ for crewkit's schema; a crew built before crewkit 0.21 skips the check")
-        return spec, lines, True
+        return spec, lines + ["[FAIL] no src/<package>/config/: a crew holds crewkit's schema there"], False
     lint_run = _run(["uv", "run", "--quiet", "python", "-c",
                      "import sys; from crewkit import install; sys.exit(install.main(['lint', '--root', '.']))"],
                     root, SYNC_TIMEOUT)
@@ -292,24 +285,24 @@ def upgrade(argv: list[str]) -> int:
     if root is None:
         raise InstallError(f"no crew `{a.crew}` in {home.crews_dir()}")
     current = _tag(root)
-    url = _git("remote", "get-url", "origin", cwd=root)
+    url = git("remote", "get-url", "origin", cwd=root)
     newest = _newest(url)
     if not newest or newest == current:
         print(f"{a.crew}: {current or 'untagged'} is the newest release")
         return 0
-    _git("fetch", "--quiet", "--tags", "origin", cwd=root)
+    git("fetch", "--quiet", "--tags", "origin", cwd=root)
     lines = [f"{a.crew}: {current or 'untagged'} -> {newest}"]
     if current:
-        log = _git("log", "--oneline", f"{current}..{newest}", cwd=root).splitlines()
+        log = git("log", "--oneline", f"{current}..{newest}", cwd=root).splitlines()
         lines += [f"  {line}" for line in log[:30]] + ([f"  ... {len(log) - 30} more"] if len(log) > 30 else [])
-        changed = _git("diff", "--name-only", current, newest, "--", "pyproject.toml", ".claude", cwd=root).split()
+        changed = git("diff", "--name-only", current, newest, "--", "pyproject.toml", ".claude", cwd=root).split()
         if changed:
             lines.append(f"  changes what install writes (hooks, permissions, agents): {', '.join(changed)}")
     if not a.yes:
         _say(lines, [f"show the owner these changes and ask whether to upgrade; on their yes run "
                      f"`crewkit upgrade {a.crew} --yes`"])
         return 0
-    if _git("status", "--porcelain", cwd=root):
+    if git("status", "--porcelain", cwd=root):
         raise InstallError(f"{root} has uncommitted changes; nothing upgraded")
     if (busy := running(root)) and not a.now:
         _say([f"{a.crew}: {len(busy)} process{'es' * (len(busy) != 1)} running from its environment, so a session "
@@ -317,13 +310,13 @@ def upgrade(argv: list[str]) -> int:
              [f"an upgrade rebuilds {a.crew}'s environment, which every open session of it runs from; ask the owner to "
               f"finish those sessions first, or on their word run `crewkit upgrade {a.crew} --yes --now`"])
         return 1
-    _git("-c", "advice.detachedHead=false", "checkout", "--quiet", newest, cwd=root)
+    git("-c", "advice.detachedHead=false", "checkout", "--quiet", newest, cwd=root)
     spec, checked, ok = check(root)
     passed, tail = tests(root) if ok else (False, "not run")
     lines += checked + [f"[{'ok  ' if passed else 'FAIL'}] the crew's tests: {tail}"]
     if not (ok and passed):
         if current:
-            _git("-c", "advice.detachedHead=false", "checkout", "--quiet", current, cwd=root)
+            git("-c", "advice.detachedHead=false", "checkout", "--quiet", current, cwd=root)
             _run(["uv", "sync", "--quiet"], root, SYNC_TIMEOUT)
         _say(lines, [f"tell the owner {newest} failed its checks, so {a.crew} stays at {current}"])
         return 1

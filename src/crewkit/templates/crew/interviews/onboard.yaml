@@ -25,7 +25,7 @@ questions:
     fills: credentials
     type: list
     ask: Where do you keep keys or credentials the crew may use but must never read? Files or folders, like ~/.ssh/ or a project's .env; none is fine.
-    why: Each is named in state/workspace.yaml (`__PROG__ credentials --ws <ws> list`). The guard refuses any agent that would read one, and crewkit uses one only where a knowledge source names it.
+    why: Each is named in state/workspace.yaml (`__NAME__ credentials --ws <ws> list`). The guard refuses any agent that would read one, and crewkit uses one only where a knowledge source names it.
     default: []
 
   - id: browser

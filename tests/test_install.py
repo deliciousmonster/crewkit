@@ -167,16 +167,6 @@ class Uninstall(Base):
         ik.uninstall(self.spec)
         self.assertEqual(json.loads((self.claude / "settings.json").read_text()), {"hooks": {"PreToolUse": [THEIRS]}})
 
-    def test_an_install_recorded_before_hook_events_still_uninstalls(self):
-        self.run_install()
-        path = self.home / ".config/democrew/install.json"
-        man = json.loads(path.read_text())
-        rec = man["settings"][0]
-        rec["hooks"] = [h["group"] if h["event"] == "SessionStart" else h for h in rec["hooks"]]
-        path.write_text(json.dumps(man))
-        ik.uninstall(self.spec)
-        self.assertNotIn("hooks", json.loads((self.claude / "settings.json").read_text()))
-
     def test_a_hook_without_a_command_is_refused(self):
         (self.root / "pyproject.toml").write_text(PYPROJECT.replace('command = "guard {crew_path}"', ""))
         with self.assertRaises(ik.InstallError):
@@ -258,7 +248,7 @@ class LightCore(unittest.TestCase):
             "    def find_spec(self, n, p=None, t=None):\n"
             "        if n.split('.')[0] in ('crewai', 'crewai_tools'): raise ImportError('blocked ' + n)\n"
             "sys.meta_path.insert(0, B())\n"
-            "import crewkit, crewkit.workspace, crewkit.migrate, crewkit.install, crewkit.spec\n"
+            "import crewkit, crewkit.workspace, crewkit.gather, crewkit.install, crewkit.spec\n"
             "import crewkit.builder, crewkit.cli, crewkit.llm\n"
             "print('ok')\n"
         )

@@ -3,21 +3,19 @@
     <crew> upload stage <file> <folder name>     copy the file to <cache>/<folder name>/ and print the copy's path
     <crew> upload clear <folder name>            delete that folder
 
-<cache> is ~/Library/Caches/<crew>/upload on macOS and $XDG_CACHE_HOME/<crew>/upload (default ~/.cache/<crew>/upload)
-elsewhere. Chrome's file_upload can't read a cloud-synced folder such as Google Drive, so a crew stages there first.
+<cache> is $XDG_CACHE_HOME/<crew>/upload, by default ~/.cache/<crew>/upload (crewkit.spec.cache_dir). Chrome's file_upload can't read a cloud-synced folder such as Google Drive, so a crew stages there first.
 """
 from __future__ import annotations
 
-import os
 import shutil
 import sys
 from pathlib import Path
 
 
 def cache_dir(crew: str) -> Path:
-    home = Path(os.environ.get("HOME") or Path.home())
-    base = home / "Library" / "Caches" if sys.platform == "darwin" else Path(os.environ.get("XDG_CACHE_HOME") or home / ".cache")
-    return base / crew / "upload"
+    from crewkit.spec import cache_dir as base
+
+    return base() / crew / "upload"
 
 
 def _folder(crew: str, name: str) -> Path:

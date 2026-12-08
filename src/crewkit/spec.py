@@ -34,9 +34,7 @@ class Spec:
     root: Path
     name: str
     skills: list[str]
-    skills_dir: str = "skills"
     agents_dir: str | None = None
-    hook: str | None = None  # SessionStart command template; {crew_path} is the crew root
     hooks: list[dict] = field(default_factory=list)  # [[tool.crewkit.hooks]]: event, command, optional matcher
     permissions: list[str] = field(default_factory=list)  # settings.json permissions.allow entries
     repo: str = ""  # "owner/name", named when access to GitHub is missing
@@ -52,6 +50,11 @@ class Spec:
 
 def home() -> Path:
     return Path(os.environ.get("HOME") or Path.home())
+
+
+def cache_dir() -> Path:
+    """Where crewkit and its crews keep what can be remade: $XDG_CACHE_HOME, else ~/.cache, on every platform."""
+    return Path(os.environ.get("XDG_CACHE_HOME") or home() / ".cache")
 
 
 def bin_dir() -> Path:
@@ -111,7 +114,7 @@ def load_spec(root: Path) -> Spec:
     skills = table.get("skills")
     if not name or not skills or not all(isinstance(s, str) for s in skills):
         raise InstallError(f"{pyproject}: [tool.crewkit] needs `skills = [\"<dir>\", ...]` (and a project name)")
-    unknown = set(table) - {"name", "skills", "skills_dir", "agents_dir", "hook", "hooks", "permissions", "repo",
+    unknown = set(table) - {"name", "skills", "agents_dir", "hooks", "permissions", "repo",
                             "prerequisites", "bin", "flows"}
     if unknown:
         raise InstallError(f"{pyproject}: unknown [tool.crewkit] keys: {', '.join(sorted(unknown))}")
@@ -129,8 +132,8 @@ def load_spec(root: Path) -> Spec:
     if flows and (not isinstance(flows, dict) or set(flows) != {"tools", "crew", "path"}
                   or not all(isinstance(v, str) for v in flows.values()) or "{flow}" not in flows["path"]):
         raise InstallError(f"{pyproject}: [tool.crewkit.flows] needs tools, crew and path (with {{flow}} in it): {flows}")
-    return Spec(root.resolve(), name, list(skills), table.get("skills_dir", "skills"), table.get("agents_dir"),
-                table.get("hook"), hooks, list(table.get("permissions", [])), table.get("repo", ""), prerequisites=prereqs,
+    return Spec(root.resolve(), name, list(skills), table.get("agents_dir"),
+                hooks, list(table.get("permissions", [])), table.get("repo", ""), prerequisites=prereqs,
                 bin=list(table.get("bin", [])), flows=dict(flows))
 
 

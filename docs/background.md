@@ -1,6 +1,6 @@
 # Background work and wake-ups
 
-On 2026-11-30 a Lead sat silent for 5h13m, because a soak agent had started a memory sampler with
+On 2026-11-30 a Lead sat silent for 5h13m, because a load-testing agent had started a memory sampler with
 `( while true; ... ) &` and the docker run with `nohup ... &`. It stopped with that work still running,
 and nothing was armed to wake the Lead. Three rules close that class, and crewkit enforces the first two.
 
@@ -10,8 +10,8 @@ and nothing was armed to wake the Lead. Three rules close that class, and crewki
    (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`, or `yes` unless piped into
    `head`), and one that starts a container or session detached (`docker run -d`, `docker exec -d`,
    `docker compose up -d` or `--wait`, `podman run -d`, `screen -dm`, `tmux new -d`, `tmux new-window`,
-   `tmux split-window`). Docker work belongs to the soak procedure, which runs a container in the
-   foreground with `--rm` or stops it by name before its deadline, and the refusal says so.
+   `tmux split-window`). The refusal says how to run Docker work instead: a container in the foreground with
+   `--rm`, or one stopped by name before its deadline.
 
    Any call with `run_in_background` must start with `timeout <duration>`, at most 24h. So must every
    command in its top-level list: each side of `;`, `&&`, `||`, `&` and `|`, each subshell, and each

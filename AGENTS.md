@@ -27,7 +27,7 @@ the installer is `install.sh` (`README.md`, Install). To work on crewkit itself,
   every crew and workspace in the same pass.
 - A change to `crewkit.standard` changes `docs/standard.md` in the same commit, and the reverse.
 - A change to `templates/crew/` regenerates `examples/examplecrew/` (`tests/test_new.py` says how).
-- Run the tests, `uv run ruff check src tests` and `uv run mypy src` before proposing a change, and add its
+- Run the tests, `uv run ruff check .` and `uv run mypy src` before proposing a change, and add its
   `CHANGELOG.md` entry with its Consumers line. `uv run --extra run --python 3.13 python -m unittest discover -s
   tests` runs the CrewAI tests the plain run skips.
 - A release bumps `version` in `pyproject.toml` and the pins in `docs/library.md` and `docs/install.md`, adds its

@@ -1,7 +1,5 @@
 # Credentials
 
-> Decided by the owner on 2026-12-07. Ships in crewkit 0.50.0.
-
 Some knowledge sources sit behind a login: a private repository, a docs site for paying customers, an internal wiki.
 Connecting to one takes a key, and a key is the one thing an agent should never hold. It would end up in a
 transcript, a journal entry or a note, and from there in a commit. So crewkit splits the two jobs. The owner says

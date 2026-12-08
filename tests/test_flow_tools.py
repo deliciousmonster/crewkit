@@ -67,10 +67,10 @@ class FlowTools(unittest.TestCase):
                                  f"tailor: {self.dir / 'gone.md'}: flow file is missing"])
 
     def test_flows_of_reads_crew_yaml_roles(self):
-        crew = {"roles": {"lead": {"knowledge": []}, "tailor": {"claude_code": {"flows": ["tailor", "resume"]}},
+        crew = {"roles": {"lead": {"knowledge": []}, "tailor": {"claude_code": {"flows": ["tailor", "review"]}},
                           "scout": {"claude_code": {"description": "x"}}}}
         self.assertEqual(lint.flows_of(crew, "flows/{flow}.md", "/c"),
-                         {"tailor": [Path("/c/flows/tailor.md"), Path("/c/flows/resume.md")]})
+                         {"tailor": [Path("/c/flows/tailor.md"), Path("/c/flows/review.md")]})
 
 
 SCHEMA_OK = "lint: src/demo/config/ holds crewkit's schema\n"
@@ -143,16 +143,10 @@ class LintCommand(unittest.TestCase):
 
 class Labels(unittest.TestCase):
     def test_a_label_names_the_flow_and_target_on_one_short_line(self):
-        self.assertEqual(agents.label("Apply", "Asurion -\n Staff SEM"), "Apply: Asurion - Staff SEM")
-        long = agents.label("Apply", "Asurion - Staff Software Engineering Manager, Agent Platform and Tools")
-        self.assertEqual(long, "Apply: Asurion - Staff Software Engineering Manager...")
+        self.assertEqual(agents.label("Draft", "Acme -\n Q3 report"), "Draft: Acme - Q3 report")
+        long = agents.label("Draft", "Acme - Quarterly Operating Review for the Platform and Tools Group")
+        self.assertEqual(long, "Draft: Acme - Quarterly Operating Review for the...")
         self.assertLessEqual(len(long), 60)
-
-    def test_a_report_names_its_target_on_its_first_line(self):
-        self.assertEqual(agents.target_of("\nTarget: Parallax - Head of Platform\nStaged the form."),
-                         "Parallax - Head of Platform")
-        self.assertIsNone(agents.target_of("Staged the form.\nTarget: Parallax"))
-        self.assertIsNone(agents.target_of("Target:\n"))
 
     def test_the_guidance_texts_carry_no_em_dash_and_name_the_target_line(self):
         for text in (agents.LEAD_DELEGATION, agents.SUBAGENT_TARGET):

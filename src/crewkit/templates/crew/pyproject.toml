@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["crewkit", "pyyaml>=6"]
 
 [project.scripts]
-__PROG__ = "__PKG__.main:main"
+__NAME__ = "__PKG__.main:main"
 
 [build-system]
 requires = ["hatchling"]

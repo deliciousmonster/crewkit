@@ -48,10 +48,11 @@ from pathlib import Path
 
 import yaml
 
+from crewkit import models
+from crewkit.agents import tool_names
+from crewkit.render import collapse
 from crewkit.schema import RULE
 
-TIERS = {"deep": ("claude-opus-5-5", "opus"), "standard": ("claude-sonnet-5-5", "sonnet"),
-         "light": ("claude-haiku-5-5", "haiku")}
 NEVER = ["Bash(rm -rf *)", "Bash(git push --force *)", "Bash(git push * --force *)", "Bash(git push -f *)",
          "Bash(git push * -f *)", "Bash(git reset --hard *)"]
 SUBAGENTS_NEVER = ["Bash(git commit *)", "Bash(git push *)"]
@@ -72,6 +73,16 @@ def connection_never(spec: dict) -> list[str]:
             out += [r for r in c.get("never") or [] if r not in out]
     return out
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+
+
+def default_skill(name: str) -> str:
+    """A crew's skill: its name without a trailing `crew` (`acmecrew` is /acme)."""
+    return name[:-4] if name.endswith("crew") and len(name) > 4 else name
+
+
+def package(name: str) -> str:
+    """The Python package a crew called `name` (NAME's shape) holds its code in."""
+    return name.replace("-", "_")
 KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
 EXAMPLE = Path(__file__).parent / "templates" / "crew.spec.example.yaml"
@@ -135,8 +146,8 @@ def check(spec: dict) -> list[str]:
     run_by: dict[str, list[str]] = {}
     for role, r in roles.items():
         r = _map(found, f"roles.{role}", r, ("title", "goal", "backstory", "tier"))
-        if r.get("tier") and r["tier"] not in TIERS:
-            found.append(f"roles.{role}.tier: one of {', '.join(TIERS)}")
+        if r.get("tier") and r["tier"] not in models.TIERS:
+            found.append(f"roles.{role}.tier: one of {', '.join(models.TIERS)}")
         for f in _list(found, f"roles.{role}.flows", r.get("flows")):
             if f not in flows:
                 found.append(f"roles.{role}.flows: `{f}` is not under flows")
@@ -238,7 +249,7 @@ def check(spec: dict) -> list[str]:
 def models_config(spec: dict) -> dict:
     """models.yaml: the tiers, Anthropic's built-in models plus each provider the spec declares, and the default."""
     declared = (spec.get("models") or {}).get("providers") or {}
-    providers = {"anthropic": {t: m for t, (m, _) in TIERS.items()} | dict(declared.get("anthropic") or {})}
+    providers = {"anthropic": dict(models.PROVIDERS["anthropic"].tiers) | dict(declared.get("anthropic") or {})}
     providers |= {p: dict(v) for p, v in declared.items() if p != "anthropic"}
     out = {"tiers": {"deep": "the Lead's judgment, and roles that must be careful", "standard": "most work",
                      "light": "reading and sorting at volume"}}
@@ -246,11 +257,10 @@ def models_config(spec: dict) -> dict:
         out["default"] = spec["models"]["default"]
     return out | {"providers": providers,
                   "runtimes": {"claude_code": {"provider": "anthropic",
-                                               "aliases": {t: a for t, (_, a) in TIERS.items()}}}}
+                                               "aliases": dict(models.CLAUDE_ALIASES)}}}
 
 
 def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
-    from crewkit import models
 
     block = spec.get("models") or {}
     if not isinstance(block, dict) or not isinstance(block.get("providers") or {}, dict):
@@ -259,7 +269,7 @@ def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
     if block.get("default") and not models.known(cfg, block["default"]):
         found.append(f"models.default: no provider `{block['default']}`")
     for role, r in roles.items():
-        if isinstance(r, dict) and (r.get("model") or r.get("tier") in TIERS):
+        if isinstance(r, dict) and (r.get("model") or r.get("tier") in models.TIERS):
             try:
                 base = models.resolve(cfg, r.get("model") or r["tier"])
             except ValueError as e:
@@ -276,7 +286,6 @@ def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
 
 def choices(spec: dict) -> tuple[dict, dict]:
     """({role: Choice}, {flow: Choice}) for the spec, as crewkit.models resolves them."""
-    from crewkit import models
 
     cfg = config(spec)
     return ({r: models.for_role(cfg["models"], cfg["agents"], r) for r in spec["roles"]},
@@ -322,7 +331,6 @@ def capabilities(spec: dict) -> dict:
 
 def _off_claude(spec: dict) -> list[str]:
     """The roles whose model, or one of whose flows' models, is at a provider other than Anthropic."""
-    from crewkit import models
 
     cfg = models_config(spec)
     out = []
@@ -335,31 +343,23 @@ def _off_claude(spec: dict) -> list[str]:
     return out
 
 
-def role_tools(caps: dict, role: str) -> list[str]:
-    seen: list[str] = []
-    for c in caps.values():
-        if role in c["roles"]:
-            seen += [t for t in (c.get("claude_code") or {}).get("tools") or [] if t not in seen]
-    return seen
-
-
 def config(spec: dict) -> dict:
     """The six config files crewkit.schema checks, as data."""
     roles = spec["roles"]
-    agents = {"lead": {"role": "Lead", "goal": f"Run /{spec['skill']} for the owner: {_line(spec['purpose'])}",
+    agents = {"lead": {"role": "Lead", "goal": f"Run /{spec['skill']} for the owner: {collapse(spec['purpose'])}",
                        "backstory": "The main session. It briefs each role, reads what comes back, asks the owner "
                                     "every question, and decides what runs next.", "tier": "deep"}}
-    agents |= {r: {"role": v["title"], "goal": _line(v["goal"]), "backstory": _line(v["backstory"]), "tier": v["tier"],
+    agents |= {r: {"role": v["title"], "goal": collapse(v["goal"]), "backstory": collapse(v["backstory"]), "tier": v["tier"],
                    **({"model": v["model"]} if v.get("model") else {})} for r, v in roles.items()}
     flows = spec["flows"]
     run_by = {f: r for r, v in roles.items() for f in v.get("flows") or []}
-    tasks = {f: {"description": _line(v["description"]), "expected_output": "The paths written and a short report.",
+    tasks = {f: {"description": collapse(v["description"]), "expected_output": "The paths written and a short report.",
                  "agent": run_by[f], **({"model": v["model"]} if v.get("model") else {})} for f, v in flows.items()}
     crew_roles: dict = {"lead": {"knowledge": []}}
     for r, v in roles.items():
         names = ", ".join(flows[f]["title"] for f in v.get("flows") or [])
         code: dict = {"description": f"Use for /{spec['skill']}'s {names} flow"
-                                     f"{'s' if len(v.get('flows') or []) > 1 else ''}: {_line(v['goal'])}",
+                                     f"{'s' if len(v.get('flows') or []) > 1 else ''}: {collapse(v['goal'])}",
                       "flows": list(v.get("flows") or [])}
         if v.get("parallel", 1) > 1:
             code["parallel"] = {"max": v["parallel"], "split": "one item each"}
@@ -382,15 +382,10 @@ def config(spec: dict) -> dict:
                       "knowledge/": {"holds": "Notes drawn from the sources, each citing what it came from; "
                                               "sources.yaml declares the sources and sources.md lists the notes."},
                       "archive/": {"holds": "Retired copies, kept rather than deleted."},
-                      **{p: {"holds": _line(h)} for p, h in outputs.items()}},
+                      **{p: {"holds": collapse(h)} for p, h in outputs.items()}},
               # crewkit.rebuild: what regenerates a workspace (the map), and who writes every other file
               "generate": ["map"],
-              "files": [*[{"path": p, "kind": "source", "by": _line(h)} for p, h in outputs.items()],
-                        {"path": "state/", "kind": "source", "by": "the Lead: what is true now, at each milestone"},
-                        {"path": "journal/", "kind": "source", "by": "every flow: one file a day"},
-                        {"path": "evidence/", "kind": "source", "by": "every flow: what each run read"},
-                        {"path": "knowledge/", "kind": "source", "by": "the ingest flow: notes and their sources"},
-                        {"path": "archive/", "kind": "source", "by": "the Lead: what it retires"}],
+              "files": [{"path": p, "kind": "source", "by": collapse(h)} for p, h in outputs.items()],
               # crewkit.rebuild: a folder is a started workspace once it holds its settings; resolve reads these
               "workspace": {"resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
               # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
@@ -405,17 +400,16 @@ def config(spec: dict) -> dict:
 def flow_file(spec: dict, flow: str, caps: dict) -> str:
     f = spec["flows"][flow]
     role = next(r for r, v in spec["roles"].items() if flow in (v.get("flows") or []))
-    tools = ", ".join(f"`{t}`" for t in role_tools(caps, role))
-    steps = "\n".join(f"{i}. {_line(s)}" for i, s in enumerate(f["steps"], 1))
+    tools = ", ".join(f"`{t}`" for t in tool_names({'capabilities': caps}, role))
+    steps = "\n".join(f"{i}. {collapse(s)}" for i, s in enumerate(f["steps"], 1))
     outs = "".join(f"- `<ws>/{o}`\n" for o in f.get("outputs") or [])
     return (f"# {f['title']}\n\n**Tools:** {tools}\n\nRun by the {spec['roles'][role]['title']}. "
-            f"{_line(f.get('starts') or '')}\n\n{steps}\n" + (f"\nWrites:\n\n{outs}" if outs else ""))
+            f"{collapse(f.get('starts') or '')}\n\n{steps}\n" + (f"\nWrites:\n\n{outs}" if outs else ""))
 
 
 def skill_file(spec: dict) -> str:
     s, roles, flows = spec["skill"], spec["roles"], spec["flows"]
     prefix = f"{s}-"
-    from crewkit import models
 
     by_role, by_flow = choices(spec)
     cfg = models_config(spec)
@@ -426,12 +420,12 @@ def skill_file(spec: dict) -> str:
         return f"`{alias}`" if alias else f"`{c.text}`, through `crewkit model run`"
 
     rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {model_cell(r, f)} | "
-                     f"{v.get('parallel', 1)} | {_line(flows[f]['description'])} |"
+                     f"{v.get('parallel', 1)} | {collapse(flows[f]['description'])} |"
                      for r, v in roles.items() for f in v.get("flows") or [])
-    approvals = "\n".join(f"- {_line(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
+    approvals = "\n".join(f"- {collapse(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
     standing = "\n".join(
-        f"- {_line(c['summary'])} ({', '.join(r for r, v in roles.items() if n in (v.get('capabilities') or []))}): "
-        f"{_line(c['standing'])}" for n, c in (spec.get("connections") or {}).items() if c.get("standing"))
+        f"- {collapse(c['summary'])} ({', '.join(r for r, v in roles.items() if n in (v.get('capabilities') or []))}): "
+        f"{collapse(c['standing'])}" for n, c in (spec.get("connections") or {}).items() if c.get("standing"))
     standing_text = ("\n## Acts the owner approved in advance\n\nThese need no yes each time, only while their "
                      f"conditions hold; when one doesn't, it waits for the owner like the acts above.\n\n{standing}\n"
                      ) if standing else ""
@@ -442,12 +436,12 @@ def skill_file(spec: dict) -> str:
                   f"runs while no session is open.\n\n{scheds}\n") if scheds else ""
     return f"""---
 name: {s}
-description: "{_line(spec['purpose']).replace('"', "'")} Use when the user types /{s}."
+description: "{collapse(spec['purpose']).replace('"', "'")} Use when the user types /{s}."
 ---
 
 # /{s}
 
-{_line(spec['purpose'])}
+{collapse(spec['purpose'])}
 
 This session is the Lead of {spec['name']}. `<crew>` is this crew's clone (`{spec['name']} path` prints it); `<ws>`
 is the workspace, the current folder unless the owner names one. Its `AGENTS.md` maps it.
@@ -456,8 +450,8 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
    then relay the onboarding interview: `{spec['name']} workspace interview <ws> next` prints the next question as
    JSON; ask it with AskUserQuestion (its default first, marked "(Recommended)"), then `{spec['name']} workspace
    interview <ws> answer <id> "<answer>"` until `next` prints `done`, and `{spec['name']} workspace onboard <ws>`
-   writes the answers into the workspace. When `built` is older than `version`, run `{spec['name']} workspace upgrade
-   <ws>` first.
+   writes the answers into the workspace. When `built` is older than `version`, run `{spec['name']} workspace apply <ws>`
+   first.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
    Then do what `workspace resolve`'s `browser.check` says, every session: ask the owner whether Claude in Chrome is
    installed when nothing is recorded, or call its `tabs_context_mcp` and hold the browser flows while it fails.
@@ -481,21 +475,12 @@ Stop before each of these, show exactly what would happen, and go on only on the
 {standing_text}{sched_text}"""
 
 
-def files(spec: dict) -> dict[str, str]:
-    """Every file the spec generates, by path in the crew's repository, given its package name."""
-    pkg = re.sub(r"\W", "_", spec["name"])
-    cfg = config(spec)
-    caps = cfg["tools"]["capabilities"]
-    out = {f"src/{pkg}/config/{n}.yaml": yaml.safe_dump(d, sort_keys=False, width=110, allow_unicode=True)
-           for n, d in cfg.items()}
-    out[f"skills/{spec['skill']}/SKILL.md"] = skill_file(spec)
-    out |= {f"skills/{spec['skill']}/flows/{f}.md": flow_file(spec, f, caps) for f in spec["flows"]}
-    out["crew.spec.yaml"] = yaml.safe_dump(spec, sort_keys=False, width=110, allow_unicode=True)
-    return out
-
-
-def _line(text) -> str:
-    return re.sub(r"\s+", " ", str(text or "")).strip()
+def skill_files(spec: dict) -> dict[str, str]:
+    """The skill a compact spec writes, by path in the crew's repository: SKILL.md and a file per flow. The config and
+    crew.spec.yaml come from crewkit.generate."""
+    caps = config(spec)["tools"]["capabilities"]
+    return {f"skills/{spec['skill']}/SKILL.md": skill_file(spec),
+            **{f"skills/{spec['skill']}/flows/{f}.md": flow_file(spec, f, caps) for f in spec["flows"]}}
 
 
 def _merge(base: list, extra) -> list:

@@ -1,7 +1,7 @@
 [project]
 name = "crewkit"
-version = "0.55.2"
-description = "A billing-gated entry to the Claude Agent SDK, an optional Databricks AI Gateway route, and the runtime CrewAI crews share."
+version = "0.56.0"
+description = "Build, install and run agent crews: the crewkit command and the library crews are built on."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -29,7 +29,7 @@ Issues = "https://github.com/deliciousmonster/crewkit/issues"
 Changelog = "https://github.com/deliciousmonster/crewkit/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-# The headless CrewAI path. The core (workspace, migrate, install) needs only pyyaml.
+# The headless CrewAI path. The core (workspace, install) needs only pyyaml.
 run = [
     "crewai[anthropic]==1.15.28; python_version < '3.14'",
     "crewai-tools==1.15.28; python_version < '3.14'",
@@ -37,8 +37,6 @@ run = [
 ]
 # crewkit.agent_sdk; the pin bundles Claude Code 2.1.326, whose account shapes tests/fixtures records.
 agent-sdk = ["claude-agent-sdk==0.2.183", "anyio>=4.5"]
-# crewkit.databricks_gateway, the CREW_LLM_ROUTE=databricks-gateway preflight.
-databricks = ["databricks-sdk==0.167.0", "anyio>=4.5"]
 
 [project.scripts]
 crewkit = "crewkit.install:main"
@@ -94,10 +92,7 @@ ignore_missing_imports = true
 # Modules with errors from before mypy ran in CI; each comes off this list once it checks clean.
 [[tool.mypy.overrides]]
 module = [
-    "crewkit.builder", "crewkit.install", "crewkit.lint", "crewkit.migrate", "crewkit.plan_llm",
+    "crewkit.builder", "crewkit.install", "crewkit.lint", "crewkit.plan_llm",
     "crewkit.spec", "crewkit.stopline", "crewkit.update", "crewkit.usage",
 ]
 ignore_errors = true
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]  # examples/ and the crew scaffold carry tests of their own, run by tests/test_new.py

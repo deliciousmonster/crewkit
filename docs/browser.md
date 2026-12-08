@@ -1,10 +1,7 @@
 # The browser
 
-> Asked for by the owner on 2026-12-07. Ships in crewkit 0.51.0.
-
 Claude Code drives one browser: the Claude in Chrome extension, through its `mcp__claude-in-chrome__*` tools.
-Other assistants ship their own (OpenAI's ChatGPT extension, Gemini in Chrome, Perplexity's Comet browser), but
-none of them is a tool a Claude session can call, so a crew records only whether the owner has Claude in Chrome.
+Other assistants ship their own browser extensions, but none of them is a tool a Claude session can call, so a crew records only whether the owner has Claude in Chrome.
 
 Each workspace's `state/workspace.yaml` keeps the answer:
 

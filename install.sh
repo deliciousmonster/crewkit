@@ -3,7 +3,7 @@
 # it; it is short on purpose.
 #
 #   curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
-#   curl -fsSL .../install.sh | sh -s -- --home ~/crews --ref v0.22.0 --install-uv
+#   curl -fsSL .../install.sh | sh -s -- --home ~/crews --ref vX.Y.Z --install-uv
 #
 # What it does, and nothing else:
 #   1. checks for git, and for uv (https://docs.astral.sh/uv), which brings its own Python. Without uv it stops and
@@ -24,13 +24,23 @@ INSTALL_UV="${CREWKIT_INSTALL_UV:-}"
 
 say() { printf 'crewkit: %s\n' "$*"; }
 die() { printf 'crewkit: %s\n' "$*" >&2; exit 1; }
+usage() {  # piped to sh, the script has no file to print its own top from
+  cat <<'USAGE'
+usage: install.sh [--home <folder>] [--ref <tag or branch>] [--install-uv]
+  --home        the folder your crews live in (default: $CREWKIT_HOME, else ~/crewkit)
+  --ref         the crewkit release to install (default: the newest release tag)
+  --install-uv  run uv's own installer when uv is missing
+It clones crewkit, builds its environment and writes one launcher, ~/.local/bin/crewkit; run `crewkit` from your
+coding agent next.
+USAGE
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) [ $# -ge 2 ] || die "--home needs a folder"; HOME_DIR="$2"; shift 2 ;;
     --ref) [ $# -ge 2 ] || die "--ref needs a tag or branch"; REF="$2"; shift 2 ;;
     --install-uv) INSTALL_UV=1; shift ;;
-    -h|--help) sed -n '2,16p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) usage; exit 0 ;;
     *) die "unknown option $1 (see the top of install.sh)" ;;
   esac
 done

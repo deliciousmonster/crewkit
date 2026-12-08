@@ -15,11 +15,12 @@ def key_present(key_file: Path | None) -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY")) or bool(key_file and key_file.exists())
 
 
-def _pick(asked: str, has_key: bool) -> str:
-    """The backend for a valid CREW_LLM_BACKEND value; shared by backend() and crewkit.agent_sdk.resolve()."""
-    if asked != "auto":
-        return asked
-    return "api" if has_key else "plan"
+def pick(asked: str, has_key: bool) -> str:
+    """The backend an asked value bills, `api` or `plan`: auto takes the key when there is one. The one rule
+    llm.backend, crewkit.models.backend_for and crewkit.agent_sdk.resolve share; ValueError for any other value."""
+    if asked not in BACKENDS:
+        raise ValueError(f"backend `{asked}` is not one of {', '.join(BACKENDS)}")
+    return ("api" if has_key else "plan") if asked == "auto" else asked
 
 
 def asked_backend() -> str | None:
@@ -33,17 +34,10 @@ def asked_backend() -> str | None:
 
 
 def backend(key_file: Path | None = None) -> str:
-    asked = asked_backend() or "auto"
-    if asked not in BACKENDS:
-        raise SystemExit("CREW_LLM_BACKEND must be auto, api or plan")
-    return _pick(asked, key_present(key_file))
-
-
-def model_id(models: dict, tier: str) -> str:
-    """The model id a tier or model reference names for the crewai runtime (crewkit.models)."""
-    from crewkit import models as refs
-
-    return refs.resolve(models, tier, models["runtimes"]["crewai"]["provider"]).model
+    try:
+        return pick(asked_backend() or "auto", key_present(key_file))
+    except ValueError:
+        raise SystemExit("CREW_LLM_BACKEND must be auto, api or plan") from None
 
 
 def llm(models: dict, tier: str, key_file: Path | None = None):

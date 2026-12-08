@@ -6,9 +6,7 @@ from pathlib import Path
 
 import yaml
 
-
-def _load(path: Path) -> dict:
-    return yaml.safe_load(path.read_text()) if path.exists() else {}
+from crewkit import schema
 
 
 def _body(text: str) -> str:
@@ -37,8 +35,11 @@ class CrewConfig:
     tools: dict = field(init=False)
 
     def __post_init__(self):
+        loaded = schema.load(self.config_dir)
         for name in ("agents", "tasks", "crew", "models", "tools"):
-            setattr(self, name, _load(self.config_dir / f"{name}.yaml"))
+            if isinstance(loaded.get(name), yaml.YAMLError):
+                raise loaded[name]
+            setattr(self, name, loaded.get(name) or {})
 
     @property
     def inputs(self) -> list[str]:

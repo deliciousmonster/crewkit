@@ -34,7 +34,7 @@ Your tools: `Read`, `Grep`, `Glob`. The guard denies any other MCP tool, and any
   and raw output go under `<ws>/evidence/<date>/`, named rather than pasted.
 - `<ws>/state/` and `<ws>/journal/` are the Lead's; write only what your flow names.
 - Open every report, the first and each one after a continuation, with one line `Target: <target>`: the
-  posting, title or repository this report is about, as the Lead named it. The Lead reads that line, not the
+  item this report is about, as the Lead named it. The Lead reads that line, not the
   notification's title, which Claude Code fixed when you were spawned. If a continuation names a different
   target than the one you were spawned for, do the work, and say on the second line that you were spawned for
   <the first target>, so the Lead spawns a fresh agent next time.
@@ -43,8 +43,8 @@ Your tools: `Read`, `Grep`, `Glob`. The guard denies any other MCP tool, and any
   `$(...)` included; or the whole call runs as one `timeout <duration> sh -c '...'`. No Bash call detaches:
   no `nohup`, `setsid`, `disown`, `coproc` or `at`, no `&` without a later `wait` in the same command, scripts
   run by `sh -c`, `eval` or a here-document included, and no `docker run -d`, `docker compose up -d`,
-  `podman run -d`, `screen -dm` or `tmux new -d`. Docker work belongs to the soak procedure, which runs a
-  container in the foreground with `--rm` or stops it by name before its deadline. No
+  `podman run -d`, `screen -dm` or `tmux new -d`. Run a container in the foreground with
+  `--rm`, or stop it by name before its deadline. No
   Bash call holds an unbounded wait (`while true`, `while :`, `until false`, `sleep infinity`, `tail -f`,
   `yes`): a sampler loops on the work's pid (`while kill -0 $W`), and a stream belongs in Monitor, whose timeout_ms bounds it. The guard refuses any
   other shape, for every agent in every folder, and names the rewrite: `timeout <2x expected> sh -c '<work> > run.log 2>&1 & W=$!; while kill -0 $W 2>/dev/null; do <sample>; sleep 20; done; wait $W'`.

@@ -1,12 +1,10 @@
 # examplecrew's crew spec: the one source of its config and its frame. Edit it, then `crewkit spec generate`,
 # which writes src/examplecrew/config/, main.py, guard.py and the install tables from it; `crewkit spec generate
 # --check` (and the crew's contract test) fail when they differ.
-version: 2
 name: examplecrew
 skill: example
 purpose: 'A research desk for one owner: it reads the sources the owner names on a topic, writes a sourced brief, has
   it checked, and drafts the email that sends it.'
-install: {}
 config:
   agents:
     lead:
@@ -186,21 +184,6 @@ config:
     - path: briefs/
       kind: source
       by: The briefs, one file each, by date and topic.
-    - path: state/
-      kind: source
-      by: 'the Lead: what is true now, at each milestone'
-    - path: journal/
-      kind: source
-      by: 'every flow: one file a day'
-    - path: evidence/
-      kind: source
-      by: 'every flow: what each run read'
-    - path: knowledge/
-      kind: source
-      by: 'the ingest flow: notes and their sources'
-    - path: archive/
-      kind: source
-      by: 'the Lead: what it retires'
     workspace:
       resolve:
         owner: settings:owner.name

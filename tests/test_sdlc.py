@@ -335,7 +335,7 @@ class LintCodes(unittest.TestCase):
 
     def test_no_ticket(self):
         p = self.at("acceptance")
-        edit(p / "development.md", "tracker: none", "tracker: linear")
+        edit(p / "development.md", "tracker: none", "tracker: acme")
         self.assertEqual(codes(p)["no-ticket"], "warning")
 
     def test_shared_drift(self):

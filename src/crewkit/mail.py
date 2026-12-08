@@ -1,5 +1,5 @@
-"""Read the owner's mail over IMAP, read-only, with an app password kept in the macOS Keychain: for any crew whose
-workflow reads mail, instead of a Claude Gmail connector.
+"""Read the owner's Gmail mailbox over IMAP, read-only, with an app password kept in the macOS Keychain: for any crew
+whose workflow reads mail, instead of a Claude Gmail connector.
 
     <crew> mail [--ws <path>] setup --address A [--host H] | setup --stdin
                      record the account in the workspace settings' `mail:` block, ask for its app password in a macOS
@@ -15,7 +15,7 @@ workflow reads mail, instead of a Claude Gmail connector.
     <crew> mail disconnect     remove the password from the Keychain and the account from the settings
     <crew> mail forget         remove the password from the Keychain alone
 
-A crew adds its own commands over the same mailbox (employmentcrew's `pull` and `check`) by calling `main` with
+A crew adds its own commands over the same mailbox (a matcher over the inbox, say) by calling `main` with
 `extra`. No secret is ever written to a file: the settings hold the address alone, so the workspace can be committed
 or synced as it is. The mailbox is opened with EXAMINE and every body fetched with BODY.PEEK, so no message is marked
 read, moved or labelled. The Keychain item's service is `<crew>-mail`, its account the address. The app password is
@@ -35,38 +35,33 @@ import shutil
 import ssl
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-import yaml
 
-from crewkit.workspace import read_yaml
+from crewkit.workspace import read_yaml, set_block
 
-CREW = "crew"  # whose mail: the Keychain service and the messages name it; crew_main sets it from the crew's clone
-SETTINGS = Path("state") / "workspace.yaml"  # the workspace's settings file, from the layout's `settings` path
+@dataclass(frozen=True)
+class Box:
+    """Whose mailbox: the crew (it names the Keychain service and every message) and the workspace's settings file,
+    relative to the workspace (the layout's `settings` path). crew_main builds one from the crew's clone."""
+    crew: str
+    settings: Path = Path("state") / "workspace.yaml"
 
+    @property
+    def service(self) -> str:
+        return f"{self.crew}-mail"
 
-def configure(crew: str, settings: str | Path | None = None) -> None:
-    global CREW, SETTINGS
-    CREW = crew
-    if settings:
-        SETTINGS = Path(settings)
-
-
-def service() -> str:
-    return f"{CREW}-mail"
-
-
-def settings_file(ws: Path) -> Path:
-    return Path(ws) / SETTINGS
+    def settings_file(self, ws: Path) -> Path:
+        return Path(ws) / self.settings
 
 
 HOST, PORT = "imap.gmail.com", 993
 LIMIT = 200  # messages one search returns at most, newest kept
 PEEK = 32768  # bytes of each message read: its headers and the start of its body, enough for a snippet
 SNIPPET = 240
-BLOCK = re.compile(r"(?m)^mail:.*\n(?:(?:[ \t].*|[ \t]*)\n)*")
 FETCHED = re.compile(rb"X-GM-MSGID (\d+)|X-GM-THRID (\d+)|INTERNALDATE \"([^\"]+)\"")
 
 
@@ -76,60 +71,51 @@ class MailError(Exception):
 
 # ---- the account and its password
 
-def settings(ws: Path) -> dict:
+def settings(box: Box, ws: Path) -> dict:
     """workspace.yaml's `mail:`: source, address, host, port. MailError when it names none."""
-    cfg = (read_yaml(settings_file(ws)) or {}).get("mail") or {}
+    cfg = read_yaml(box.settings_file(ws)).get("mail") or {}
     if cfg.get("source") != "imap" or not cfg.get("address"):
-        raise MailError(f"this workspace reads no mail over IMAP; run `{CREW} mail setup --ws <ws> --address <address>`")
+        raise MailError(f"this workspace reads no mail over IMAP; run `{box.crew} mail setup --ws <ws> --address <address>`")
     return {"address": str(cfg["address"]), "host": str(cfg.get("host") or HOST), "port": int(cfg.get("port") or PORT)}
 
 
-def write_settings(ws: Path, address: str, host: str = HOST, port: int = PORT) -> None:
+def write_settings(box: Box, ws: Path, address: str, host: str = HOST, port: int = PORT) -> None:
     """Set workspace.yaml's `mail:` block, keeping every other line of the file as it was."""
-    path = settings_file(ws)
-    before = path.read_text() if path.is_file() else ""
-    block = ("mail:\n  source: imap\n"
-             f"  address: {address}\n  host: {host}\n  port: {port}\n")
-    m = BLOCK.search(before)
-    after = (before[:m.start()] + block + ("\n" if m.end() < len(before) else "") + before[m.end():] if m else
-             before.rstrip("\n") + "\n\n# How the crew reads the owner's mail: over IMAP with an app password kept in the "
-             f"Keychain\n# ({CREW} mail setup), instead of a Claude Gmail connector.\n" + block)
-    old, new = yaml.safe_load(before) or {}, yaml.safe_load(after) or {}
-    if {k: v for k, v in old.items() if k != "mail"} != {k: v for k, v in new.items() if k != "mail"}:
-        raise MailError("workspace.yaml would change outside `mail:`; nothing written")
-    path.write_text(after)
+    block = f"mail:\n  source: imap\n  address: {address}\n  host: {host}\n  port: {port}\n"
+    intro = ("\n# How the crew reads the owner's mail: over IMAP with an app password kept in the Keychain\n"
+             f"# ({box.crew} mail setup), instead of a Claude Gmail connector.\n")
+    try:
+        set_block(box.settings_file(ws), "mail", block, intro)
+    except ValueError as e:
+        raise MailError(str(e)) from None
 
 
-def clear_settings(ws: Path) -> bool:
+def clear_settings(box: Box, ws: Path) -> bool:
     """Empty workspace.yaml's `mail:`, keeping every other line; whether there was an account to remove."""
-    path = settings_file(ws)
-    before = path.read_text() if path.is_file() else ""
-    m = BLOCK.search(before)
-    if not m or not (yaml.safe_load(before) or {}).get("mail"):
+    if not read_yaml(box.settings_file(ws)).get("mail"):
         return False
-    after = before[:m.start()] + "mail:\n" + ("\n" if m.end() < len(before) else "") + before[m.end():]
-    old, new = yaml.safe_load(before) or {}, yaml.safe_load(after) or {}
-    if {k: v for k, v in old.items() if k != "mail"} != {k: v for k, v in new.items() if k != "mail"}:
-        raise MailError("workspace.yaml would change outside `mail:`; nothing written")
-    path.write_text(after)
+    try:
+        set_block(box.settings_file(ws), "mail", "mail:\n")
+    except ValueError as e:
+        raise MailError(str(e)) from None
     return True
 
 
-def has_password(address: str) -> bool:
-    return subprocess.run([_security(), "find-generic-password", "-s", service(), "-a", address],
+def has_password(box: Box, address: str) -> bool:
+    return subprocess.run([_security(), "find-generic-password", "-s", box.service, "-a", address],
                           capture_output=True).returncode == 0
 
 
-def status(ws: Path) -> dict:
+def status(box: Box, ws: Path) -> dict:
     """Whether the crew reads this workspace's mail directly: an account in workspace.yaml and its password in the
     Keychain. Logs in to nothing."""
     try:
-        cfg = settings(ws)
+        cfg = settings(box, ws)
     except MailError:
         return {"set": False, "summary": "Not connected: the crew reads mail through a Claude Gmail connector, if one is on."}
-    if not has_password(cfg["address"]):
+    if not has_password(box, cfg["address"]):
         return {"set": False, "summary": f"{cfg['address']} has no app password on this Mac; connect it again."}
-    return {"set": True, "summary": f"Connected: the crew reads job mail at {cfg['address']} directly, read-only."}
+    return {"set": True, "summary": f"Connected: the crew reads mail at {cfg['address']} directly, read-only."}
 
 
 def _security() -> str:
@@ -139,11 +125,11 @@ def _security() -> str:
     return found
 
 
-def password(address: str) -> str:
-    done = subprocess.run([_security(), "find-generic-password", "-s", service(), "-a", address, "-w"],
+def password(box: Box, address: str) -> str:
+    done = subprocess.run([_security(), "find-generic-password", "-s", box.service, "-a", address, "-w"],
                           capture_output=True, text=True)
     if done.returncode != 0:
-        raise MailError(f"no app password for {address} in the Keychain; run `{CREW} mail setup`")
+        raise MailError(f"no app password for {address} in the Keychain; run `{box.crew} mail setup`")
     return done.stdout.rstrip("\n")
 
 
@@ -153,12 +139,12 @@ DIALOG = ('text returned of (display dialog "Paste the app password for {address
           'buttons {{"Cancel", "Save"}} default button "Save")')
 
 
-def ask_password(address: str) -> str:
+def ask_password(box: Box, address: str) -> str:
     """The owner types it into a macOS dialog; it comes back to this process alone. Google shows app passwords in
     groups of four, so spaces are dropped."""
     if sys.platform != "darwin" or not shutil.which("osascript"):
         raise MailError("setup asks for the app password in a macOS dialog, and this isn't macOS")
-    script = DIALOG.format(address=address.replace("\\", "").replace('"', ""), title=f"{CREW}: connect mail")
+    script = DIALOG.format(address=address.replace("\\", "").replace('"', ""), title=f"{box.crew}: connect mail")
     done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     secret = re.sub(r"\s+", "", done.stdout)
     if done.returncode != 0 or not secret:
@@ -185,18 +171,18 @@ def _arg(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def store_password(address: str, secret: str) -> None:
+def store_password(box: Box, address: str, secret: str) -> None:
     """Into the Keychain through `security -i`, which reads its command on stdin, so the password never appears
     in a process's arguments."""
-    command = " ".join(["add-generic-password", "-U", "-s", _arg(service()), "-a", _arg(address),
-                        "-l", _arg(f"{CREW} mail ({address})"), "-w", _arg(secret)])
+    command = " ".join(["add-generic-password", "-U", "-s", _arg(box.service), "-a", _arg(address),
+                        "-l", _arg(f"{box.crew} mail ({address})"), "-w", _arg(secret)])
     done = subprocess.run([_security(), "-i"], input=command + "\n", capture_output=True, text=True)
     if done.returncode != 0 or done.stderr.strip():
         raise MailError("the Keychain didn't store the password")
 
 
-def forget(address: str) -> bool:
-    return subprocess.run([_security(), "delete-generic-password", "-s", service(), "-a", address],
+def forget(box: Box, address: str) -> bool:
+    return subprocess.run([_security(), "delete-generic-password", "-s", box.service, "-a", address],
                           capture_output=True).returncode == 0
 
 
@@ -282,10 +268,11 @@ def search(m, query: str, limit: int = LIMIT) -> list[dict]:
     return sorted(out, key=lambda r: r["date"])
 
 
-def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | None = None, prog: str | None = None) -> int:
+def main(box: Box, argv: list | None = None, ws_of: Callable | None = None, extra: dict | None = None,
+         prog: str | None = None) -> int:
     """`extra`: {command: (add_arguments(parser), run(m, ws, args) -> int)}, a crew's own commands over the mailbox."""
     extra = extra or {}
-    ap = argparse.ArgumentParser(prog=prog or f"{CREW} mail", description="Read the owner's mail over IMAP, read-only.")
+    ap = argparse.ArgumentParser(prog=prog or f"{box.crew} mail", description="Read the owner's mail over IMAP, read-only.")
     ap.add_argument("--ws", help="the workspace (default: found from the current folder)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("setup")
@@ -313,32 +300,32 @@ def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | 
             elif not a.address:
                 raise MailError("setup needs --address, or --stdin")
             else:
-                secret = ask_password(a.address)
+                secret = ask_password(box, a.address)
             m = connect({"address": a.address, "host": a.host, "port": PORT}, secret)  # a wrong one is never kept
-            store_password(a.address, secret)
-            write_settings(ws, a.address, a.host)
-            print(f"mail: {a.address} logs in; {SETTINGS.name} reads mail over IMAP from now on")
+            store_password(box, a.address, secret)
+            write_settings(box, ws, a.address, a.host)
+            print(f"mail: {a.address} logs in; {box.settings.name} reads mail over IMAP from now on")
             return 0
         if a.cmd == "status":
-            print(json.dumps(status(ws)))
+            print(json.dumps(status(box, ws)))
             return 0
         if a.cmd == "disconnect":
             try:
-                address = settings(ws)["address"]
+                address = settings(box, ws)["address"]
             except MailError:
                 print("mail: this workspace wasn't connected; nothing to do")
                 return 0
-            gone = forget(address)
-            clear_settings(ws)
+            gone = forget(box, address)
+            clear_settings(box, ws)
             print(f"mail: disconnected {address}; " + ("its password is gone from the Keychain. " if gone else "")
                   + "Revoke the app password in the Google account too, under Security, then App passwords.")
             return 0
-        cfg = settings(ws)
+        cfg = settings(box, ws)
         if a.cmd == "forget":
-            print(f"mail: the password for {cfg['address']} " + ("is gone from the Keychain" if forget(cfg["address"])
+            print(f"mail: the password for {cfg['address']} " + ("is gone from the Keychain" if forget(box, cfg["address"])
                                                                    else "wasn't in the Keychain"))
             return 0
-        m = connect(cfg, password(cfg["address"]))
+        m = connect(cfg, password(box, cfg["address"]))
         if a.cmd == "test":
             typ, data = m.select(f'"{all_mail(m)}"', readonly=True)
             print(f"mail: {cfg['address']} logs in; {int((data or [b'0'])[0] or 0)} messages, read-only")
@@ -361,14 +348,14 @@ def main(argv: list | None = None, ws_of: Callable | None = None, extra: dict | 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> mail`: the mailbox, with the layout's `mail.commands` added, each naming a pair
-    `(add_arguments(parser), run(m, ws, args) -> int)` (employmentcrew's `pull` and `check` over its inbox matcher)."""
+    `(add_arguments(parser), run(m, ws, args) -> int)` (a crew's own words over its inbox)."""
     from crewkit import rebuild
     from crewkit.home import crew_name
 
     spec = rebuild.crew_spec(root, prog)
-    configure(crew_name(Path(root)) or spec.crew, spec.layout.paths.get("settings"))
+    box = Box(crew_name(Path(root)) or spec.crew, Path(spec.layout.paths.get("settings") or Box.settings))
     try:
-        return main(argv, spec.root_of, rebuild.commands_of(spec.layout.data.get("mail")),
+        return main(box, argv, spec.root_of, rebuild.commands_of(spec.layout.data.get("mail")),
                     prog=f"{prog or spec.crew} mail")
     except MailError as e:
         raise SystemExit(f"mail: {e}")

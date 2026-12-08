@@ -239,7 +239,6 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
     ap.add_argument("--ws", help="the workspace (default: found from the current folder)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
-    sub.add_parser("questions")  # the name employmentcrew's console used first
     p = sub.add_parser("ask")
     p.add_argument("--about", required=True)
     p.add_argument("--question", required=True)
@@ -261,7 +260,7 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
     a = ap.parse_args(argv)
     try:
         store = store_of(a.ws)
-        if a.cmd in ("list", "questions"):
+        if a.cmd == "list":
             print(json.dumps(for_console(store)))
         elif a.cmd == "ask":
             print(ask(store, a.about, a.question, a.why, a.by))
@@ -280,7 +279,7 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> questions`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
-    each `function(argv, ws_of) -> int` (employmentcrew's `questions check`)."""
+    each `function(argv, ws_of) -> int` (a crew's own `questions check`, say)."""
     from crewkit import rebuild
 
     spec = rebuild.crew_spec(root, prog)
