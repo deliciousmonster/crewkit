@@ -1,19 +1,5 @@
-# The command words: one console script per crew, `<prog> <command> [args]`, built the same way for every crew
-# (crewkit's installer commands, crewkit's own `sdlc` and `wake`, then the crew's tools), and the words `crewkit`
-# answers without a crew clone (CLONELESS). Agents run a literal command every call rather
-# than keeping one in a shell variable, which zsh does not word-split. Standard library only: a crew's CLI imports
-# nothing it does not run, so `install` works before the crew's own dependencies do.
-#
-#   from crewkit import app
-#   COMMANDS = {"render": "examplecrew.render:main", "report": "examplecrew.tools.report"}
-#   def main(argv=None): return app.main("examplecrew", ROOT, COMMANDS, argv)
-#
-# A command's target is a module, run as __main__ with the arguments (its argparse reads them), or `module:attr`:
-# a click command or group (anything with .main), or a callable taking the argument list and returning an exit code.
-# A module with `crew_main(argv, root, prog)` (crewkit's flow, upload, usage, questions, mail, workspace, sdlc,
-# knowledge, credentials, browser) is called
-# with the crew's clone and command instead, since it reads the crew's spec, layout and skills. crewkit's commands run
-# under crewkit's names in every crew; a crew's own commands run its own code.
+# One console script per crew, `<prog> <command> [args]`. Standard library only, so `install` works before the
+# crew's own dependencies do. A target is a module run as __main__, or `module:attr`.
 import importlib
 import runpy
 import sys
@@ -24,14 +10,12 @@ INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "unins
              "lint": "Check every flow's **Tools:** line, and the crew's config against crewkit's schema."}
 CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console", "workspace": "crewkit.rebuild",
            "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions",
-           "mail": "crewkit.mail", "knowledge": "crewkit.knowledge",
-           "credentials": "crewkit.credentials", "browser": "crewkit.browser"}
+           "mail": "crewkit.mail", "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials",
+           "browser": "crewkit.browser"}
 # The words `crewkit` itself answers with no crew clone (crewkit.install.main).
 CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
              "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
-             "flow": "crewkit.flow", "onboard": "crewkit.onboard",
-             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials",
-             "browser": "crewkit.browser"}
+             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials", "browser": "crewkit.browser"}
 
 
 def table(commands: dict) -> dict:
@@ -59,8 +43,7 @@ def _code(e: SystemExit) -> int:
 
 
 def run(prog: str, name: str, target: str, args: list, root: Path | None = None) -> int:
-    """Run one command's target with its arguments; its exit code. A module runs as __main__ with `<prog> <name>`
-    as its program name, unless it is crewkit's own and has crew_main, which takes the crew's clone."""
+    """Run one command's target and return its exit code; a crewkit module with crew_main gets the crew's clone."""
     try:
         if ":" not in target:
             mod = importlib.import_module(target) if root is not None and target.startswith("crewkit.") else None
@@ -84,9 +67,8 @@ def run(prog: str, name: str, target: str, args: list, root: Path | None = None)
 
 
 def main(prog: str, root: Path, commands: dict, argv: list | None = None, default=None) -> int:
-    """`prog <command> [args]`. An installer command goes to crewkit.install for the crew at `root`; any other
-    command to its target. `default`, when given, takes every argument list that names no command (a path, a flag,
-    nothing), as a crew's headless run does; without it those print the usage."""
+    """`prog <command> [args]`. `default`, when given, takes any argument list that names no command (a crew's
+    headless run); without it those print the usage."""
     argv = sys.argv[1:] if argv is None else list(argv)
     word = argv[0] if argv else ""
     if word in INSTALLER:

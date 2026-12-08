@@ -44,9 +44,8 @@ def edicts() -> str:
 
 
 def header(name: str, description: str, tools: list | None, model_id: str) -> str:
-    """An agent file's frontmatter, then the primary edicts as the first text of its prompt. tools None leaves
-    the allowlist out: the subagent inherits the session's tools and the guard holds it to the policy's `tools`,
-    which a session reads fresh on every call."""
+    """An agent file's frontmatter, then the edicts; tools None omits the allowlist so the guard's policy, read
+    fresh on every call, governs instead."""
     return "\n".join(["---", f"name: {name}", f"description: {json.dumps(description, ensure_ascii=False)}",
                       *([f"tools: {', '.join(tools)}"] if tools is not None else []), f"model: {model_id}", "---", "",
                       edicts()])
@@ -59,10 +58,8 @@ def _rules(cap: dict, consequential_only: bool) -> list:
 
 def policy(tools: dict, agents: dict, record: dict, never: list, gated: str | None = None,
            parallel: dict | None = None) -> dict:
-    """The guard's policy: for each agent name (mapped to its role), the rules of capabilities the role does
-    not hold that are consequential (listed under `ask`, or in an outbound capability), less any rule a held
-    capability also grants, its tools, whether the role holds the `gated` capability, and how many copies of
-    itself it may run at once (`parallel`, role to a count; absent or 0, none); every bound tool; the never-list."""
+    """The guard's policy: per agent, the consequential rules its role doesn't hold, its tools, `gated` and
+    `parallel`; then every bound tool and the never-list."""
     out = {}
     for name, role in agents.items():
         held = {r for _, cap in capabilities(tools, role) for r in _rules(cap, False)}
@@ -75,16 +72,11 @@ def policy(tools: dict, agents: dict, record: dict, never: list, gated: str | No
     return {"record": record, "never": list(never), "bound": bound, "agents": out}
 
 
-# A background agent's notifications carry the description it was spawned with, and Claude Code keeps that label
-# for the agent's life: a SendMessage that continues it under a new target changes neither the label nor anything
-# crewkit can reach. An agent spawned for one target and continued for two more reports every notification under the
-# first target's name. What a crew can own is below: a label built the
-# same way every time, a Lead rule of one agent per target, and a first line in every report that names the target,
-# so the notification's body reads right even where its title cannot.
+# Claude Code keeps an agent's spawn description as its label for life, so a crew spawns one agent per target and
+# every report's first line names the target.
 
 def label(flow: str, target: str, width: int = 60) -> str:
-    """The Agent tool's description for one flow on one target, `Draft: Acme - Q3 report`: one line, at
-    most `width` characters, cut at a word where it must be cut."""
+    """The Agent tool's description for one flow on one target, `Draft: Acme - Q3 report`, cut at a word to `width`."""
     text = re.sub(r"\s+", " ", f"{flow.strip()}: {target.strip()}").strip()
     if len(text) <= width:
         return text

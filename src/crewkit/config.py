@@ -11,9 +11,7 @@ from crewkit import schema
 
 def _body(text: str) -> str:
     # A knowledge file may open with YAML frontmatter (summary, load_when); the text after it is the knowledge.
-    if text.startswith("---\n"):
-        return text.split("\n---\n", 1)[-1].lstrip("\n")
-    return text
+    return text.split("\n---\n", 1)[-1].lstrip("\n") if text.startswith("---\n") else text
 
 
 def _sections(text: str, headings: list[str]) -> str:

@@ -1,4 +1,5 @@
 # Checks a crew's tests run over its skill text, so an agent following it never builds a command it cannot run.
+import itertools
 import re
 from pathlib import Path
 
@@ -24,34 +25,21 @@ def check_skills(root) -> list:
             for n, line, why in aliases(p.read_text())]
 
 
-# A flow declares the tools it asks of the role that runs it on a `**Tools:**` line, each name in backticks:
-#
-#     **Tools:** `Read`, `Grep`, `Bash`
-#     **Tools (lead):** `WebSearch`, `mcp__claude-in-chrome__navigate`
-#     **Tools:** none.
-#
-# An unscoped line binds every role that runs the flow; `**Tools (<role>, ...):**` binds only the roles it names,
-# for the steps a flow gives one of them (the Lead's steps in a flow a subagent also follows). A declaration runs
-# on until a blank line, a list item, a heading or the next `**...:**` line. Prose is never read for tools.
+# A flow declares its tools on a `**Tools:**` line (`**Tools (<role>):**` binds only that role), each name in
+# backticks; it runs to a blank line, list item, heading or next `**...:**` line. Prose is never read for tools.
 TOOLS_LINE = re.compile(r"^\*\*Tools(?:\s*\(([^)]*)\))?:\*\*(.*)$")
 STOP = re.compile(r"^\s*$|^\s*(?:[-*+]|\d+\.)\s|^#|^\*\*[^*]+:\*\*")
 
 
 def flow_tools(text: str) -> tuple[dict, list]:
-    """({scope: [tool, ...]}, problems) for a flow's `**Tools:**` declarations. The scope is None for an
-    unscoped line, or a role's name; a problem is (line number, why). No declaration gives ({}, [])."""
+    """({scope: [tool, ...]}, [(line, why)]) for a flow's `**Tools:**` lines; scope None means every role."""
     lines, problems = text.splitlines(), []
     found: dict[str | None, list[str]] = {}
     for i, line in enumerate(lines):
         m = TOOLS_LINE.match(line.strip())
         if not m:
             continue
-        more = [m.group(2)]
-        for nxt in lines[i + 1:]:
-            if STOP.match(nxt):
-                break
-            more.append(nxt)
-        body = " ".join(more)
+        body = " ".join([m.group(2), *itertools.takewhile(lambda s: not STOP.match(s), lines[i + 1:])])
         names = re.findall(r"`([^`]+)`", body)
         if not names and not re.match(r"\s*none\b", body, re.I):
             problems.append((i + 1, "a **Tools:** line names no tool in backticks and does not say none"))
@@ -63,10 +51,8 @@ def flow_tools(text: str) -> tuple[dict, list]:
 
 
 def check_flow_tools(tools: dict, flows: dict, roles: list | None = None) -> list:
-    """Each tool a role's flows declare that the role does not hold in tools.yaml, as
-    `<role>: <flow file>: <tool> is not among the role's tools (...)`, plus each flow that is missing, declares
-    nothing, or scopes a line to a role not in `roles`. `flows` maps a role to its flow files (paths); `roles`
-    is every role the crew has (default: the roles in `flows`). Empty when every flow is covered."""
+    """Each tool a role's flows declare that tools.yaml doesn't give it, and each flow missing, declaring nothing,
+    or scoped to an unknown role."""
     known = set(roles if roles is not None else flows)
     out = []
     for role, paths in flows.items():
@@ -89,7 +75,6 @@ def check_flow_tools(tools: dict, flows: dict, roles: list | None = None) -> lis
 
 
 def flows_of(crew: dict, path: str, root=".") -> dict:
-    """{role: [flow file, ...]} from crew.yaml's `roles.<role>.claude_code.flows`, each name placed into `path`
-    (`skills/other/flows/{flow}.md`) under root."""
+    """{role: [flow file, ...]} from crew.yaml's `claude_code.flows`, each placed into `path` under root."""
     cc = {role: (spec or {}).get("claude_code") or {} for role, spec in (crew.get("roles") or {}).items()}
     return {role: [Path(root) / path.format(flow=f) for f in c["flows"]] for role, c in cc.items() if c.get("flows")}

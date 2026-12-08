@@ -1,25 +1,5 @@
-# Rebuild a crew's workspace from what its flows wrote. The crew's config/layout.yaml accounts for every file a
-# workspace can hold:
-#
-#   generate: [module:function, ...]   each returns {path: text or bytes} computed from the workspace: the derived
-#                                      files (the map in AGENTS.md, a table rebuilt from a log, a document rendered
-#                                      from the record). `map` names crewkit's own: the layout's map, rewritten.
-#   files: [{path: <glob>, kind: source | template | junk, by: <who writes it>}, ...]
-#                                      every other file, first match wins. `source` is what a flow wrote (`by` names
-#                                      the flow); `junk` is dropped. A file the crew's templates/workspace/ holds is
-#                                      kind template without a rule: the template starts it, a flow or the owner may
-#                                      edit it. `*` stays in one folder, `**` crosses them; junk rules match first.
-#
-#   workspace: {resolve: {field: "<path name or path>:<dotted key>"}, describe: module:function,
-#               commands: {word: module:function}}
-#                                      a folder is a started workspace once it holds the layout's settings file
-#                                      (paths.settings), which also finds it from any folder inside or from the folder
-#                                      that holds it (WorkspaceLayout.workspace_of); `resolve` names the fields
-#                                      `workspace resolve` reads out of it; `describe(ws, info)` adds a crew's own.
-#
-# `build` copies the sources into a new folder, adds the template files the workspace lacks, runs the generators in
-# order and writes the build record; a file no rule names stops a rebuild. `verify` builds twice into a scratch folder
-# (the sources linked, not copied) and passes when the second build changes nothing: the rebuild is a fixed point.
+# Rebuild a crew's workspace from its sources: config/layout.yaml classifies every file or names its generator.
+# `verify` builds twice and passes when the second build changes nothing: the rebuild is a fixed point.
 import argparse
 import contextlib
 import hashlib
@@ -33,6 +13,7 @@ import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as dist_version
 from pathlib import Path
@@ -49,8 +30,7 @@ KEEP = ("kept", "current")  # what a second build may report
 
 
 def glob_rx(pattern: str) -> re.Pattern:
-    """A path glob as a regex: `**/` any folders (or none), `**` anything, `*` and `?` within one name; a trailing `/`
-    means everything below."""
+    """A path glob as a regex: `**` crosses folders, `*` and `?` stay in one name, a trailing `/` means all below."""
     if pattern.endswith("/"):
         pattern += "**"
     out, i = "", 0
@@ -133,16 +113,13 @@ class Spec:
     def record(self) -> str:
         return str(self.layout.paths.get("build", "state/build.yaml"))
 
-    @property
+    @cached_property
     def template_files(self) -> set[str]:
-        if not hasattr(self, "_template"):
-            self._template = {str(f.relative_to(self.template)) for f in workspace.files_under(self.template)}
-        return self._template
+        return {str(f.relative_to(self.template)) for f in workspace.files_under(self.template)}
 
     def classify(self, rel: str) -> Rule | None:
         """The junk rules first, then a file the template holds (kind template), then the first rule that matches."""
-        junk = next((r for rx, r in self._rx if r.kind == "junk" and rx.match(rel)), None)
-        if junk:
+        if junk := next((r for rx, r in self._rx if r.kind == "junk" and rx.match(rel)), None):
             return junk
         if rel in self.template_files:
             return Rule(rel, "template", "templates/workspace")
@@ -162,8 +139,7 @@ def walk(ws: Path) -> list[str]:
 
 
 def commands_of(block: dict | None) -> dict:
-    """A layout block's `commands: {word: "module:function"}`, each resolved: the words a crew adds to one of
-    crewkit's commands (`workspace`, `questions`, `mail`) for its own code."""
+    """A layout block's `commands`, resolved: the words a crew adds to one of crewkit's commands."""
     return {str(k): resolve(str(v)) for k, v in ((block or {}).get("commands") or {}).items()}
 
 
@@ -180,10 +156,6 @@ def map_file(ctx: Ctx) -> dict:
     rel = str(lay.paths["map"])
     f = ctx.ws / rel
     return {rel: lay.map_text(f.read_text())} if f.is_file() else {}
-
-
-def _bytes(data) -> bytes:
-    return data if isinstance(data, bytes) else data.encode()
 
 
 def _place(src: Path, dst: Path, link: bool):
@@ -203,13 +175,6 @@ def _write(dst: Path, data: bytes):
     dst.write_bytes(data)
 
 
-def _same(path: Path, data: bytes) -> bool:
-    try:
-        return path.is_file() and path.read_bytes() == data
-    except OSError:
-        return False
-
-
 def record_text(spec: Spec) -> str:
     return ("# Written by the crew's `workspace rebuild`: the crew and release this folder was last built by, and the\n"
             "# functions that regenerate its derived files. Regenerated, never edited.\n"
@@ -217,15 +182,17 @@ def record_text(spec: Spec) -> str:
                              sort_keys=False, allow_unicode=True))
 
 
+def _classified(spec: Spec, files: list[str]) -> dict[str, tuple[str, Rule | None]]:
+    """{path: (kept | dropped | unclassified, rule)} by the layout's rules."""
+    return {rel: ("unclassified", None) if (r := spec.classify(rel)) is None
+            else ("dropped" if r.kind == "junk" else "kept", r) for rel in files}
+
+
 def build(source: Path, out: Path, spec: Spec, *, link: bool = False, strict: bool = True) -> dict:
-    """Build `out` from `source`; {path: (status, rule)}, status one of kept, current, refreshed, added, dropped,
-    unclassified. With `strict`, an unclassified file stops the build before anything is written."""
+    """Build `out` from `source` into {path: (status, rule)}; with `strict`, an unclassified file stops it first."""
     source, out = Path(source), Path(out)
     files = walk(source)
-    report: dict[str, tuple[str, Rule | None]] = {}
-    for rel in files:
-        rule = spec.classify(rel)
-        report[rel] = ("unclassified", None) if rule is None else ("dropped" if rule.kind == "junk" else "kept", rule)
+    report = _classified(spec, files)
     loose = [r for r, (s, _) in report.items() if s == "unclassified"]
     if strict and loose:
         raise ValueError(f"{len(loose)} file(s) no layout rule names, first {loose[0]}; run `workspace files` on it")
@@ -239,26 +206,25 @@ def build(source: Path, out: Path, spec: Spec, *, link: bool = False, strict: bo
         if rel not in present and (spec.classify(rel) or Rule(rel, "template")).kind != "junk":
             _write(out / rel, text.encode())
             report[rel] = ("added", Rule(rel, "template", "templates/workspace"))
+
+    def derive(rel: str, data: bytes, by: str):
+        try:
+            same = (source / rel).is_file() and (source / rel).read_bytes() == data
+        except OSError:
+            same = False
+        _write(out / rel, data)
+        report[rel] = (("current" if same else "refreshed") if rel in present else "added", Rule(rel, "derived", by))
+
     ctx = Ctx(out, spec)
     for ref in spec.generate:
         for rel, data in resolve(ref)(ctx).items():
-            data = _bytes(data)
-            was = report.get(rel, ("absent",))[0]
-            status = ("current" if _same(source / rel, data) else "refreshed") if rel in present else "added"
-            if was == "added" and status == "added":
-                status = "added"
-            _write(out / rel, data)
-            report[rel] = (status, Rule(rel, "derived", ref))
-    data = record_text(spec).encode()
-    status = ("current" if _same(source / spec.record, data) else "refreshed") if spec.record in present else "added"
-    _write(out / spec.record, data)
-    report[spec.record] = (status, Rule(spec.record, "derived", "crewkit.rebuild:record_text"))
+            derive(rel, data if isinstance(data, bytes) else data.encode(), ref)
+    derive(spec.record, record_text(spec).encode(), "crewkit.rebuild:record_text")
     return report
 
 
 def verify(source: Path, spec: Spec) -> tuple[dict, dict]:
-    """Build twice in a scratch folder, sources linked: (first report, second report). The workspace rebuilds
-    deterministically when the second report holds only kept and current files."""
+    """Build twice, sources linked; deterministic when the second report holds only kept and current files."""
     with tempfile.TemporaryDirectory(prefix="crewkit-rebuild-") as t:
         a, b = Path(t, "a"), Path(t, "b")
         first = build(source, a, spec, link=True, strict=False)
@@ -267,9 +233,7 @@ def verify(source: Path, spec: Spec) -> tuple[dict, dict]:
 
 
 def restart(source: Path, spec: Spec) -> list[str]:
-    """Start a fresh workspace from the template and the answers `source` holds; the fields that come out different
-    (none, when onboarding regenerates what this workspace was started with)."""
-
+    """Restart `source` from the template and its own answers; the fields that come out different."""
     if not onboard.writes(spec.layout.data):
         return []
     answers = onboard.extract(source, spec.layout.data, spec.template)
@@ -286,9 +250,8 @@ def apply(source: Path, spec: Spec) -> list[str]:
     """Rebuild in place: write each derived and template file that differs or is missing; sources and junk stay."""
     with tempfile.TemporaryDirectory(prefix="crewkit-rebuild-") as t:
         out = Path(t, "a")
-        first = build(source, out, spec, link=True, strict=False)
         done = []
-        for rel, (status, _) in sorted(first.items()):
+        for rel, (status, _) in sorted(build(source, out, spec, link=True, strict=False).items()):
             if status in ("refreshed", "added"):
                 _write(Path(source) / rel, (out / rel).read_bytes())
                 done.append(f"{status} {rel}")
@@ -296,16 +259,13 @@ def apply(source: Path, spec: Spec) -> list[str]:
 
 
 def describe(ws: Path, spec: Spec) -> dict:
-    """What `workspace resolve` prints: the folder, whether it is started (its settings file), how it is versioned, the
-    release that last built it, the fields the layout's `workspace.resolve` names, and the crew's own additions."""
-
+    """What `workspace resolve` prints: started or not, versioning, last release, resolved fields, crew additions."""
     ws = Path(ws)
     info: dict = {"workdir": str(spec.layout.workdir_of(ws)), "ws": str(ws), "exists": (ws / spec.marker).is_file(),
                   "crew": spec.crew, "version": spec.version, "built": spec.built(ws)}
     for name, ref in (spec.settings.get("resolve") or {}).items():
         file, _, field_ = str(ref).partition(":")
-        f = ws / spec.path(file)
-        doc = workspace.read_yaml(f)
+        doc = workspace.read_yaml(ws / spec.path(file))
         info[name] = onboard.get(doc, field_) if field_ else doc
     settings = ws / spec.path("settings")
     info["vcs"] = workspace.policy(ws, settings.parent)
@@ -323,13 +283,10 @@ def describe(ws: Path, spec: Spec) -> dict:
 
 
 def init(ws: Path, spec: Spec) -> dict:
-    """Start `ws` from the template, never overwriting (a folder not yet started gets the SDLC deliverables too),
-    then refresh its derived files: a rebuild right after changes nothing."""
-
+    """Start `ws` from the template without overwriting, then refresh its derived files so a rebuild changes nothing."""
     ws = Path(ws)
-    started = (ws / spec.marker).is_file()
-    written = workspace.init(spec.layout.workdir_of(ws), ws, spec.template, sdlc=not started)
-    done = apply(ws, spec)
+    written = workspace.init(spec.layout.workdir_of(ws), ws, spec.template, sdlc=not (ws / spec.marker).is_file())
+    done = apply(ws, spec)  # before describe, which reads the build record it writes
     return {**describe(ws, spec), "wrote": written, "derived": done}
 
 
@@ -359,8 +316,7 @@ def summary(report: dict, limit: int = 12) -> str:
 
 
 def import_ws(ws: Path, spec: Spec, sources: list[str], do: bool) -> str:
-    """`<crew> workspace import`: fold records kept elsewhere into the workspace (crewkit.gather). Commits nothing;
-    without `do`, only the plan."""
+    """Fold records kept elsewhere into the workspace (crewkit.gather); without `do`, only the plan."""
     planned = gather.plan(ws, sources)
     out = [gather.summary(planned)]
     if do:
@@ -386,13 +342,8 @@ def interview(argv: list[str], spec: Spec, ws: Path) -> int:
 
 
 def from_spec(ws: Path, spec: Spec, file: Path) -> int:
-    """Answer the onboarding interview from a workspace spec (the shape of state/onboard.yaml), each answer held to
-    the question's own check; then onboard. It walks the interview from its open question, so running it again
-    picks up where the last run stopped. A question the spec leaves out is asked as usual: its JSON is printed and
-    the exit code is 3. An answer the workspace already holds that the spec contradicts is reported, never
-    overwritten."""
-
-
+    """Answer the interview from a spec shaped like state/onboard.yaml, resuming at the open question; a question
+    the spec omits prints its JSON and exits 3, and a contradicted held answer is reported, never overwritten."""
     doc = yaml.safe_load(Path(file).read_text()) or {}
     if not isinstance(doc, dict):
         print(f"{file}: a workspace spec is a mapping, in the shape of state/onboard.yaml", file=sys.stderr)
@@ -485,7 +436,6 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         print(import_ws(ws, spec, a.sources, a.do))
         return 0
     if a.cmd in ("resolve", "init"):
-
         if a.cmd == "init":
             ws.mkdir(parents=True, exist_ok=True)
         print(json.dumps(describe(ws, spec) if a.cmd == "resolve" else init(ws, spec), indent=2, default=str))
@@ -493,7 +443,6 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
             return from_spec(ws, spec, Path(a.spec))
         return 0
     if a.cmd in ("onboard", "extract"):
-
         data = spec.layout.data
         if not onboard.writes(data):
             print(f"{spec.crew} names no onboarding fields (layout onboard.writes)", file=sys.stderr)
@@ -518,11 +467,9 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
               or "every answer was already in place")
         return 0
     if a.cmd == "files":
-        report = {rel: (("unclassified", None) if (r := spec.classify(rel)) is None else (r.kind, r)) for rel in walk(ws)}
-        loose = [p for p, (s, _) in report.items() if s == "unclassified"]
-        print(summary({p: (("dropped" if s == "junk" else "kept") if s != "unclassified" else s, r)
-                       for p, (s, r) in report.items()}, 10**9 if a.all else 12))
-        return 1 if loose else 0
+        report = _classified(spec, walk(ws))
+        print(summary(report, 10**9 if a.all else 12))
+        return 1 if any(s == "unclassified" for s, _ in report.values()) else 0
     if a.cmd == "verify":
         first, second = verify(ws, spec)
         print(f"{ws}\nfirst rebuild:  " + summary(first, 10**9 if a.all else 12))
@@ -542,7 +489,7 @@ def main(argv: list[str], spec: Spec, ws_of=None) -> int:
         print("standard: " + ("the map and CLAUDE.md hold crewkit's standard" if not off else
                               "leaves crewkit's standard:\n  " + "\n  ".join(off)))
         unclassified = any(s == "unclassified" for s, _ in first.values())
-        return 0 if not moved and not lost and not bad and not off and not unclassified else 1
+        return 1 if moved or lost or bad or off or unclassified else 0
     if a.cmd == "rebuild":
         report = build(ws, a.out.expanduser().resolve(), spec)
         print(f"{a.out}\n" + summary(report) + f"\ndigest {digest(a.out)}")

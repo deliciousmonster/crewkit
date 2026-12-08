@@ -1,15 +1,5 @@
-"""What a Lead has in flight in the background, and whether anything is armed to wake it (crewkit.agents.LEAD_WAKE).
-
-`stop <crew>` is a Claude Code Stop hook. It reads the session's transcript once, forward, and when background
-work is in flight with no wake cron armed it blocks the end of the turn once, naming the CronCreate to arm:
-
-    {"decision": "block", "reason": "1 in flight (Docker: run 2, agent, 5h13m) and nothing will wake you: ..."}
-
-When nothing is in flight and a wake cron lives, it prints a systemMessage naming the CronDelete. It prints
-nothing and exits 0 on every error, under stop_hook_active, and past its alarm. With `--workspace REL` it speaks
-only in a session whose cwd is at or under a folder holding REL. `check --session ID` prints one row per task in
-flight and exits 1 while any is silent or overdue. Standard library only.
-"""
+"""What a Lead has in flight in the background, and whether a cron is armed to wake it (crewkit.agents.LEAD_WAKE).
+`stop <crew>` is a Stop hook that blocks a turn's end once when work is in flight and nothing will wake it."""
 from __future__ import annotations
 
 import argparse
@@ -74,8 +64,7 @@ def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | Non
     if res.get("backgroundTaskId"):
         inp = use.get("input") or {}
         command = str(inp.get("command") or "")
-        limit = shell.deadline(command)
-        out = OUTPUT.search(text)
+        limit, out = shell.deadline(command), OUTPUT.search(text)
         return {"id": str(res["backgroundTaskId"]), "kind": "shell", "label": inp.get("description") or command[:60],
                 "started": at, "deadline": at + limit if limit else None, "path": out.group(1) if out else None}
     if res.get("status") == "async_launched" and (res.get("agentId") or res.get("taskId")):
@@ -189,8 +178,7 @@ def _mtime(path: str | None) -> float | None:
     if not path:
         return None
     try:
-        p = Path(path)
-        if not p.is_dir():
+        if not (p := Path(path)).is_dir():
             return p.stat().st_mtime
         return max([p.stat().st_mtime] + [f.stat().st_mtime for f in p.rglob("*") if f.is_file()])
     except OSError:
@@ -264,11 +252,9 @@ def check(argv: list[str]) -> int:
     ap.add_argument("--quiet-after", default=f"{QUIET_MINUTES}m")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    quiet = shell.seconds(a.quiet_after)
-    if quiet is None:
+    if (quiet := shell.seconds(a.quiet_after)) is None:
         ap.error(f"--quiet-after takes a duration such as 30m, not {a.quiet_after!r}")
-    path = usage.session_path(a.session)
-    if path is None:
+    if (path := usage.session_path(a.session)) is None:
         print(f"wake check: no single transcript for session {a.session!r}", file=sys.stderr)
         return 2
     now = time.time()

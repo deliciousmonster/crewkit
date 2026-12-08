@@ -1,5 +1,5 @@
 #!/bin/sh
-# crewkit's installer. crewkit is a command-line tool you drive through your coding agent. Read this before you run
+# crewkit's installer. crewkit is a command-line tool you drive through Claude Code. Read this before you run
 # it; it is short on purpose.
 #
 #   curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
@@ -30,8 +30,8 @@ usage: install.sh [--home <folder>] [--ref <tag or branch>] [--install-uv]
   --home        the folder your crews live in (default: $CREWKIT_HOME, else ~/crewkit)
   --ref         the crewkit release to install (default: the newest release tag)
   --install-uv  run uv's own installer when uv is missing
-It clones crewkit, builds its environment and writes one launcher, ~/.local/bin/crewkit; run `crewkit` from your
-coding agent next.
+It clones crewkit, builds its environment and writes one launcher, ~/.local/bin/crewkit; run `crewkit` from Claude
+Code next.
 USAGE
 }
 
@@ -120,7 +120,6 @@ case ":$PATH:" in
   *) say "$BIN is not on your PATH; add it to your shell profile (export PATH=\"$BIN:\$PATH\")" ;;
 esac
 
-say "installed. crewkit is a command-line tool you drive through your coding agent (Claude Code, Codex,"
-say "Cursor, opencode, Gemini CLI). Open the agent in any folder and paste this into it:"
+say "installed. crewkit is a command-line tool you drive through Claude Code. Open it in any folder and paste this:"
 # shellcheck disable=SC2016  # the backticks are text to paste, not a substitution
 printf '\n    Run `crewkit` and follow the next: lines it prints.\n\n'

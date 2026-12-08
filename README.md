@@ -15,7 +15,7 @@ You need:
 - macOS or Linux
 - git
 - [uv](https://docs.astral.sh/uv/) (the installer offers to install it)
-- a coding agent: Claude Code (where the guard is enforced), Codex, Cursor, opencode or Gemini CLI
+- Claude Code
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
@@ -120,16 +120,16 @@ workspaces.
 
 | Command | Flags and params | What it does |
 |---|---|---|
-| `crewkit` | `--crews <dir>` `--host <agent>` `--backend plan\|api\|auto` | Setup: the skill, prerequisites, where crews live, how headless runs bill |
+| `crewkit` | `--crews <dir>` `--backend plan\|api\|auto` | Setup: the skill, prerequisites, where crews live, how headless runs bill |
 | `crewkit list` | | Every crew, its release, and whether it's installed |
-| `crewkit install <owner/repo[@tag]>` | `--yes` `--host` `--force` | Clone, lint, test and install a crew |
-| `crewkit upgrade <crew>` | `--yes` `--now` `--host` | Move a crew to its newest release, rolled back if its tests fail |
-| `crewkit remove <crew>` | `--host` | Remove what install added; the folder stays |
+| `crewkit install <owner/repo[@tag]>` | `--yes` `--force` | Clone, lint, test and install a crew |
+| `crewkit upgrade <crew>` | `--yes` `--now` | Move a crew to its newest release, rolled back if its tests fail |
+| `crewkit remove <crew>` | | Remove what install added; the folder stays |
 | `crewkit home init\|sync` | | Keep the crews folder as your git repository, each crew pinned |
 | `crewkit interview run\|next\|answer\|status\|check <name>` | `--out <file>` `--seed <file>` `--agent` | Run an interview into a document |
 | `crewkit new [dir]` | `--spec <file>` `--name` `--skill` `--guide` `--no-git` | Generate a crew from a spec |
 | `crewkit spec check\|generate` | `--check` | Check a crew's spec, or regenerate the crew from it |
-| `crewkit tool add\|check`, `crewkit flow add`, `crewkit onboard add` | | Grow a crew: a tool, a flow, an onboarding question |
+| `crewkit tool check` | | Every command a crew's skills teach exists, and every command is taught |
 | `crewkit lint` | `--root <crew>` | Hold a crew to the schema and the standard |
 | `crewkit knowledge <action>` | `--ws <ws>` or `--crew <crew>` | Knowledge sources: `add`, `list`, `sync`, `check`, `guide` |
 | `crewkit credentials <action>` | `--ws <ws>` | Where keys live: `list`, `add`, `exec -- <cmd>`, `remove` |

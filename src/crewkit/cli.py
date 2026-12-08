@@ -1,9 +1,4 @@
-"""The command line every crew's main.py hands off to.
-
-    [--dry-run] <one value per crew.yaml input, in order> <task> [<task> ...]
-
---dry-run, or CREW_DRY_RUN=1, builds the crew and prints it without calling a model.
-"""
+"""The command line each crew's main.py hands off to: `[--dry-run] <inputs...> <task> [<task> ...]`."""
 import os
 import sys
 

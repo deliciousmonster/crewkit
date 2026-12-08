@@ -1,9 +1,5 @@
-"""The agent SDLC every crew follows: five deliverables per project, three owner gates, and a lint over them.
-
-The deliverables live in the workspace's `sdlc/` folder. A project is a folder holding `brief.md`: `sdlc/` itself, or
-`sdlc/<slug>/` when a workspace holds several. Everything here reads
-only the deliverables, never `journal/`, `evidence/` or `archive/`, so it costs the same in any size of workspace.
-"""
+"""The agent SDLC: five deliverables per project, three owner gates, and a lint over them.
+Reads only the deliverables, never journal/, evidence/ or archive/."""
 from __future__ import annotations
 
 import os
@@ -21,7 +17,7 @@ STAGES = ("brief", "interview", "requirements", "design", "development", "accept
 GATES = {"requirements": "G1", "design": "G2", "acceptance": "G3"}
 DELIVERABLES = ("brief.md", "interview.md", "requirements.md", "design/index.md", "design/feedback.md", "development.md")
 HISTORY = ("journal", "evidence", "archive")
-FOLDER = "sdlc"  # the workspace's folder for the deliverables
+FOLDER = "sdlc"
 SDLC_MAP = {
     "sdlc/brief.md": "The owner's narrative of what to deliver: informal requirements, sources, outputs, constraints.",
     "sdlc/interview.md": "The agent's questions and the owner's quoted answers, one Q-n entry each.",
@@ -78,7 +74,6 @@ def applies_values(raw: object) -> set[str]:
 
 class Set:
     """One project's deliverables, each read once."""
-
     def __init__(self, project: Path):
         self.root = Path(project)
         read = lambda rel: Doc.read(self.root / rel)
@@ -209,9 +204,9 @@ def where(project: Path) -> str:
 
 def left_out(s: Set) -> str:
     """A clause naming how many musts the `applies` setting leaves out, or nothing when it leaves none."""
-    if not (out := s.musts(applying=False)):
-        return ""
-    return f"; {len(out)} must requirement(s) left out by `applies: {', '.join(sorted(s.covers() or ()))}` in {where(s.root)}development.md"
+    out = s.musts(applying=False)
+    return (f"; {len(out)} must requirement(s) left out by `applies: {', '.join(sorted(s.covers() or ()))}` in "
+            f"{where(s.root)}development.md") if out else ""
 
 
 def status(project: Path) -> Status:
@@ -223,17 +218,13 @@ def status(project: Path) -> Status:
 
 def scaffold(project: Path, profile: str = "full") -> list[str]:
     """Write each missing deliverable from the templates; never overwrites. Returns the paths written."""
-    written = []
-    for rel in DELIVERABLES:
-        dst = Path(project) / rel
-        if dst.exists():
-            continue
+    written = [rel for rel in DELIVERABLES if not (Path(project) / rel).exists()]
+    for rel in written:
         text = template_text(rel)
-        if rel == "brief.md" and profile != "full":
+        if rel == "brief.md":
             text = re.sub(r"(?m)^profile: full", f"profile: {profile}", text)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_text(text, encoding="utf-8")
-        written.append(rel)
+        (Path(project) / rel).parent.mkdir(parents=True, exist_ok=True)
+        (Path(project) / rel).write_text(text, encoding="utf-8")
     return written
 
 
@@ -271,7 +262,15 @@ def approve(project: Path, gate: str, by: str, words: str, kind: str = "approved
         raise Refused(f"requirements: approved at rev {rev}; a change goes through `sdlc change` and `sdlc approve CR-<n>`")
     _ready(s, gate)
     if gate == "requirements":
-        _check_requirements(s)
+        reqs = s.reqs()
+        if not reqs:
+            raise Refused("requirements: no REQ entries to approve")
+        if gaps := [i for i in s.musts() if not (reqs[i].get("success") and reqs[i].get("acceptance"))]:
+            raise Refused(f"requirements: must entries without Success or Acceptance: {', '.join(gaps)}")
+        listed = (s.requirements.section("Assumptions") or "") if s.requirements else ""
+        hidden = [i for i, f in reqs.items() if f.get("source", "").strip("` ").startswith("assumed") and i not in listed]
+        if hidden:
+            raise Refused(f"requirements: assumed entries not listed under Assumptions and open items: {', '.join(hidden)}")
     doc = s.doc(gate)
     assert doc is not None  # _ready's lint requires it
     text = set_meta(doc.text, "status", "accepted" if gate == "acceptance" else "approved")
@@ -286,13 +285,10 @@ ANSWER_STATES = ("answered", "deferred")
 
 
 def questions(project: Path) -> list[dict]:
-    """interview.md's questions in the console's shape (crewkit.console): id, topic, the question, notes (its
-    options and the agent's proposed answer), the answer with when and by whom, and the state."""
+    """interview.md's questions in crewkit.console's shape: id, topic, question, notes, answer and state."""
     doc = Doc.read(Path(project) / "interview.md")
     out = []
-    for e in doc.entries() if doc else []:
-        if not e.id.startswith("Q-"):
-            continue
+    for e in [e for e in doc.entries() if e.id.startswith("Q-")] if doc else []:
         f = e.fields
         answered, _, by = f.get("answered", "").partition(" ")
         notes = [f"Likely answers: {f['options']}"] if f.get("options") else []
@@ -305,8 +301,7 @@ def questions(project: Path) -> list[dict]:
 
 def answer(project: Path, qid: str, words: str, by: str = "owner", state: str = "answered",
            today: date | None = None) -> Path:
-    """Record the owner's answer to one interview.md question: `Answer` (their words, quoted, on one line),
-    `Answered` (the date and who), `State`. `deferred` keeps the question for later and needs no words."""
+    """Record the owner's answer to an interview.md question; `deferred` keeps it for later and needs no words."""
     if not re.fullmatch(r"Q-\d+", qid):
         raise Refused(f"{qid!r} is not a question id (Q-<n>)")
     if state not in ANSWER_STATES:
@@ -327,19 +322,6 @@ def answer(project: Path, qid: str, words: str, by: str = "owner", state: str = 
     values["State"] = state
     path.write_text(set_fields(doc.text, qid, values), encoding="utf-8")
     return path
-
-
-def _check_requirements(s: Set) -> None:
-    reqs = s.reqs()
-    if not reqs:
-        raise Refused("requirements: no REQ entries to approve")
-    gaps = [i for i in s.musts() if not (reqs[i].get("success") and reqs[i].get("acceptance"))]
-    if gaps:
-        raise Refused(f"requirements: must entries without Success or Acceptance: {', '.join(gaps)}")
-    listed = (s.requirements.section("Assumptions") or "") if s.requirements else ""
-    hidden = [i for i, f in reqs.items() if f.get("source", "").strip("` ").startswith("assumed") and i not in listed]
-    if hidden:
-        raise Refused(f"requirements: assumed entries not listed under Assumptions and open items: {', '.join(hidden)}")
 
 
 def _approve_change(s: Set, cr: str, by: str, words: str, kind: str) -> Path:
@@ -379,8 +361,7 @@ def change(project: Path, title: str, affects: list[str], why: str = "", by: str
     cr = f"CR-{max(ids, default=0) + 1:03d}"
     entry = (f"\n### {cr} {title}\n- What: {title}\n- Why: {why}\n- Requested by: {by}\n"
              f"- Affects: {', '.join(affects)}\n- Status: proposed\n")
-    m = re.search(r"(?m)^## +Sign-off", doc.text)
-    pos = m.start() if m else len(doc.text)
+    pos = m.start() if (m := re.search(r"(?m)^## +Sign-off", doc.text)) else len(doc.text)
     doc.path.write_text(doc.text[:pos].rstrip("\n") + "\n" + entry + "\n" + doc.text[pos:], encoding="utf-8")
     return cr
 
@@ -395,19 +376,9 @@ def md_files(ws: Path):
 EDGE = r"(?<![\w./~-]){}(?![\w-]|\.[\w-])"  # a whole path: not another path's tail nor a longer name's start; a period ends it
 
 
-def _move(folder: Path, src: Path, dst: Path, tracked: bool) -> None:
-    """Move a file: `git mv` for a tracked one, so the index follows; else a rename."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if tracked:
-        subprocess.run(["git", "-C", str(folder), "mv", str(src.relative_to(folder)), str(dst.relative_to(folder))],
-                       check=True)
-    else:
-        src.rename(dst)
-
-
 def retire(ws: Path, paths: list[str]) -> list[str]:
-    """Move draft-source files to archive/pre-sdlc/, rewrite references outside journal/, evidence/ and archive/, and log
-    each move in archive/path-moves.md. Refuses, moving nothing, when a target exists or a path is outside ws."""
+    """Move draft-source files to archive/pre-sdlc/, rewrite references and log each move. Refuses, moving
+    nothing, when a target exists or a path is outside ws."""
     ws = Path(ws).resolve()
     moves = []
     for p in paths:
@@ -419,8 +390,13 @@ def retire(ws: Path, paths: list[str]) -> list[str]:
             raise Refused(f"retire: archive/pre-sdlc/{rel} exists")
         moves.append((rel, f"archive/pre-sdlc/{rel}"))
     folder = Path(git(ws, "rev-parse", "--show-toplevel") or ws)
-    for old, new in moves:
-        _move(folder, ws / old, ws / new, bool(git(ws, "ls-files", "--", old)))
+    for old, new in moves:  # `git mv` for a tracked file, so the index follows
+        (ws / new).parent.mkdir(parents=True, exist_ok=True)
+        if git(ws, "ls-files", "--", old):
+            subprocess.run(["git", "-C", str(folder), "mv", str((ws / old).relative_to(folder)),
+                            str((ws / new).relative_to(folder))], check=True)
+        else:
+            (ws / old).rename(ws / new)
     # A reference is the retired file's path from the workspace, from the folder that holds it, or absolute.
     spellings = {f"{base}{old}": f"{base}{new}" for old, new in moves for base in ("", f"{ws.name}/", f"{ws}/")}
     rx = re.compile(EDGE.format("(?:" + "|".join(map(re.escape, sorted(spellings, key=len, reverse=True))) + ")"))
@@ -440,15 +416,13 @@ def retire(ws: Path, paths: list[str]) -> list[str]:
 
 def line(ws: Path) -> str:
     """One line for a SessionStart hook: each project's stage and next gate."""
-    found = projects(ws)
-    if not found:
+    if not (found := projects(ws)):
         return "sdlc: no sdlc/brief.md in this workspace; `sdlc init` starts one."
     return " | ".join(f"sdlc {p.name if p != Path(ws) / FOLDER else 'project'}: {Set(p).stage()}; next: {next_gate(p)}" for p in found)
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    """`<crew> sdlc ...`: crewkit's own command, with its arguments and exit codes. After `init`, the workspace's map
-    is rendered afresh through the crew's layout, so the deliverables it wrote are mapped."""
+    """`<crew> sdlc ...`. After `init` the workspace map is rendered afresh, so the new deliverables are mapped."""
     from crewkit import rebuild
     from crewkit.sdlc import __main__ as cli
 
@@ -463,9 +437,8 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
         return code
     if code or a.cmd != "init":
         return code
-    lay = spec.layout
     ws = spec.root_of(a.ws)
-    print(f"map: {ws / lay.paths['map']} " + ("refreshed" if lay.write_map(ws) else "current"))
+    print(f"map: {ws / spec.layout.paths['map']} " + ("refreshed" if spec.layout.write_map(ws) else "current"))
     return code
 
 

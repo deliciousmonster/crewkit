@@ -1,19 +1,5 @@
-"""Private terms kept out of a public repository: a scan of its tracked files against a denylist kept outside it, and
-a structural check that needs no list (home-directory paths and real-looking email addresses).
-
-The list is `$CREWKIT_PRIVATE_TERMS` or `~/.config/crewkit/private-terms`: one case-insensitive regex per line, `#`
-comments and blank lines ignored. A hit prints as `path:line` with the term's line number in the list, never the
-term, so a failing log does not leak what it protects; a file whose name holds a term prints as `file #N`, its
-index in `git ls-files`.
-
-The structural check skips what `.crewkit-allow` at the repository root allows: one case-insensitive regex per
-line, searched in each address or path found, for the public addresses a repository's own mechanism names. It never
-applies to the private terms. A `noreply` or `no-reply` address needs no entry. A crew's test is three lines:
-
-    class PrivateTerms(unittest.TestCase):
-        def test_clean(self):
-            denylist.assert_clean(self, ROOT)
-"""
+"""Scan a repository's tracked files for private terms, plus home paths and real-looking emails.
+A hit prints the term's line number in the list, never the term, so a failing log leaks nothing."""
 from __future__ import annotations
 
 import argparse
@@ -103,17 +89,17 @@ def _lines(root: Path, files: list[tuple[str, str, list[Hit]]]):
 def scan(root: Path, terms: Terms) -> list[Hit]:
     """Hits in file names and file contents; a path whose name holds a term is never printed."""
     files = _files(Path(root), terms)
-    named = [h for _, _, hits in files for h in hits]
-    return named + [Hit(label, n, f"term {t}") for label, n, text in _lines(Path(root), files) for t, rx in terms if rx.search(text)]
+    return [h for _, _, hits in files for h in hits] + [Hit(label, n, f"term {t}")
+                                                        for label, n, text in _lines(Path(root), files)
+                                                        for t, rx in terms if rx.search(text)]
 
 
 def structural(root: Path, terms: Terms | None = None, allow: Terms | None = None,
                used: set[int] | None = None) -> list[Hit]:
-    """Home-directory paths and email addresses outside the example, noreply and allowed ones; needs no list.
-    Each allow line that let something through is added to `used`."""
+    """Home paths and email addresses not example, noreply or allowed; each allow line that matched goes in `used`."""
     used = set() if used is None else used
 
-    def allowed(found: str) -> bool:
+    def allowed(found: str) -> bool:  # a set, not any(), so every allow line that matches is marked used
         lines = {n for n, rx in allow or [] if rx.search(found)}
         used.update(lines)
         return bool(lines)
@@ -121,7 +107,6 @@ def structural(root: Path, terms: Terms | None = None, allow: Terms | None = Non
     hits = []
     files = [f for f in _files(Path(root), terms or []) if f[0] != ALLOW]  # its own entries would mark it used
     for label, n, text in _lines(Path(root), files):
-        # lists, not generators, so every allow line that matches is marked used
         if any(m.group(1).lower() not in HOME_OK and not allowed(m.group(0)) for m in HOME.finditer(text)):
             hits.append(Hit(label, n, "home path"))
         if any(not (EMAIL_OK.search(m.group(2)) or NOREPLY.fullmatch(m.group(1)) or allowed(m.group(0)))

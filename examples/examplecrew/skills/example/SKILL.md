@@ -13,7 +13,7 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 1. Run `examplecrew workspace resolve [<ws>]`. When `exists` is false, start it: `examplecrew workspace init <ws>`,
    then relay the onboarding interview: `examplecrew workspace interview <ws> next` prints the next question as
    JSON; ask it with AskUserQuestion (its default first, marked "(Recommended)"), then `examplecrew workspace
-   interview <ws> answer <id> "<answer>"` until `next` prints `done`, and `examplecrew workspace onboard <ws>`
+   interview <ws> answer <id> "<answer>"` until `next` prints `{"done": true}`, and `examplecrew workspace onboard <ws>`
    writes the answers into the workspace. When `built` is older than `version`, run `examplecrew workspace apply <ws>`
    first.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.

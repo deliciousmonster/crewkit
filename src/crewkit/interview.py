@@ -1,40 +1,5 @@
-"""An interview as data: a YAML file of questions that a function asks, checks and records, and that calls a model
-only where a question says to.
-
-    interview: crew                       its name
-    questions:
-      - id: purpose                       unique in the interview
-        fills: purpose                    the dotted path in the output document its answer goes to
-        type: text                        text, choice, multi, bool, number, cron, path, list or yaml
-        ask: What should the crew do?     the question; {a.b} interpolates an earlier answer
-        why: It opens the crew's skill.   what the answer is for
-        needs: [name]                     questions answered first
-        when: {set: connections}          ask only when true: set, unset, equals, all, any, or a function
-        options: [..]                     the choices (choice, multi), each a value or {value, label, description}
-        default: ..                       the recommended answer, offered first
-        answer: ..                        produce the answer instead of asking
-        check: {fn: crew_name}            a function returning the problems with an answer
-        confirm: true                     show a produced answer: accept it, edit it, or redo it with a note
-        optional: true                    a text question a blank answer settles (it writes nothing)
-        inputs: [notes.md]                files an inference may read, relative to the output's folder
-
-Any of `options`, `default` and `answer` is a literal, a registered function (`{fn: name, args: {..}}`, or
-`{fn: "module:function"}` for one a crew supplies) or an inference (`{infer: <model ref>, prompt: <text or a file
-beside the interview>}`). An inference is one call with no tools (crewkit.models.run), billed as `crewkit setup`
-recorded, and sees only the question, the answers so far and the declared inputs. Its reply must parse as the
-question's type and pass its check; it is retried once with the problems in its prompt, then asked as an ordinary
-question with the failed draft as its default.
-
-The record of an interview is `<out stem>.answers.yaml` beside its output: each answer with where it came from
-(answered, default, derived, inferred, inferred+edited, agent) and, for an inference, the model and a hash of its
-prompt. The output is rebuilt from the record on every write, so the same answers give the same bytes, and a lost
-session resumes where it stopped. A `seed` document (an earlier output, or a spec read from an existing crew) fills
-what it holds, and those questions are skipped.
-
-Three channels drive the same engine: `run` (a terminal), `next` and `answer` (JSON, for an agent to relay each
-question to the owner), and the console. With `agent=True` an inference is handed to the caller as a draft request
-instead of calling a model, and the same check gates what comes back.
-"""
+"""An interview as data: a YAML file of questions a function asks, checks and records, calling a model only where told.
+Answers go to `<out stem>.answers.yaml` and the output is rebuilt from it, so a lost session resumes."""
 from __future__ import annotations
 
 import argparse
@@ -82,8 +47,6 @@ def function(name: str):
     return wrap
 
 
-# ---- paths in a document ---------------------------------------------------------------------------------------------
-
 def is_set(value: Any) -> bool:
     return value is not None and value != "" and value != [] and value != {}
 
@@ -97,8 +60,6 @@ def show(value: Any) -> str:
 def interpolate(text: str, doc: dict) -> str:
     return SLOT.sub(lambda m: show(get(doc, m.group(1), m.group(0))), text)
 
-
-# ---- loading and checking an interview -------------------------------------------------------------------------------
 
 def find(name: str | Path, roots: list[Path] | None = None) -> Path:
     """An interview by path, or by name in `roots` and crewkit's own interviews/ folder."""
@@ -119,14 +80,6 @@ def load(path: Path) -> dict:
     return data
 
 
-def _value_form(found: list[str], where: str, value: Any) -> None:
-    if isinstance(value, dict) and ("fn" in value or "infer" in value):
-        if "fn" in value and not isinstance(value["fn"], str):
-            found.append(f"{where}.fn: a function's name")
-        if "infer" in value and not isinstance(value.get("prompt"), str):
-            found.append(f"{where}: an inference needs `prompt`")
-
-
 def check(spec: dict, base: Path | None = None) -> list[str]:
     """Every way the interview is malformed, as `where: why`; empty when it can run."""
     found: list[str] = []
@@ -140,7 +93,6 @@ def check(spec: dict, base: Path | None = None) -> list[str]:
         if not isinstance(qid, str) or not ID.match(qid):
             found.append(f"{where}.id: lowercase letters, digits, _ . -")
             continue
-        where = qid
         if qid in ids:
             found.append(f"{qid}: id used twice")
         ids.append(qid)
@@ -151,11 +103,14 @@ def check(spec: dict, base: Path | None = None) -> list[str]:
             found.append(f"{qid}.type: one of {', '.join(TYPES)}")
         if "answer" not in q and not q.get("ask"):
             found.append(f"{qid}: needs `ask`, or `answer` to produce it")
-        if q.get("type") in ("choice",) and "options" not in q:
+        if q.get("type") == "choice" and "options" not in q:
             found.append(f"{qid}: a choice needs `options`")
         for k in ("options", "default", "answer", "check", "when"):
-            if k in q:
-                _value_form(found, f"{qid}.{k}", q[k])
+            v = q.get(k)
+            if isinstance(v, dict) and "fn" in v and not isinstance(v["fn"], str):
+                found.append(f"{qid}.{k}.fn: a function's name")
+            if isinstance(v, dict) and "infer" in v and not isinstance(v.get("prompt"), str):
+                found.append(f"{qid}.{k}: an inference needs `prompt`")
         for k in ("options", "default", "answer"):
             v = q.get(k)
             if isinstance(v, dict) and isinstance(v.get("fn"), str) and ":" not in v["fn"] and v["fn"] not in FUNCTIONS:
@@ -169,8 +124,6 @@ def check(spec: dict, base: Path | None = None) -> list[str]:
                 found.append(f"{qid}.needs: `{need}` is not an earlier question")
     return found
 
-
-# ---- answers ---------------------------------------------------------------------------------------------------------
 
 def options_of(raw: Any) -> list[dict]:
     out = []
@@ -213,7 +166,7 @@ def parse(q: dict, raw: Any, options: list[dict] | None = None) -> tuple[Any, li
         return None, [f"one of: {', '.join(show(v) for v in values)}"]
     if kind in ("multi", "list"):
         if isinstance(raw, str):
-            loaded = yaml.safe_load(raw) if raw.strip() else []
+            loaded = yaml.safe_load(raw) if raw.strip().lower() not in ("", "none") else []  # "none is fine"
             raw = loaded if isinstance(loaded, list) else [s.strip() for s in raw.split(",") if s.strip()]
         if raw is None:
             raw = []
@@ -254,8 +207,6 @@ def parse(q: dict, raw: Any, options: list[dict] | None = None) -> tuple[Any, li
     return None, [f"unknown type {kind}"]
 
 
-# ---- the engine ------------------------------------------------------------------------------------------------------
-
 @dataclass
 class Ctx:
     """What a function or an inference sees."""
@@ -275,8 +226,7 @@ def model_infer(ref: str, prompt: str) -> str:
 
 
 class Replay:
-    """Inference replies kept by the hash of their prompt: replayed when present, recorded through `infer` when not
-    (or refused, with `strict`). The same interview, answers and replies then give the same output."""
+    """Inference replies kept by prompt hash and replayed, so the same interview and answers give the same output."""
 
     def __init__(self, path: Path, infer: Infer | None = None, strict: bool = False):
         self.path, self.infer, self.strict = Path(path), infer, strict
@@ -324,7 +274,6 @@ class Interview:
         self.record.setdefault("answers", {})
         self.record.setdefault("pending", {})
 
-    # the document the answers make
     def doc(self) -> dict:
         doc = copy.deepcopy(self.record.get("seed") or {})
         for q in self.questions:
@@ -338,7 +287,6 @@ class Interview:
         _atomic(self.out, yaml.safe_dump(self.doc(), sort_keys=False, allow_unicode=True, width=120))
         _atomic(self.record_path, yaml.safe_dump(self.record, sort_keys=False, allow_unicode=True, width=120))
 
-    # values: literal, function or inference
     def resolve(self, q: dict, value: Any, doc: dict, note: str = "") -> tuple[Any, dict]:
         """(value, provenance) of one parameter."""
         if isinstance(value, dict) and "fn" in value:
@@ -415,19 +363,19 @@ class Interview:
                 return any(self.when(c, doc, q) for c in cond["any"])
         raise InterviewError(f"{q['id']}.when: set, unset, equals, all, any or fn")
 
-    # the loop
+    def _open(self, doc: dict):
+        return (q for q in self.questions if q["id"] not in self.record["answers"]
+                and not is_set(get(doc, q["fills"])) and self.when(q.get("when"), doc, q))
+
     def open(self) -> list[dict]:
         """The questions still to settle, in order, without producing anything."""
-        doc = self.doc()
-        return [q for q in self.questions if q["id"] not in self.record["answers"]
-                and not is_set(get(doc, q["fills"])) and self.when(q.get("when"), doc, q)]
+        return list(self._open(self.doc()))
 
     def step(self) -> dict | None:
         """Settle every question that needs no one, and return the next that does, or None when all are done."""
         while True:
             doc = self.doc()
-            q = next((q for q in self.questions if q["id"] not in self.record["answers"]
-                      and not is_set(get(doc, q["fills"])) and self.when(q.get("when"), doc, q)), None)
+            q = next(self._open(doc), None)
             if q is None:
                 self.record["pending"] = {}
                 self.write()
@@ -468,27 +416,26 @@ class Interview:
                 return pend
             if prov["source"] == "inferred":
                 d, errs = parse(q, d, pend.get("options"))
-                if errs:
-                    d = None
+                d = None if errs else d
             if d is not None:
-                pend["default"] = d
-                pend["default_prov"] = prov
+                pend |= {"default": d, "default_prov": prov}
         return pend
 
     def produce(self, q: dict, doc: dict, options: list[dict] | None, note: str = "") -> tuple[Any, dict, list[str]]:
         raw, prov = self.resolve(q, q["answer"], doc, note)
-        value, errors = parse(q, raw, options)
-        if not errors:
-            errors = self.problems(q, value, doc)
+        value, errors = self._judge(q, raw, options, doc)
         if errors and prov["source"] == "inferred":
             retry = (note + "\n\n" if note else "") + "Your last reply had these problems; fix them:\n" + \
                 "\n".join(f"- {e}" for e in errors) + f"\n\nYour last reply:\n\n{show(raw)}"
             raw, prov = self.resolve(q, q["answer"], doc, retry)
-            value, errors = parse(q, raw, options)
-            if not errors:
-                errors = self.problems(q, value, doc)
+            value, errors = self._judge(q, raw, options, doc)
             prov["retried"] = True
         return (value if value is not None else raw), prov, errors
+
+    def _judge(self, q: dict, raw: Any, options: list[dict] | None, doc: dict) -> tuple[Any, list[str]]:
+        """parse(), then the question's check if it parsed."""
+        value, errors = parse(q, raw, options)
+        return value, errors or self.problems(q, value, doc)
 
     def view(self, q: dict, pend: dict) -> dict:
         doc = self.doc()
@@ -499,15 +446,9 @@ class Interview:
                      "progress": f"{done + 1} of {max(total, done + 1)}"}
         if q.get("why"):
             out["why"] = interpolate(q["why"], doc)
-        for k in ("options", "default", "draft", "errors", "prompt", "model", "default_prompt", "default_model"):
-            if k in pend:
-                out[k] = pend[k]
-        if pend.get("agent"):
-            out["kind"] = "draft"
-        elif "draft" in pend and not pend.get("errors"):
-            out["kind"] = "confirm"
-        else:
-            out["kind"] = "ask"
+        keys = ("options", "default", "draft", "errors", "prompt", "model", "default_prompt", "default_model")
+        out |= {k: pend[k] for k in keys if k in pend}
+        out["kind"] = "draft" if pend.get("agent") else "confirm" if "draft" in pend and not pend.get("errors") else "ask"
         return out
 
     def settle(self, q: dict, value: Any, prov: dict) -> None:
@@ -516,8 +457,7 @@ class Interview:
         self.write()
 
     def answer(self, qid: str, value: Any = UNSET, *, accept: bool = False, redo: str | None = None) -> dict:
-        """Answer the question `qid`: a value, accept its draft, or redo the draft with a note. Returns
-        {"errors": [...]} without writing anything, or {"next": the next question or None}."""
+        """Answer `qid` with a value, accept, or redo; returns {"errors": [...]} without writing, or {"next": ...}."""
         view = self.step()
         if view is None:
             return {"errors": ["the interview is done"]}
@@ -547,9 +487,7 @@ class Interview:
             prov = dict(pend.get("default_prov") or {"source": "default"})
         else:
             prov = {"source": "answered"}
-        parsed, errors = parse(q, value, pend.get("options"))
-        if not errors:
-            errors = self.problems(q, parsed, doc)
+        parsed, errors = self._judge(q, value, pend.get("options"), doc)
         if errors:
             return {"errors": errors}
         if view.get("kind") == "draft":
@@ -580,8 +518,6 @@ def _atomic(path: Path, text: str) -> None:
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
 
-
-# ---- the terminal channel --------------------------------------------------------------------------------------------
 
 def run(iv: Interview, read: Callable[[str], str] = input, say: Callable[[str], None] = print) -> int:
     view = iv.step()
@@ -633,8 +569,6 @@ def _more(first: str, read: Callable[[str], str]) -> str:
             return "\n".join(lines)
         lines.append(line)
 
-
-# ---- the command -----------------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="crewkit interview",

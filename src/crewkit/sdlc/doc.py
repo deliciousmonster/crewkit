@@ -126,9 +126,8 @@ def add_signoff(text: str, row: str) -> str:
 
 
 def set_fields(text: str, entry_id: str, values: dict[str, str]) -> str:
-    """The text with fields of one `### <entry_id>` entry set (`- Key: value`), each kept in place when there and
-    added before the entry's `- State:` line (else after its last field) when not. An entry inside an HTML comment
-    (a template's example) is never the one edited. ValueError when the entry isn't there."""
+    """Set `- Key: value` fields of one `### <entry_id>` entry, in place or before its `- State:` line. An entry in
+    an HTML comment (a template's example) is never edited. ValueError when the entry isn't there."""
     hidden = [(m.start(), m.end()) for m in COMMENT.finditer(text)]
     visible = lambda i: not any(a <= i < b for a, b in hidden)
     head = next((m for m in re.finditer(rf"(?m)^### +{re.escape(entry_id)}\b.*$", text) if visible(m.start())), None)

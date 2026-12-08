@@ -1,22 +1,5 @@
 # Credentials: where a workspace keeps keys, named so the crew can use them and never read them (docs/credentials.md).
-#
-# A workspace's state/workspace.yaml lists the files and folders that hold keys:
-#
-#   credentials:
-#     - {path: ~/.ssh/, holds: "ssh keys"}
-#     - {path: ../.env, holds: "the project's API tokens"}    relative to the workspace, as a dir source is
-#     - {path: ~/.config/acme/token, holds: "acme API token", env: ACME_TOKEN}
-#
-# A location with `env` is one file holding one key, and `<crew> credentials --ws <ws> exec -- <command>` runs the
-# command with that variable set from it: how a CLI the crew drives (a cloud's, a platform's) signs in, while the agent
-# sees only the command's output. The guard matches the command after `exec --` like any other.
-#
-# crewkit's guard hook (crewkit.hook) refuses any tool call that would read one: Read, Edit, Write, Grep or Glob at or
-# under it, or a shell command that names it, except `<crew> credentials ...`, which only records where they are. A
-# knowledge source names the one it connects with (`credential: {path, use}` in knowledge/sources.yaml), and
-# crewkit's own process reads it when `knowledge sync` connects; the agent sees whether it worked, never the value.
-# `<crew> credentials --ws <ws> ask` prints what the Lead should ask the owner: where keys live, and which sources
-# were refused for want of one.
+# The guard hook refuses any tool call that reads one; `credentials exec` hands a key to a command as an env var.
 from __future__ import annotations
 
 import argparse
@@ -45,17 +28,9 @@ class Refused(Exception):
     """A request the credentials list can't take, said in a line."""
 
 
-# ---- the list ---------------------------------------------------------------------------------------------------------
-
-def _doc(settings: Path) -> dict:
-    f = Path(settings)
-    return read_yaml(f)
-
-
 def locations(settings: Path) -> list[dict]:
     """The workspace's credential locations, as written: [{path, holds}]."""
-    found = _doc(settings).get("credentials") or []
-    return [dict(c) for c in found if isinstance(c, dict)]
+    return [dict(c) for c in read_yaml(Path(settings)).get("credentials") or [] if isinstance(c, dict)]
 
 
 def expand(path: str, base: Path) -> Path:
@@ -84,11 +59,10 @@ def problems(data) -> list[str]:
 
 def _write(settings: Path, found: list[dict]) -> None:
     """Rewrite the `credentials:` block of workspace.yaml in place, keeping every other line and comment."""
-    f = Path(settings)
     block = ("credentials:  # where keys are kept: the crew uses them and never reads them (crewkit.credentials)\n"
              + "".join(f"  - {{path: {json.dumps(c['path'])}, holds: {json.dumps(c.get('holds') or '')}"
                        + (f", env: {c['env']}" if c.get("env") else "") + "}\n" for c in found)) if found else ""
-    set_block(f, "credentials", block)
+    set_block(Path(settings), "credentials", block)
 
 
 def add(settings: Path, path: str, holds: str = "", env: str | None = None) -> bool:
@@ -143,8 +117,6 @@ def covered(path: str, settings: Path, base: Path) -> bool:
     return any(p == loc or loc in p.parents for loc in (expand(c["path"], base) for c in locations(settings)))
 
 
-# ---- the guard's side -------------------------------------------------------------------------------------------------
-
 def touched(event: dict, locs: list[Path], cwd: Path) -> Path | None:
     """The credential location a tool call would read, or None."""
     tool, given = event.get("tool_name", ""), event.get("tool_input") or {}
@@ -195,8 +167,6 @@ def reason(loc: Path) -> str:
             "missing or wrong, ask the owner to fix it.")
 
 
-# ---- asking -----------------------------------------------------------------------------------------------------------
-
 def questions(kdir: Path, settings: Path) -> list[dict]:
     """What the Lead asks the owner: where keys live when none is named, then each source refused for want of one."""
     out: list[dict] = []
@@ -205,7 +175,7 @@ def questions(kdir: Path, settings: Path) -> list[dict]:
                     "read? Files or folders, like ~/.ssh/ or a project's .env; none is fine.",
                     "record": "credentials --ws <ws> add <path> --holds \"<what it holds>\""})
     for s in knowledge.load(kdir):
-        if s.get("credential") or not (s.get("blocked") or (s.get("kind") == "git" and _ssh(str(s.get("url"))))):
+        if s.get("credential") or not (s.get("blocked") or (s.get("kind") == "git" and str(s.get("url")).startswith(("git@", "ssh://")))):
             continue
         uses = USES.get(str(s.get("kind")), ())
         out.append({"id": f"source:{s['name']}", "source": s["name"], "url": s.get("url"),
@@ -215,12 +185,6 @@ def questions(kdir: Path, settings: Path) -> list[dict]:
                     "record": f"knowledge --ws <ws> credential {s['name']} <path> --use <{'|'.join(uses)}>"})
     return out
 
-
-def _ssh(url: str) -> bool:
-    return url.startswith(("git@", "ssh://"))
-
-
-# ---- the command ------------------------------------------------------------------------------------------------------
 
 def parser(prog: str) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog=prog, description="Where a workspace keeps keys: used, never read.")
@@ -248,26 +212,21 @@ def main(argv: list[str] | None = None, home_of=None, settings_of=None, kdir_of=
     home = Path(home_of(a.ws)) if home_of else (a.ws or Path.cwd()).expanduser().resolve()
     settings = Path(settings_of(home)) if settings_of else home / "state" / "workspace.yaml"
     kdir = Path(kdir_of(home)) if kdir_of else home / "knowledge"
-    if a.cmd == "list":
-        found = locations(settings)
-        print("\n".join(f"{c['path']}: {c.get('holds') or ''}" for c in found)
-              or f"credentials: none named in {settings}; `credentials add <path> --holds \"...\"`")
-    elif a.cmd == "add":
-        try:
+    try:
+        if a.cmd == "list":
+            print("\n".join(f"{c['path']}: {c.get('holds') or ''}" for c in locations(settings))
+                  or f"credentials: none named in {settings}; `credentials add <path> --holds \"...\"`")
+        elif a.cmd == "add":
             print(f"named {a.path}" if add(settings, a.path, a.holds, a.env) else f"{a.path}: already named")
-        except Refused as e:
-            print(f"credentials: {e}", file=sys.stderr)
-            return 1
-    elif a.cmd == "exec":
-        try:
+        elif a.cmd == "exec":
             return run(settings, home, a.command[1:] if a.command[:1] == ["--"] else a.command)
-        except Refused as e:
-            print(f"credentials: {e}", file=sys.stderr)
-            return 1
-    elif a.cmd == "remove":
-        print(f"no longer named: {a.path}" if remove(settings, a.path) else f"{a.path}: not named")
-    else:
-        print(json.dumps({"questions": questions(kdir, settings)}, indent=1))
+        elif a.cmd == "remove":
+            print(f"no longer named: {a.path}" if remove(settings, a.path) else f"{a.path}: not named")
+        else:
+            print(json.dumps({"questions": questions(kdir, settings)}, indent=1))
+    except Refused as e:
+        print(f"credentials: {e}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -283,8 +242,7 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
 
 
 def onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
-    """Name the onboarding interview's `credentials` answer in the workspace's settings: each a path, or a mapping
-    {path, holds, env}."""
+    """Record the onboarding `credentials` answer in the settings: each a path, or a mapping {path, holds, env}."""
     out = []
     for c in answers.get("credentials") or []:
         c = c if isinstance(c, dict) else {"path": str(c)}

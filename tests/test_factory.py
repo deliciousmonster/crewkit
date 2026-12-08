@@ -1,6 +1,5 @@
 """The factory's last phases on a generated crew: crewkit's generic tools answer through the crew's own command, a
-workspace starts, onboards from recorded answers to the same bytes and refreshes across releases, and the crew grows
-by `crewkit flow add` and `crewkit onboard add` without a hand edit."""
+workspace starts, onboards from recorded answers to the same bytes and refreshes across releases."""
 import contextlib
 import io
 import json
@@ -12,9 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-import yaml
-
-from crewkit import app, flow, generate, interview, onboard, rebuild, tool, upload
+from crewkit import app, generate, interview, onboard, rebuild, tool, upload
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "examplecrew"
@@ -178,48 +175,6 @@ class Workspace(Crew):
         self.assertEqual(spec.built(self.ws), "0.0.9")
         self.assertIn("refreshed state/build.yaml", rebuild.apply(self.ws, spec))
         self.assertEqual(spec.built(self.ws), "0.1.0")
-
-
-class Grow(Crew):
-    def test_onboard_add_asks_one_more_thing_and_writes_it_where_it_belongs(self):
-        done = onboard.add(self.crew, {"id": "cadence", "ask": "How often should a brief go out?",
-                                       "default": "weekly"}, "state/workspace.yaml", "brief.cadence")
-        self.assertIn("interviews/onboard.yaml", done)
-        self.assertEqual(generate.generate(self.crew, check=True)[0], 0)
-        self.assertEqual(interview.check(interview.load(self.crew / "interviews/onboard.yaml")), [])
-        self.assertIn("brief:\n  cadence:", (self.crew / "templates/workspace/state/workspace.yaml").read_text())
-        with self.assertRaises(ValueError):
-            onboard.add(self.crew, {"id": "cadence2", "ask": "?"}, "state/workspace.yaml", "brief.cadence")
-        self.run_crew("workspace", "init", str(self.ws))
-        self.answer("owner", "Pat")
-        self.answer("goal", "Briefs.")
-        self.answer("sources")
-        self.answer("credentials")
-        self.answer("browser", "none")
-        self.answer("vcs")
-        self.answer("vcs_base")
-        self.answer("vcs_merge")
-        self.answer("account_github", "")
-        self.answer("account_git_author", "")
-        self.assertTrue(self.answer("cadence").get("done"))  # no answer takes the default
-        self.run_crew("workspace", "onboard", str(self.ws))
-        settings = yaml.safe_load((self.ws / "state/workspace.yaml").read_text())
-        self.assertEqual(settings["brief"]["cadence"], "weekly")
-        self.assertEqual(self.run_crew("workspace", "verify", str(self.ws))[0], 0)
-
-    def test_flow_add_writes_the_frame_and_gives_it_to_the_role(self):
-        role = next(iter(yaml.safe_load((self.crew / "crew.spec.yaml").read_text())["config"]["crew"]["roles"]))
-        done = flow.add(self.crew, "digest", "Digest", role, "Sums up the week's briefs", ["<ws>/journal/"], ["Read"])
-        self.assertIn("skills/example/flows/digest.md", done)
-        text = (self.crew / "skills/example/flows/digest.md").read_text()
-        self.assertTrue(text.startswith("# Digest\n\n**Reads:** `<ws>/journal/`.\n**Tools:** `Read`.\n"))
-        roles = yaml.safe_load((self.crew / "src/examplecrew/config/crew.yaml").read_text())["roles"]
-        self.assertIn("digest", roles[role]["claude_code"]["flows"])
-        self.assertEqual(generate.generate(self.crew, check=True)[0], 0)
-        with self.assertRaises(FileExistsError):
-            flow.add(self.crew, "digest", "Digest", role)
-        with self.assertRaises(ValueError):
-            flow.add(self.crew, "other", "Other", "nobody")
 
 
 class Documents(unittest.TestCase):

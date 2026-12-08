@@ -1,15 +1,4 @@
-# The guard hook every crew runs from Claude Code (PreToolUse, and SubagentStop for a gated role), over the policy its
-# renderer wrote to .claude/roles.json (crewkit.render.role_policy). A crew's own guard is its vertical checks and
-# one call to main(); crewkit holds the rest:
-#   - each Bash line read as the commands it runs (crewkit.shell), and a bare `mcp__<server>` rule naming every tool
-#     of that server, as settings.json reads it;
-#   - the subagent never-list, which binds only inside a subagent;
-#   - a workspace's `credentials:` (crewkit.credentials): no tool call reads a location it names;
-#   - a workspace's `roles:` (grant, revoke, never, allow) from the nearest record's
-#     settings, and the guarded acts a workspace's `allow:` lifts for the Lead alone;
-#   - crewkit.guard.denial: background work, attribution, the never-list, spawning, tools and capabilities;
-#   - then the crew's checks, in order, each (event, policy) -> reason or None;
-#   - on SubagentStop, a gated role sent back when it edited after its last passing gate run (gate_stop).
+# The guard hook every crew runs from Claude Code, over the policy its renderer wrote to .claude/roles.json.
 # A backstop fails open: an unreadable event or policy denies nothing, and the crew's rules still bind.
 import functools
 import json
@@ -23,15 +12,13 @@ from crewkit.shell import commands
 
 
 def records(cwd: str, policy: dict) -> list[Path]:
-    """The settings file of each record at or above cwd, nearest first: a folder holding roles.json's `record`
-    (layout.yaml's place) settings file."""
+    """The settings file of each record at or above cwd, nearest first (roles.json's `record`)."""
     settings = policy["record"]["settings"]
     return [d / settings for d in above(cwd, settings)]
 
 
 def _settings(path: Path) -> dict:
-    """A record's settings, parsed once while the file is unchanged; {} when it names neither roles nor credentials,
-    and when it does not parse, since a half-edited file fails open as the backstop does."""
+    """A record's settings, parsed once per change; {} when it doesn't parse, so a half-edited file fails open."""
     try:
         st = path.stat()
     except OSError:
@@ -54,8 +41,7 @@ def _parsed(path: Path, mtime: int, size: int) -> dict:
 
 
 def overrides(cwd: str, policy: dict) -> dict:
-    """The `roles:` section of the nearest workspace.yaml above cwd, or {}, with `never` and `subagents.never`
-    joined from every workspace above it, so a checkout's rules also bind a worktree that carries a record."""
+    """The nearest workspace's `roles:`, with never-rules joined from every one above so they bind a nested worktree."""
     found = [_settings(s).get("roles") or {} for s in records(cwd, policy)]
     if not found:
         return {}
@@ -76,8 +62,7 @@ def secrets(cwd: str, policy: dict) -> list[Path]:
 
 
 def adjusted(policy: dict, roles: dict) -> dict:
-    """The policy with a workspace's grants, revokes and extra never-rules applied: a grant lifts the capability's
-    rules from the role's deny map and adds its tools, and a revoke the reverse. A role key is a role as tools.yaml
+    """The policy with a workspace's grants, revokes and never-rules applied. A role key is a role as tools.yaml
     names it (engineer covers every engineer-<language>), or "*" for every role."""
     def named(key, agent):
         return [c for k in (agent["role"], "*") for c in ((roles.get(key) or {}).get(k) or [])]
@@ -93,16 +78,14 @@ def adjusted(policy: dict, roles: dict) -> dict:
 
 
 def allowed(roles: dict, policy: dict) -> set:
-    """The guarded acts a workspace's `roles: allow:` lifts: the `acts` of each entry that records the owner's
-    `words` and a `date`. An entry without both lifts nothing."""
+    """The acts a workspace's `roles: allow:` lifts; an entry lifts nothing without the owner's `words` and a `date`."""
     entries: list = roles["allow"] if isinstance(roles.get("allow"), list) else []
     return {a for e in entries if isinstance(e, dict) and e.get("words") and e.get("date")
             for a in e.get("acts") or [] if a in policy.get("guarded", {})}
 
 
 def guarded(event: dict, policy: dict, lifted: set, bound: bool) -> str | None:
-    """The reason to deny a guarded act, or None: it binds where the never-list does, and a lift reaches only the
-    Lead, the main session, never a subagent."""
+    """Why a guarded act is denied, or None; a lift reaches only the Lead, never a subagent."""
     tool, command = event.get("tool_name", ""), (event.get("tool_input") or {}).get("command", "")
     lead = not event.get("agent_id") and event.get("agent_type") not in policy["agents"]
     for act, spec in (policy.get("guarded") or {}).items():
@@ -175,9 +158,8 @@ def tool_calls(transcript: str) -> tuple:
 
 
 def gate_stop(event: dict, policy: dict, edits, command: str, hint: str = "") -> str | None:
-    """The reason to send a gated subagent back, or None: it edited (by `edits(name, input, policy)`) after its
-    last passing run of the gate. A workspace's `roles: gate:` may name another `command`, or a `hold` line that
-    the report ends with while the workspace holds the gate. `hint` says how to run the default gate."""
+    """Why a gated subagent goes back, or None: it edited after its last passing gate run. A workspace's
+    `roles: gate:` may name another `command`, or a `hold` line the report ends with while the gate is held."""
     agent = policy["agents"].get(event.get("agent_type") or "")
     if not agent or not agent["gated"] or event.get("stop_hook_active") or not event.get("agent_transcript_path"):
         return None
@@ -201,8 +183,7 @@ def gate_stop(event: dict, policy: dict, edits, command: str, hint: str = "") ->
 
 
 def main(roles: Path, argv: list | None = None, checks=(), stop=None) -> int:
-    """The hook's entry: `pre` (or no argument) for PreToolUse, `stop` for SubagentStop with the crew's `stop`
-    (event, policy) -> reason. Prints Claude Code's deny or block, and always exits 0."""
+    """The hook's entry: `pre` (or nothing) for PreToolUse, `stop` for SubagentStop; always exits 0."""
     argv = sys.argv[1:] if argv is None else argv
     try:
         event, policy = json.load(sys.stdin), json.loads(Path(roles).read_text())

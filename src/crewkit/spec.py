@@ -1,7 +1,4 @@
-"""What a crew declares in its [tool.crewkit] table, where its installed files go, and `doctor`'s check of the box.
-
-Standard library only, so the installer runs without the `run` extra.
-"""
+"""A crew's [tool.crewkit] table, where its installed files go, and `doctor`. Standard library only."""
 from __future__ import annotations
 
 import json
@@ -115,9 +112,8 @@ def load_spec(root: Path) -> Spec:
     skills = table.get("skills")
     if not name or not skills or not all(isinstance(s, str) for s in skills):
         raise InstallError(f"{pyproject}: [tool.crewkit] needs `skills = [\"<dir>\", ...]` (and a project name)")
-    unknown = set(table) - {"name", "skills", "agents_dir", "hooks", "permissions", "repo",
-                            "prerequisites", "bin", "flows"}
-    if unknown:
+    if unknown := set(table) - {"name", "skills", "agents_dir", "hooks", "permissions", "repo", "prerequisites", "bin",
+                                "flows"}:
         raise InstallError(f"{pyproject}: unknown [tool.crewkit] keys: {', '.join(sorted(unknown))}")
     prereqs = []
     for p in table.get("prerequisites", []):
@@ -126,13 +122,15 @@ def load_spec(root: Path) -> Spec:
         prereqs.append(Prereq(p["name"], p.get("level", "soft"), list(p.get("binaries", [])), p.get("hint", "")))
     hooks = []
     for h in table.get("hooks", []):
-        if not isinstance(h.get("event"), str) or not isinstance(h.get("command"), str) or set(h) - {"event", "command", "matcher"}:
+        if not (isinstance(h.get("event"), str) and isinstance(h.get("command"), str)) or \
+                set(h) - {"event", "command", "matcher"}:
             raise InstallError(f"{pyproject}: a hook needs an event and a command, and may have a matcher: {h}")
         hooks.append(dict(h))
     flows = table.get("flows", {})
     if flows and (not isinstance(flows, dict) or set(flows) != {"tools", "crew", "path"}
                   or not all(isinstance(v, str) for v in flows.values()) or "{flow}" not in flows["path"]):
-        raise InstallError(f"{pyproject}: [tool.crewkit.flows] needs tools, crew and path (with {{flow}} in it): {flows}")
+        raise InstallError(
+            f"{pyproject}: [tool.crewkit.flows] needs tools, crew and path (with {{flow}} in it): {flows}")
     return Spec(root.resolve(), name, list(skills), table.get("agents_dir"),
                 hooks, list(table.get("permissions", [])), table.get("repo", ""), prerequisites=prereqs,
                 bin=list(table.get("bin", [])), flows=dict(flows))
@@ -152,8 +150,7 @@ def find_root(start: Path) -> Path:
 
 
 def resolve_crew_path(crew: str, skill_dir: Path | None = None, env: Mapping[str, str] | None = None) -> Path | None:
-    """What a SKILL.md does, in order: $<CREW>_HOME, ~/.config/<crew>/crew-path, then two levels up
-    from the real path of the skill's own directory (<crew>/skills/<name>)."""
+    """What a SKILL.md does: $<CREW>_HOME, ~/.config/<crew>/crew-path, then two levels up from the skill's real path."""
     env = os.environ if env is None else env
     var = crew.upper().replace("-", "_") + "_HOME"
     if env.get(var) and Path(env[var]).is_dir():
@@ -194,8 +191,7 @@ def doctor(spec: Spec | None = None, which=None) -> tuple[int, list[str]]:
         "the guard refuses a background Bash call without a `timeout` head; install coreutils")
     for p in (spec.prerequisites if spec else []):
         if p.binaries:
-            found = next((b for b in p.binaries if which(b)), None)
-            row(bool(found), p.level, f"{p.name} ({'/'.join(p.binaries)})", p.hint)
+            row(any(which(b) for b in p.binaries), p.level, f"{p.name} ({'/'.join(p.binaries)})", p.hint)
         else:
             lines.append(f"[note] {p.name}" + (f" - {p.hint}" if p.hint else ""))
     if spec:

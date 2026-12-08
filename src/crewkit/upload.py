@@ -1,10 +1,4 @@
-"""Stage a file where a browser's file upload can read it: outside the crew's clone and any synced folder.
-
-    <crew> upload stage <file> <folder name>     copy the file to <cache>/<folder name>/ and print the copy's path
-    <crew> upload clear <folder name>            delete that folder
-
-<cache> is $XDG_CACHE_HOME/<crew>/upload, by default ~/.cache/<crew>/upload (crewkit.spec.cache_dir). Chrome's file_upload can't read a cloud-synced folder such as Google Drive, so a crew stages there first.
-"""
+"""Stage a file outside the clone and any synced folder, where a browser upload can read it. Help: upload.md."""
 from __future__ import annotations
 
 import shutil
@@ -31,9 +25,7 @@ def stage(crew: str, file: str | Path, name: str) -> Path:
         raise SystemExit(f"upload: no such file: {file}")
     dest = _folder(crew, name)
     dest.mkdir(parents=True, exist_ok=True)
-    out = dest / src.name
-    shutil.copy2(src, out)
-    return out
+    return Path(shutil.copy2(src, dest / src.name))
 
 
 def clear(crew: str, name: str) -> None:
@@ -47,6 +39,6 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     elif len(argv) == 2 and argv[0] == "clear":
         clear(crew, argv[1])
     else:
-        print(__doc__.replace("<crew> ", f"{prog or crew} "), file=sys.stderr)
+        print(Path(__file__).with_suffix(".md").read_text().replace("<crew> ", f"{prog or crew} "), file=sys.stderr)
         return 2
     return 0

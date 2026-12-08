@@ -1,20 +1,5 @@
-# The contract between crewkit and a crew: the six files in a crew's config/ that crewkit reads, what each must hold,
-# and how they must agree with each other. `crewkit lint` (and `<crew> lint`) runs check() on the crew's config/; a
-# crew may hold more keys than these, which crewkit leaves to it. Standard library and yaml only.
-#
-#   agents.yaml   {role: {role, goal, backstory, tier, model?}}               CrewAI's schema, plus `tier` and a model
-#                                                                              reference (crewkit.models)
-#   tasks.yaml    {task: {description, expected_output, agent?}}              CrewAI's schema
-#   crew.yaml     {process, manager?, inputs?, roles: {role: {knowledge?, claude_code?: {description, flows?,
-#                  parallel?: {max, split}}}}}
-#   tools.yaml    {capabilities: {name: {roles, summary, outbound?, claude_code?: {tools?, allow?, ask?}}},
-#                  never: {claude_code: {deny}, subagents?, guarded?: {id: {description, rules}}}}
-#   models.yaml   {tiers, default?, providers: {provider: {tier: model}}, runtimes: {claude_code: {provider, aliases?}}}
-#   tasks.yaml    a task may carry `tier` or `model`, which win over its role's
-#   layout.yaml   {root?, paths: {name: path}, map: {path: {holds}}, ...}   crewkit.layout (LAYOUT_KEYS)
-#   ui.yaml       optional: {title?, providers?, views, actions?,      crewkit.console, docs/console.md
-#                  (a questions view has a provider and an `answer` command, the words on its stdin)
-#                  config?}; every path it names is a layout.yaml path name
+# The contract between crewkit and a crew: the six config/ files crewkit reads, what each holds, and how they agree.
+# A crew may hold more keys than these; crewkit leaves those to it.
 import re
 from pathlib import Path
 
@@ -23,10 +8,8 @@ import yaml
 from crewkit.layout import BASE
 
 FILES = ("agents", "tasks", "crew", "tools", "models", "layout")
-# Every key a layout.yaml may hold, each read by crewkit.layout, crewkit.rebuild, crewkit.onboard, crewkit.mail or
-# crewkit.questions.
-LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "onboard", "questions",
-               "mail")
+# read by crewkit.layout, rebuild, onboard, mail or questions
+LAYOUT_KEYS = ("root", "paths", "map", "sdlc", "files", "generate", "workspace", "onboard", "questions", "mail")
 WORKSPACE_KEYS = ("resolve", "describe", "commands")  # layout.yaml's workspace: (crewkit.rebuild)
 OPTIONAL = ("ui",)  # checked when present
 VIEW_KINDS = ("board", "table", "markdown", "questions")
@@ -107,11 +90,11 @@ def check(config: dict) -> list[str]:
     if _mapping(found, "crew.yaml: roles", roles):
         found += [f"crew.yaml: roles.{r}: not in agents.yaml" for r in roles if r not in agents]
         for role, spec in roles.items():
-            where = f"crew.yaml: roles.{role}"
-            if not _mapping(found, where, spec or {}):
+            where, spec = f"crew.yaml: roles.{role}", spec or {}
+            if not _mapping(found, where, spec):
                 continue
-            _strings(found, f"{where}.knowledge", (spec or {}).get("knowledge"))
-            code = (spec or {}).get("claude_code")
+            _strings(found, f"{where}.knowledge", spec.get("knowledge"))
+            code = spec.get("claude_code")
             if code is None or not _mapping(found, f"{where}.claude_code", code, ("description",)):
                 continue
             _strings(found, f"{where}.claude_code.flows", code.get("flows"))
@@ -193,8 +176,7 @@ def _fields(found: list, where: str, fields) -> None:
 
 
 def check_ui(ui, paths: dict) -> list[str]:
-    """Every way ui.yaml breaks the console's contract (docs/console.md), as `ui.yaml: key: why`. `paths` is
-    layout.yaml's paths: a view, a watch or a config entry names one of them, never a raw path."""
+    """Every way ui.yaml breaks the console's contract (docs/console.md); views name layout paths, never raw ones."""
     found: list[str] = []
     if not _mapping(found, "ui.yaml", ui, ("views",)):
         return found
@@ -264,14 +246,13 @@ def check_ui(ui, paths: dict) -> list[str]:
             _fields(found, f"ui.yaml: {where}.fields", action["fields"])
         if "status" in action and action["status"] not in providers:
             found.append(f"ui.yaml: {where}.status: `{action['status']}` is not under providers")
-        if "undo" in action:
-            undo = action["undo"]
-            if mode != "tool" or not isinstance(undo, dict):
-                found.append(f"ui.yaml: {where}.undo: expected {{label, command}} on a tool action")
-            else:
-                if not isinstance(undo.get("label"), str) or not undo["label"].strip():
-                    found.append(f"ui.yaml: {where}.undo.label: expected the words the owner reads")
-                _command(found, f"ui.yaml: {where}.undo.command", undo.get("command"))
+        undo = action.get("undo")
+        if "undo" in action and (mode != "tool" or not isinstance(undo, dict)):
+            found.append(f"ui.yaml: {where}.undo: expected {{label, command}} on a tool action")
+        elif isinstance(undo, dict):
+            if not isinstance(undo.get("label"), str) or not undo["label"].strip():
+                found.append(f"ui.yaml: {where}.undo.label: expected the words the owner reads")
+            _command(found, f"ui.yaml: {where}.undo.command", undo.get("command"))
 
     for where, entry in entries("config", ("path",)):
         layout_name(f"{where}.path", entry["path"])

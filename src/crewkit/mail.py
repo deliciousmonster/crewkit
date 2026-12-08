@@ -1,26 +1,5 @@
-"""Read the owner's Gmail mailbox over IMAP, read-only, with an app password kept in the macOS Keychain: for any crew
-whose workflow reads mail, instead of a Claude Gmail connector.
-
-    <crew> mail [--ws <path>] setup --address A [--host H] | setup --stdin
-                     record the account in the workspace settings' `mail:` block, ask for its app password in a macOS
-                     dialog and keep it in the Keychain, then log in once to check it. The owner types the password
-                     into the dialog; it never reaches an argument, a file, this program's output or the agent's
-                     session. With --stdin it reads {"address": ..., "password": ...} as JSON: the console's Connect
-                     email form, where the owner types both into the page and the console hands them to this alone.
-    <crew> mail test           log in and report how many messages the mailbox holds; reads no message
-    <crew> mail search QUERY [--limit N]
-                               Gmail search syntax (X-GM-RAW); one JSON line per message, newest last: id, thread,
-                               date, sender, to, subject, snippet
-    <crew> mail status         {"set": ..., "summary": ...}: whether this workspace reads mail directly, for the console
-    <crew> mail disconnect     remove the password from the Keychain and the account from the settings
-    <crew> mail forget         remove the password from the Keychain alone
-
-A crew adds its own commands over the same mailbox (a matcher over the inbox, say) by calling `main` with
-`extra`. No secret is ever written to a file: the settings hold the address alone, so the workspace can be committed
-or synced as it is. The mailbox is opened with EXAMINE and every body fetched with BODY.PEEK, so no message is marked
-read, moved or labelled. The Keychain item's service is `<crew>-mail`, its account the address. The app password is
-a Google account setting (2-Step Verification on, then Security > App passwords); remove it there to revoke access.
-"""
+"""Read the owner's Gmail over IMAP, read-only (EXAMINE, BODY.PEEK), with its app password in the macOS Keychain.
+No secret is written to a file: the settings hold the address alone, so the workspace can be committed as it is."""
 from __future__ import annotations
 
 import argparse
@@ -48,8 +27,7 @@ from crewkit.workspace import read_yaml, set_block
 
 @dataclass(frozen=True)
 class Box:
-    """Whose mailbox: the crew (it names the Keychain service and every message) and the workspace's settings file,
-    relative to the workspace (the layout's `settings` path). crew_main builds one from the crew's clone."""
+    """Whose mailbox: the crew (it names the Keychain service) and the settings file's path in the workspace."""
     crew: str
     settings: Path = Path("state") / "workspace.yaml"
 
@@ -71,8 +49,6 @@ FETCHED = re.compile(rb"X-GM-MSGID (\d+)|X-GM-THRID (\d+)|INTERNALDATE \"([^\"]+
 class MailError(Exception):
     """Something the owner or operator has to fix; the message says what."""
 
-
-# ---- the account and its password
 
 def settings(box: Box, ws: Path) -> dict:
     """workspace.yaml's `mail:`: source, address, host, port. MailError when it names none."""
@@ -110,8 +86,7 @@ def has_password(box: Box, address: str) -> bool:
 
 
 def status(box: Box, ws: Path) -> dict:
-    """Whether the crew reads this workspace's mail directly: an account in workspace.yaml and its password in the
-    Keychain. Logs in to nothing."""
+    """Whether the crew reads this workspace's mail: an account in workspace.yaml and its password in the Keychain."""
     try:
         cfg = settings(box, ws)
     except MailError:
@@ -143,8 +118,7 @@ DIALOG = ('text returned of (display dialog "Paste the app password for {address
 
 
 def ask_password(box: Box, address: str) -> str:
-    """The owner types it into a macOS dialog; it comes back to this process alone. Google shows app passwords in
-    groups of four, so spaces are dropped."""
+    """Ask in a macOS dialog so the password reaches this process alone; spaces dropped (Google groups it in fours)."""
     if sys.platform != "darwin" or not shutil.which("osascript"):
         raise MailError("setup asks for the app password in a macOS dialog, and this isn't macOS")
     script = DIALOG.format(address=address.replace("\\", "").replace('"', ""), title=f"{box.crew}: connect mail")
@@ -161,8 +135,9 @@ def from_stdin(text: str) -> tuple[str, str]:
         data = json.loads(text)
     except json.JSONDecodeError:
         raise MailError("setup --stdin reads a JSON object with address and password") from None
-    address = str((data or {}).get("address") or "").strip() if isinstance(data, dict) else ""
-    secret = re.sub(r"\s+", "", str(data.get("password") or "")) if isinstance(data, dict) else ""
+    data = data if isinstance(data, dict) else {}
+    address = str(data.get("address") or "").strip()
+    secret = re.sub(r"\s+", "", str(data.get("password") or ""))
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
         raise MailError("that doesn't look like an email address")
     if not secret:
@@ -170,15 +145,14 @@ def from_stdin(text: str) -> tuple[str, str]:
     return address, secret
 
 
-def _arg(value: str) -> str:
+def _quoted(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def store_password(box: Box, address: str, secret: str) -> None:
-    """Into the Keychain through `security -i`, which reads its command on stdin, so the password never appears
-    in a process's arguments."""
-    command = " ".join(["add-generic-password", "-U", "-s", _arg(box.service), "-a", _arg(address),
-                        "-l", _arg(f"{box.crew} mail ({address})"), "-w", _arg(secret)])
+    """Store via `security -i`, which reads its command on stdin, so the password never shows in process args."""
+    command = " ".join(["add-generic-password", "-U", "-s", _quoted(box.service), "-a", _quoted(address),
+                        "-l", _quoted(f"{box.crew} mail ({address})"), "-w", _quoted(secret)])
     done = subprocess.run([_security(), "-i"], input=command + "\n", capture_output=True, text=True)
     if done.returncode != 0 or done.stderr.strip():
         raise MailError("the Keychain didn't store the password")
@@ -188,8 +162,6 @@ def forget(box: Box, address: str) -> bool:
     return subprocess.run([_security(), "delete-generic-password", "-s", box.service, "-a", address],
                           capture_output=True).returncode == 0
 
-
-# ---- the mailbox
 
 def connect(cfg: dict, secret: str, imap=imaplib.IMAP4_SSL):
     try:
@@ -214,10 +186,6 @@ def all_mail(m) -> str:
             if name:
                 return name.group(1) or name.group(2)
     return "INBOX"
-
-
-def _quoted(query: str) -> str:
-    return '"' + query.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _text(msg) -> str:
@@ -348,8 +316,7 @@ def main(box: Box, argv: list | None = None, ws_of: Callable | None = None, extr
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    """`<crew> mail`: the mailbox, with the layout's `mail.commands` added, each naming a pair
-    `(add_arguments(parser), run(m, ws, args) -> int)` (a crew's own words over its inbox)."""
+    """`<crew> mail`, plus the layout's `mail.commands`, each `(add_arguments(parser), run(m, ws, args) -> int)`."""
     spec = rebuild.crew_spec(root, prog)
     box = Box(crew_name(Path(root)) or spec.crew, Path(spec.layout.paths.get("settings") or Box.settings))
     try:

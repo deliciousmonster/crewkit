@@ -1,8 +1,5 @@
-"""A CrewAI LLM that answers through Claude Code's print mode, so a run bills the signed-in Claude plan.
-
-Claude Code's own tools are off: CrewAI drives its tools through the text of the reply, as it does for any model
-without native function calling.
-"""
+"""A CrewAI LLM that answers through `claude -p`, so a run bills the signed-in Claude plan. Claude Code's tools
+are off; CrewAI drives its tools through the reply text."""
 import atexit
 import contextlib
 import json
@@ -24,13 +21,9 @@ PARAM = re.compile(r'<parameter name="([^"]+)">(.*?)</parameter>', re.S)
 
 
 def _as_action(text: str) -> str:
-    """A reply in Claude's own tool-call markup, rewritten as the Action lines CrewAI parses. Without
-    this CrewAI took a Scout's <invoke name="write_file"> as its final answer on 2026-10-15, nothing was
-    written, and the Lead read the markup as a write done."""
-    if re.search(r"^(Action|Final Answer):", text, re.M):
-        return text
-    call = INVOKE.search(text)
-    if not call:
+    """Claude's tool-call markup rewritten as CrewAI's Action lines; without it, on 2026-10-15 CrewAI took a Scout's
+    write_file call as its final answer and nothing was written."""
+    if re.search(r"^(Action|Final Answer):", text, re.M) or not (call := INVOKE.search(text)):
         return text
     args = {}
     for key, value in PARAM.findall(call.group(2)):
@@ -38,8 +31,7 @@ def _as_action(text: str) -> str:
             args[key] = json.loads(value)
         except ValueError:
             args[key] = value
-    thought = text[:call.start()].strip()
-    thought = re.sub(r"</?[\w:]*function_calls>", "", thought).strip() or "I call the tool."
+    thought = re.sub(r"</?[\w:]*function_calls>", "", text[:call.start()]).strip() or "I call the tool."
     if not thought.startswith("Thought:"):
         thought = f"Thought: {thought}"
     return f"{thought}\nAction: {call.group(1)}\nAction Input: {json.dumps(args)}"
@@ -51,9 +43,8 @@ UNREAD = f"\n\n[user]\n{UNREAD_ASK}\n\n[assistant]\n"
 
 
 def _unread(text: str, prompt: str, agent) -> bool:
-    """A worker holding tools that answers before any tool result reports reads it never made: the go
-    Engineer quoted a framing.md with two rounds and a commit that did not exist on 2026-10-15, and the
-    Lead accepted it. A delegating agent may answer from its brief, so only workers are held to this."""
+    """A tool-holding worker answering before any tool result reports reads it never made (the go Engineer invented
+    a framing.md on 2026-10-15); a delegating agent may answer from its brief."""
     worker = bool(getattr(agent, "tools", None)) and not getattr(agent, "allow_delegation", False)
     return worker and "Observation:" not in prompt and "Final Answer:" in text and "Action:" not in text
 
@@ -71,13 +62,8 @@ POOL_MAX = 8
 
 
 class Session:
-    """One `claude -p` process per conversation, in stream-json mode, sent only what is new.
-
-    CrewAI resends an agent's whole history on every call; a Session saves the process start (1.1 to 1.9 s a call,
-    measured 2026-10-27) and the cache writes of a fresh one. It is reusable only while the reply it remembers is the
-    one CrewAI kept: a reply that wrote past a stop word or was rewritten from tool-call markup diverges, and the next
-    call starts a new process. CREW_PLAN_PERSIST=0 turns it off.
-    """
+    """One `claude -p` stream-json process per conversation, sent only what is new: saves 1.1 to 1.9 s a call
+    (measured 2026-10-27). A reply cut at a stop word or rewritten diverges and starts a new process."""
 
     def __init__(self, argv: list, scratch, env: dict, model: str, system: str):
         self.scratch, self.model, self.system = scratch, model, system
@@ -127,8 +113,7 @@ class Session:
             if m.get("role") == "assistant":
                 return None
             rest.append(_text(m["content"]))
-        text = "\n\n".join(r for r in rest if r)
-        return text or None
+        return "\n\n".join(r for r in rest if r) or None
 
     def alive(self) -> bool:
         return self.proc.poll() is None
@@ -158,10 +143,6 @@ def _close_pool():
             _POOL.pop().close()
 
 
-def _persist() -> bool:
-    return os.environ.get("CREW_PLAN_PERSIST", "1") != "0"
-
-
 class ClaudePlanLLM(BaseLLM):
     llm_type: str = "claude-plan"
     provider: str = "anthropic"
@@ -171,8 +152,7 @@ class ClaudePlanLLM(BaseLLM):
         return False
 
     def supports_stop_words(self) -> bool:
-        # Print mode takes no stop list, so call() cuts the reply at each one. Saying yes matters: CrewAI
-        # adds "Observation:" only for a model that stops, and one that did not wrote its own tool results.
+        # Print mode takes no stop list, so call() cuts it; CrewAI adds "Observation:" only for a model that stops.
         return True
 
     def get_context_window_size(self) -> int:
@@ -194,7 +174,7 @@ class ClaudePlanLLM(BaseLLM):
                    f"conversation and vanish after it; never name them to a tool or a coworker. Your tools run in "
                    f"the crew's process, whose working directory is {os.getcwd()}; give them absolute paths from "
                    f"the task.")
-        if not _persist():
+        if os.environ.get("CREW_PLAN_PERSIST", "1") == "0":
             text = self._ask(system, prompt, from_agent, from_task)
             if _unread(text, prompt, from_agent):
                 text = self._ask(system, prompt + UNREAD, from_agent, from_task)
@@ -227,16 +207,14 @@ class ClaudePlanLLM(BaseLLM):
 
     @staticmethod
     def _system_file(scratch: str, system: str) -> str:
-        # Claude Code tells the model its working directory, which is this empty scratch one; the system
-        # note call() adds says so. An empty directory also keeps any project's CLAUDE.md out.
+        # The model is told its cwd is this empty scratch dir, which also keeps any project's CLAUDE.md out.
         path = os.path.join(scratch, "system.md")
         with open(path, "w") as f:
             f.write(system.lstrip())
         return path
 
     def _session(self, system: str, turns: list, prompt: str) -> tuple:
-        """(session, text to send, "reused" or "new"): a live process whose history this call extends, taken
-        out of the pool, or a new one sent the whole prompt."""
+        """(session, text to send, "reused" or "new"): a pooled process this call extends, or a new one sent it all."""
         with _POOL_LOCK:
             for session in list(_POOL):
                 sent = session.delta(self.model, system, turns)
@@ -271,8 +249,7 @@ class ClaudePlanLLM(BaseLLM):
             raise RuntimeError(f"claude -p reported an error: {str(reply.get('result'))[:200]}")
         raw = text = reply.get("result", "")
         if os.environ.get("CREW_PLAN_DEBUG"):
-            # Wall time against claude -p's own durations shows what process startup costs each call; `session`
-            # says whether a live process was reused, and `sent` how much of the history went to it.
+            # Wall time against claude -p's own durations is the process startup each call costs.
             with open(os.environ["CREW_PLAN_DEBUG"], "a") as log:
                 log.write(json.dumps({"agent": getattr(from_agent, "role", "").strip() or None,
                                       "task": getattr(from_task, "name", None), "model": self.model,
@@ -283,7 +260,6 @@ class ClaudePlanLLM(BaseLLM):
                                       "stop": self.stop_sequences}) + "\n")
         # Stop sequences are applied here, since print mode takes none.
         for stop in self.stop_sequences or []:
-            cut = text.find(stop)
-            if cut != -1:
+            if (cut := text.find(stop)) != -1:
                 text = text[:cut]
         return raw, _as_action(text)

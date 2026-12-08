@@ -1,14 +1,5 @@
-"""The one standard for crewkit, every crew repository and every workspace: what sits at the top of each, the
-sections its README.md and AGENTS.md hold, and that CLAUDE.md only points at AGENTS.md. docs/standard.md says why;
-this module is what `crewkit lint` and crewkit's own tests check.
-
-    repository   README.md (for people) and AGENTS.md (for agents), CLAUDE.md = `@AGENTS.md`, CHANGELOG.md, LICENSE,
-                 pyproject.toml, .gitignore, src/, tests/; uv.lock, .github/, scripts/ and docs/ when it has them
-    crew         the same, and crew.spec.yaml, skills/, templates/, .claude/; interviews/, knowledge/, .crewkit-allow
-    crewkit      the same as a repository, and examples/, skills/, install.sh
-    workspace    AGENTS.md (the map), CLAUDE.md = `@AGENTS.md`, crewkit's folders, the crew's mapped folders; .claude/
-                 and .gitignore when it has them. A layout's file rule names nothing at the top the map does not.
-"""
+"""The one standard every crew repository and workspace holds: its top-level files and README and AGENTS.md
+sections. docs/standard.md says why; `crewkit lint` and crewkit's tests check it here."""
 from __future__ import annotations
 
 import fnmatch
@@ -23,8 +14,7 @@ from crewkit.sdlc import SDLC_MAP
 
 CLAUDE = "@AGENTS.md\n"
 README_SECTIONS = ("Quickstart", "Usage", "How it works", "Workspace", "Development", "License")
-# crewkit's own README is a user's path through it, start to finish; how it works lives in docs/, and how to work on
-# it in AGENTS.md
+# crewkit's own README is a user's path through it; how it works lives in docs/, how to work on it in AGENTS.md.
 CREWKIT_README_SECTIONS = ("Install", "Create a New Crew", "Import an Existing Crew", "Deploy New Crew Workspace",
                            "Add Crew to Existing Workspace", "Full Crewkit CLI", "License")
 AGENTS_SECTIONS = ("What this is", "Install", "Layout", "Rules for working here")
@@ -41,8 +31,7 @@ WORKSPACE_TOP = ("AGENTS.md", "CLAUDE.md", ".claude/", ".gitignore")
 
 
 def entries(root: Path) -> list[str]:
-    """The repository's top-level names, a folder ending in `/`: what git tracks or would add (untracked and not
-    ignored), or outside git, what is there less what its .gitignore names."""
+    """The repository's top-level names (folders end in `/`) that git tracks or would add, or outside git, all."""
     root = Path(root)
     git = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard"], capture_output=True,
                          text=True)
@@ -105,8 +94,6 @@ def repo_problems(root: Path, kind: str) -> list[str]:
                 out.append(f"{name}: does not open with a `# ` title")
             out += [f"{name}: {p}" for p in in_order(sections(text), want)]
     if kind == "crew":
-        from crewkit import knowledge
-
         out += [f"templates/workspace/{p}" for p in workspace_problems(root / "templates" / "workspace")]
         out += knowledge.problems(root, crew=True)
     log, v = root / "CHANGELOG.md", version(root)
@@ -116,8 +103,7 @@ def repo_problems(root: Path, kind: str) -> list[str]:
 
 
 def workspace_problems(ws: Path) -> list[str]:
-    """Where a workspace (or a crew's template for one) leaves the standard's two top-level files, or its knowledge
-    sources their shape."""
+    """Where a workspace (or a crew's template for one) breaks the standard's top-level files or knowledge sources."""
     ws, out = Path(ws), []
     if not (ws / "AGENTS.md").is_file():
         out.append("AGENTS.md: missing; it is the workspace's map")
@@ -126,7 +112,6 @@ def workspace_problems(ws: Path) -> list[str]:
         out.append("CLAUDE.md: missing; it holds `@AGENTS.md`")
     elif claude.read_text() != CLAUDE:
         out.append("CLAUDE.md: holds anything but `@AGENTS.md`; what it says belongs in AGENTS.md")
-
     return out + knowledge.problems(ws)
 
 
@@ -139,8 +124,7 @@ def top(path: str) -> str | None:
 
 
 def layout_problems(data: dict) -> list[str]:
-    """Where a crew's layout (read over crewkit's BASE) names a top-level path its map does not: every file rule and
-    path must sit under a mapped folder, crewkit's, or one of the workspace's own top-level files."""
+    """Where a crew's layout names a top-level path its map doesn't: every rule and path sits under a mapped folder."""
     lay = based(data)
     mapped = {t for p in (lay.get("map") or {}) if (t := top(str(p)))}
     mapped |= {t for p in SDLC_MAP if (t := top(p))}

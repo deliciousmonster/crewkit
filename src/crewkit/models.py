@@ -1,16 +1,5 @@
-# Which model does each role and each task run on, from which provider, and who pays. A crew's models.yaml declares
-# its providers and what each tier means at each; a role (agents.yaml) or a task (tasks.yaml, a flow in a crew spec)
-# names a model by a reference:
-#
-#   deep                     a tier, at the crew's default provider (or, for a task, its role's provider)
-#   openai:standard          a tier at a named provider
-#   openai/gpt-5.1           one exact model at a provider
-#
-# A task's reference wins over its role's, and a role's over its tier. Every provider bills one of two ways, the
-# same choice Claude has always had here: `plan`, through the provider's own CLI and its sign-in (a subscription),
-# or `api`, through the provider's key, per token. `crewkit model run` makes one call either way, which is how a role
-# assigned to another provider does its drafting and judging from inside a Claude Code subagent, whose tool calls
-# the crew's guard still checks.
+# Which model each role and task runs on, from which provider, and who pays (`plan` by sign-in or `api` by key).
+# A reference is a tier (`deep`), a tier at a provider (`openai:standard`) or one model (`openai/gpt-5.1`).
 from __future__ import annotations
 
 import argparse
@@ -46,8 +35,7 @@ CLAUDE = os.environ.get("CREW_CLAUDE_BIN", "claude")
 
 
 def claude_headless(model: str, *extra: str) -> list[str]:
-    """`claude -p` on `model` with no tools, no MCP servers, no settings and no saved session: a plain completion
-    on the plan. The CrewAI adapter (crewkit.plan_llm) and `run` both call Claude through this."""
+    """`claude -p` on `model` with no tools, MCP servers, settings or saved session: a plain completion on the plan."""
     return [CLAUDE, "-p", *extra, "--model", model, "--tools", "", "--no-session-persistence", "--strict-mcp-config",
             "--setting-sources", ""]
 
@@ -135,11 +123,8 @@ def for_task(models: dict, agents: dict, tasks: dict, task: str) -> Choice:
     spec = tasks[task]
     role = spec.get("agent")
     base = for_role(models, agents, role) if role in agents else resolve(models, "deep")
-    if spec.get("model"):
-        return resolve(models, spec["model"], base.provider)
-    if spec.get("tier"):
-        return resolve(models, spec["tier"], base.provider)
-    return base
+    ref = spec.get("model") or spec.get("tier")
+    return resolve(models, ref, base.provider) if ref else base
 
 
 def check(models: dict, agents: dict, tasks: dict) -> list[str]:
@@ -164,14 +149,12 @@ def check(models: dict, agents: dict, tasks: dict) -> list[str]:
 
 
 def claude_code(models: dict, choice: Choice) -> str | None:
-    """What a Claude Code agent file's `model:` says for this choice: an alias for a Claude tier, the id for an exact
-    Claude model, None for another provider (that role's agent runs on Claude and calls its model)."""
+    """A Claude Code agent file's `model:` for this choice: a tier alias, an exact Claude id, or None for another
+    provider (that role runs on Claude and calls its model)."""
     if choice.provider != "anthropic":
         return None
     aliases = ((models.get("runtimes") or {}).get("claude_code") or {}).get("aliases") or {}
-    if choice.tier and aliases.get(choice.tier):
-        return aliases[choice.tier]
-    return choice.model
+    return (choice.tier and aliases.get(choice.tier)) or choice.model
 
 
 def bridge(choice: Choice, prog: str = "crewkit") -> str:
@@ -196,8 +179,7 @@ def billing(provider: str, backend: str) -> tuple[bool, str]:
 
 
 def backend_for(provider: str) -> str:
-    """CREW_LLM_BACKEND_<PROVIDER>, else CREW_LLM_BACKEND, else the saved choice, else auto; auto takes the key when
-    it is set and the plan otherwise."""
+    """CREW_LLM_BACKEND_<PROVIDER>, else CREW_LLM_BACKEND, else the saved choice, else auto (key if set, else plan)."""
     from crewkit import llm
 
     asked = os.environ.get(f"CREW_LLM_BACKEND_{provider.upper()}") or llm.asked_backend() or "auto"
@@ -259,10 +241,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.action == "run":
-            choice = resolve({}, a.model)
-            print(run(choice, sys.stdin.read(), a.backend))
+            print(run(resolve({}, a.model), sys.stdin.read(), a.backend))
             return 0
-        rows = table(_config(Path(a.root).resolve()))
+        root = Path(a.root).resolve()
+        if not (found := sorted(root.glob("src/*/config/models.yaml"))):
+            raise ValueError(f"{root}: no src/<package>/config/models.yaml")
+        rows = table(schema.load(found[0].parent))
         width = max(len(n) for _, n, _, _ in rows)
         for kind, name, model, how in rows:
             print(f"{kind:4} {name:{width}}  {model:32} {how}")
@@ -275,13 +259,6 @@ def main(argv=None) -> int:
     except (ValueError, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"crewkit model: {e}", file=sys.stderr)
         return 1
-
-
-def _config(root: Path) -> dict:
-    found = sorted(root.glob("src/*/config/models.yaml"))
-    if not found:
-        raise ValueError(f"{root}: no src/<package>/config/models.yaml")
-    return schema.load(found[0].parent)
 
 
 if __name__ == "__main__":

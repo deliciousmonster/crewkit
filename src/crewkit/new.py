@@ -1,9 +1,5 @@
-# `crewkit new <name | folder> [--spec crew.spec.yaml]`: a new crew on crewkit, generated from a crew spec. Without
-# --spec it uses the example spec (a three-role research desk) under the new name. The crew is the scaffold in
-# templates/crew/ (a CLI, a renderer and a guard, each a few lines over crewkit, and tests that hold it to the
-# contract) plus what the spec generates (crewkit.crewspec: the six config files, the crew's skill and its flows),
-# then rendered. A bare name goes in the crews folder; the crew is a new git repository with one commit.
-# `crewkit new --guide` prints the spec format and the example, for the /crewkit interview.
+# `crewkit new <name | folder> [--spec crew.spec.yaml]`: a new crew from a crew spec (the example without --spec).
+# The crew is templates/crew/ plus what crewspec generates, rendered, committed as a new git repository.
 import argparse
 import os
 import re
@@ -33,10 +29,8 @@ def values(name: str, skill: str) -> dict:
 
 
 def source() -> str:
-    """Where the new crew gets crewkit: this release's tag on GitHub, or with CREWKIT_SOURCE=<folder>, that checkout
-    (for testing crewkit itself before its release is tagged)."""
-    local = os.environ.get("CREWKIT_SOURCE")
-    if local:
+    """This release's tag on GitHub, or the checkout CREWKIT_SOURCE names (to test crewkit before it is tagged)."""
+    if local := os.environ.get("CREWKIT_SOURCE"):
         return f'{{ path = "{Path(local).expanduser().resolve()}", editable = true }}'
     return f'{{ git = "https://github.com/deliciousmonster/crewkit", tag = "v{version()}" }}'
 
@@ -52,8 +46,7 @@ def example(name: str = "examplecrew", skill: str | None = None) -> dict:
 
 
 def plan(spec: dict) -> dict:
-    """{relative path: text} for every file the crew starts with, before the rendered ones: the scaffold, the skill
-    and flows the compact spec writes (the owner's from then on), the crew spec, and what it generates."""
+    """{relative path: text} for every file the crew starts with, before rendering."""
     vals = values(spec["name"], spec["skill"]) | {"__PURPOSE__": " ".join(str(spec.get("purpose") or "").split())}
     # a crew whose record sits in agents/ looks for a project's own knowledge in the project, not beside the record
     project = spec.get("record") == "project"
@@ -71,8 +64,7 @@ def plan(spec: dict) -> dict:
 
 
 def create(target: Path, spec: dict) -> list[str]:
-    """Write the crew into `target` (which must be empty or absent), then its rendered files and its workspace map.
-    Returns every path written, relative to `target`. The spec must pass crewspec.check."""
+    """Write the crew into an empty or absent `target`, then render and map it; returns the paths written."""
     if problems := crewspec.check(spec):
         raise SystemExit("crewkit new: the spec is not complete:\n" + "\n".join(f"  {p}" for p in problems))
     target = Path(target)
@@ -82,10 +74,10 @@ def create(target: Path, spec: dict) -> list[str]:
     for rel, text in files.items():
         (target / rel).parent.mkdir(parents=True, exist_ok=True)
         (target / rel).write_text(text)
-    vals = values(spec["name"], spec["skill"])
-    config = target / "src" / vals["__PKG__"] / "config"
+    pkg = crewspec.package(spec["name"])
+    config = target / "src" / pkg / "config"
     rendered = render.standard(schema.load(config), prog=spec["name"], skill=spec["skill"], prefix=f"{spec['skill']}-",
-                               sources=f"src/{vals['__PKG__']}/config/")
+                               sources=f"src/{pkg}/config/")
     render.sync(rendered, target, [".claude/agents", f"skills/{spec['skill']}/roles"], f"{spec['name']} render",
                 echo=lambda _: None)
     WorkspaceLayout.load(config / "layout.yaml", by=f"{spec['name']} workspace init").write_map(
@@ -94,16 +86,14 @@ def create(target: Path, spec: dict) -> list[str]:
 
 
 def sources(target: Path, known: list) -> list[str]:
-    """Declare the spec's domain sources in the crew's knowledge/sources.yaml, unfetched (`crewkit knowledge --crew
-    <clone> sync` fetches them); the file written, if any. From then on the file holds them, not the spec."""
+    """Declare the spec's sources, unfetched, in knowledge/sources.yaml; from then on the file holds them."""
     for k in known:
         knowledge.declare_entry(target, target / "knowledge", k)
     return [f"knowledge/{knowledge.FILE}"] if known else []
 
 
 def commit(target: Path, name: str) -> str:
-    """git init, then one commit of every file; on a machine with no git identity yet (a new laptop, a CI runner) the
-    commit is authored as crewkit, as the home repository's are."""
+    """git init and commit everything; with no git identity yet (a new laptop, a CI runner) crewkit authors it."""
     subprocess.run(["git", "init", "--quiet"], cwd=target, check=True)
     if shutil.which("uv"):  # the lock belongs in the first commit; offline, the first `uv run` writes it
         subprocess.run(["uv", "lock", "--quiet"], cwd=target, check=False, capture_output=True)
@@ -112,7 +102,7 @@ def commit(target: Path, name: str) -> str:
 
 
 def guide() -> str:
-    return (crewspec.__doc__ or "") + "\nThe example, which `crewkit new <name>` uses without --spec:\n\n" + \
+    return Path(crewspec.__file__).with_suffix(".md").read_text() + "\nThe example, which `crewkit new <name>` uses without --spec:\n\n" + \
         crewspec.EXAMPLE.read_text()
 
 
@@ -132,12 +122,7 @@ def main(argv=None) -> int:
         ap.error("name a crew or folder, or pass --spec")
     spec = crewspec.load(a.spec) if a.spec else None
     where = str(a.dir or (spec or {}).get("name"))
-    if "/" in where or where.startswith((".", "~")):
-        target = Path(where).expanduser()
-    else:
-        from crewkit import home
-
-        target = home.crews_dir() / where
+    target = Path(where).expanduser() if "/" in where or where.startswith((".", "~")) else home.crews_dir() / where
     name = a.name or (spec or {}).get("name") or target.resolve().name
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
         print(f"crewkit new: `{name}` is not a crew name (lowercase letters, digits and dashes)", file=sys.stderr)
@@ -149,8 +134,6 @@ def main(argv=None) -> int:
     print(f"crewkit new: {len(written)} files in {target}")
     if not a.no_git:
         print(f"crewkit new: a git repository, first commit {commit(target, name)}")
-        from crewkit import home
-
         if home.is_repo(home.crews_dir()) and target.resolve().parent == home.crews_dir().resolve():
             print(f"crewkit new: {name} joins the home repository once it has a GitHub repository "
                   "(`crewkit home sync` after `gh repo create`)")

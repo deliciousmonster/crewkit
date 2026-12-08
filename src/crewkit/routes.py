@@ -1,15 +1,5 @@
-"""Where a crew's model requests go. A route is one way to reach a model: `direct` to Anthropic, or through a
-provider's gateway a crew registers. crewkit.agent_sdk resolves the route CREW_LLM_ROUTE names and asks it, before any child
-process starts, whether it can carry this backend and what environment the child needs. A new route is a class with
-these three members, registered here; no caller changes.
-
-    class Route(Protocol):
-        name: str
-        def refusal(self, backend: str, asked_backend: bool) -> str | None   # a reason code, or None to carry it
-        async def prepare(self) -> tuple[dict[str, str], str | None]          # the child's env, the service name
-
-`direct` is the one route crewkit builds in.
-"""
+"""Where a crew's model requests go: `direct` to Anthropic, or a gateway route a crew registers. A route says
+whether it carries a backend (`refusal`) and what env the child process needs (`prepare`)."""
 
 from __future__ import annotations
 

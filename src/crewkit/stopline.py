@@ -1,18 +1,5 @@
-"""The current crew cycle's tokens and API price after every reply, as a Claude Code Stop hook.
-
-A crew declares it under [[tool.crewkit.hooks]] with event "Stop" and the command in COMMAND. Claude Code
-names the session's transcript on stdin; the hook totals the cycle that began at the last prompt the owner
-typed to run the crew's skill, the Lead's calls and every agent that cycle spawned at any depth, each call
-once and priced in integer nano-dollars as `crewkit.usage.report` does, and prints
-
-    {"systemMessage": "Tokens this cycle: 54.1k · API price: $0.02"}
-
-It prints nothing and exits 0 on every error, in a session with no typed cycle, when another crew's skill
-was typed after this one's, and when it could not finish inside its budget; the next reply resumes. Its
-first run in a session searches the transcript backward for the skill's marker bytes, and every later run
-reads only new bytes, from offsets kept under ~/.cache/crewkit/stopline/ with each call id counted and
-no prompt, reply or tool text. Standard library only.
-"""
+"""The current crew cycle's tokens and API price after every reply, as a Claude Code Stop hook. It prints nothing
+on any error and reads only new transcript bytes after its first run; standard library only."""
 from __future__ import annotations
 
 import hashlib
@@ -51,9 +38,8 @@ def state_dir() -> Path:
 
 def state_path(session_id, skill) -> Path | None:
     """Where one session's state for one skill lives, or None when either name is not a plain id."""
-    if not isinstance(session_id, str) or not usage.SESSION_ID.fullmatch(session_id):
-        return None
-    if not isinstance(skill, str) or not SKILL.fullmatch(skill):
+    if not (isinstance(session_id, str) and usage.SESSION_ID.fullmatch(session_id)
+            and isinstance(skill, str) and SKILL.fullmatch(skill)):
         return None
     return state_dir() / f"{session_id}-{skill}.json"
 
@@ -78,12 +64,6 @@ def _mark(fd: int, off: int, rec: dict | None = None) -> dict:
     out = dict(rec or {})
     out.update(dev=st.st_dev, ino=st.st_ino, off=off, hash=hashlib.sha256(os.pread(fd, off - lo, lo)).hexdigest())
     return out
-
-
-def _same(fd: int, rec: dict) -> bool:
-    st = os.fstat(fd)
-    return (st.st_dev, st.st_ino) == (rec.get("dev"), rec.get("ino")) and st.st_size >= rec.get("off", 0) \
-        and _mark(fd, rec["off"])["hash"] == rec.get("hash")
 
 
 def _rows(buf: bytes, at: int):
@@ -148,12 +128,6 @@ def _find_start(fd: int, size: int, skill: str) -> tuple[int, int | None]:
     return end, None
 
 
-def _fresh(st: dict, at: int) -> None:
-    keep = {k: st[k] for k in ("v", "lead", "other_at") if k in st}
-    st.clear()
-    st.update(keep, start_at=at, seen=set(), sum={}, tools=set(), spawned=set(), metas={}, agents={})
-
-
 def _add(sums: dict, r: dict, key, seen: set) -> bool:
     acc: dict = {}
     if not usage.tally(r, key, seen, acc):
@@ -164,16 +138,13 @@ def _add(sums: dict, r: dict, key, seen: set) -> bool:
     return True
 
 
-def _text(r: dict) -> list[str]:
-    return [b.get("text") or "" for b in (r.get("message") or {}).get("content") or []
-            if isinstance(b, dict) and b.get("type") == "text"]
-
-
 def _lead_row(st: dict, at: int, r: dict, skill: str, others: set, seen_last: dict, name: str) -> None:
     p = usage.prompt(r)
     if p is not None:
-        if usage.starts_cycle(p, skill):
-            _fresh(st, at)
+        if usage.starts_cycle(p, skill):  # a fresh cycle: keep only where reading stands
+            keep = {k: st[k] for k in ("v", "lead", "other_at") if k in st}
+            st.clear()
+            st.update(keep, start_at=at, seen=set(), sum={}, tools=set(), spawned=set(), metas={}, agents={})
         if any(usage.starts_cycle(p, o) for o in others):
             st["other_at"] = at
     if "start_at" not in st:
@@ -184,7 +155,8 @@ def _lead_row(st: dict, at: int, r: dict, skill: str, others: set, seen_last: di
         _add(st["sum"], r, key, st["seen"])
         if seen_last.get("key") != key:
             seen_last.update(key=key, text=[])
-        seen_last["text"] += _text(r)
+        seen_last["text"] += [b.get("text") or "" for b in m.get("content") or []
+                              if isinstance(b, dict) and b.get("type") == "text"]
         st["tools"].update(b.get("id") for b in m.get("content") or []
                            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Agent")
     res = r.get("toolUseResult")
@@ -224,7 +196,7 @@ def _feed_agents(sub: Path, st: dict, deadline: float) -> None:
         try:
             fd = _open(sub / f"agent-{aid}.jsonl")
         except FileNotFoundError:
-            continue
+            fd = None
         if fd is None:
             continue
         try:
@@ -247,11 +219,13 @@ def _valid(transcript: Path, st: dict) -> bool:
         try:
             fd = _open(path)
         except OSError:
-            return False
+            fd = None
         if fd is None:
             return False
         try:
-            if not _same(fd, rec):
+            fs = os.fstat(fd)
+            if not ((fs.st_dev, fs.st_ino) == (rec.get("dev"), rec.get("ino")) and fs.st_size >= rec.get("off", 0)
+                    and _mark(fd, rec["off"])["hash"] == rec.get("hash")):
                 return False
         finally:
             os.close(fd)
@@ -264,8 +238,8 @@ def _norm(texts) -> str:
 
 def total(transcript: Path, skill: str, state: dict, others: set[str], deadline: float,
           last: str | None = None) -> dict | None:
-    """Bring `state` up to the transcript's end and return the cycle's {tokens, usd, nanos, unpriced}, or None
-    when this reply shows no line. `last` is the reply Claude Code reports; Lag when the transcript lacks it."""
+    """Bring `state` to the transcript's end and return the cycle's {tokens, usd, nanos, unpriced}, or None when this
+    reply shows no line. Raises Lag when the transcript lacks `last`, the reply Claude Code reports."""
     fd = _open(transcript)
     if fd is None or not transcript.name.endswith(".jsonl"):
         return None
@@ -289,7 +263,7 @@ def total(transcript: Path, skill: str, state: dict, others: set[str], deadline:
         if not seen_last or _norm(seen_last["text"]) != _norm([last]):
             raise Lag
         state["checked_at"] = off
-    parts = [state["sum"], *list(state["agents"].values())]
+    parts = [state["sum"], *state["agents"].values()]
     n = sum(p.get("nanos", 0) for p in parts)
     return {"tokens": sum(p.get("tokens", 0) for p in parts), "nanos": n, "usd": usage.cycle_usd(n),
             "unpriced": sum(p.get("unpriced", 0) for p in parts)}

@@ -1,12 +1,5 @@
-# A crew's workspace layout, read from its config/layout.yaml over crewkit's BASE: the paths its code names, the map
-# rendered into the workspace's AGENTS.md (the crew's rows, then crewkit's SDLC deliverables), and where a record sits
-# in a working folder. Every crew keeps one; crewkit reads it the same way for all of them.
-#
-#   root: agents              optional: the record's folder inside the working folder (absent: the folder itself)
-#   paths: {name: path}       relative to the record; the names code uses, over BASE's
-#   map: {path: {holds, load_when?}}   the crew's rows
-#   files: [{path, kind, by}]  crewkit.rebuild's rules: the crew's, then BASE's for a path the crew does not name
-#   sdlc: {load_when}         optional: load_when for the SDLC rows
+# A crew's workspace layout, config/layout.yaml over crewkit's BASE: the paths its code names, the map rendered into
+# the workspace's AGENTS.md, and where the record sits in a working folder.
 import os
 import re
 from dataclasses import dataclass, field
@@ -18,10 +11,8 @@ from crewkit.sdlc import SDLC_MAP
 
 MAP_CLOSE = "<!-- /map -->"
 
-# What every workspace has, whatever the crew: the paths crewkit's own commands name (the state, settings and decision
-# files, the journal, evidence, knowledge and archive folders, sdlc/ for the SDLC deliverables, and the map file), the build
-# output no rebuild keeps, and who writes the files crewkit's sdlc, knowledge, import and onboard write. A crew's layout names
-# only its own. Files the machine's global gitignore matches (an OS's own, like Finder's) are never read at all.
+# What every workspace has, whatever the crew; a crew's layout names only its own. Files the machine's global
+# gitignore matches are never read.
 BASE: dict = {
     "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml",
               "decisions": "state/decisions.md", "journal": "journal", "evidence": "evidence", "knowledge": "knowledge",
@@ -49,8 +40,7 @@ BASE: dict = {
 
 
 def based(data: dict) -> dict:
-    """A crew's layout over BASE: BASE's paths under the crew's, and BASE's file rules after the crew's for each path
-    the crew does not name."""
+    """A crew's layout over BASE: the crew's paths and file rules win, BASE fills what the crew doesn't name."""
     data = dict(data or {})
     data["paths"] = {**BASE["paths"], **(data.get("paths") or {})}
     named = {r.get("path") for r in data.get("files") or [] if isinstance(r, dict)}
@@ -76,9 +66,8 @@ class WorkspaceLayout:
     def __post_init__(self):
         self.data = based(self.data)
         self.paths = {k: Path(v) for k, v in (self.data.get("paths") or {}).items()}
-        rows = dict(self.data.get("map") or {})
         when = (self.data.get("sdlc") or {}).get("load_when")
-        self.map = rows | {p: {"holds": h, **({"load_when": when} if when else {})} for p, h in SDLC_MAP.items()}
+        self.map = dict(self.data.get("map") or {}) | {p: {"holds": h, **({"load_when": when} if when else {})} for p, h in SDLC_MAP.items()}
 
     @classmethod
     def load(cls, path: Path, **kw) -> "WorkspaceLayout":
@@ -93,20 +82,15 @@ class WorkspaceLayout:
         return f"<!-- map: the crew's config/layout.yaml; rewritten by {self.by} -->"
 
     def render_map(self) -> str:
-        rows = [f"- `{p}`: {e['holds']}" for p, e in self.map.items()]
-        return "\n".join([self.map_open, *rows, MAP_CLOSE])
+        return "\n".join([self.map_open, *(f"- `{p}`: {e['holds']}" for p, e in self.map.items()), MAP_CLOSE])
 
     def write_map(self, ws: Path) -> bool:
-        """Rewrite the map between its markers in the workspace's map file; True when it changed. A file without
-        the markers is left as it is, since the owner's own text is never rewritten."""
+        """Rewrite the map between its markers; True when it changed. Without markers the owner's text is left alone."""
         f = Path(ws) / self.paths["map"]
-        if not f.exists():
+        if not f.exists() or (new := self.map_text(text := f.read_text())) == text:
             return False
-        text = f.read_text()
-        new = self.map_text(text)
-        if new != text:
-            f.write_text(new)
-        return new != text
+        f.write_text(new)
+        return True
 
     def map_text(self, text: str) -> str:
         """`text` with the map between its markers rendered afresh; unchanged when it has no markers."""
@@ -115,7 +99,6 @@ class WorkspaceLayout:
 
     @property
     def place(self) -> dict:
-        """The record's folder, state file and settings file, relative to the working folder."""
         return place_of(self.data)
 
     def record(self, cwd) -> Path | None:
@@ -124,10 +107,8 @@ class WorkspaceLayout:
         return next((p for p in (d, *d.parents) if (p / settings).is_file()), None)
 
     def workspace_of(self, where=None) -> Path:
-        """The workspace a path names: the record at or above it, found from the record's own folders too; with none,
-        the folder's root/ (the folder itself with no root, or when it is already named for it)."""
-        p = Path(where).expanduser() if where else Path.cwd()
-        p = Path(os.path.abspath(p))
+        """The workspace a path names: the record at or above it, else the folder's root/ (or the folder itself)."""
+        p = Path(os.path.abspath(Path(where).expanduser() if where else Path.cwd()))
         p = p.parent if p.is_file() else p
         settings = self.paths["settings"]
         for d in (p, *p.parents):

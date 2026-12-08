@@ -1,18 +1,5 @@
-# Knowledge sources: what a crew (its domain) or a workspace (its project) reads from outside itself, declared in
-# knowledge/sources.yaml beside the notes drawn from them (docs/knowledge.md). A source is one of three kinds:
-#
-#   git   a repository: a submodule at knowledge/sources/<name>/ when the home is in git, pinned to `commit`; a clone
-#         in crewkit's cache otherwise. `sync` follows `track` and moves `commit`.
-#   web   a site, crawled within `scope` (at most `limit` pages, robots.txt honored) into crewkit's cache as one markdown
-#         file a page. The pages are never committed: only the notes drawn from them are.
-#   dir   a folder read where it is, relative to the home (the workspace, or the crew's clone).
-#
-# A web page behind a sign-in (a profile page) is fetched by one of the crew's own flows in the owner's browser:
-# its source names the flow (`via`) and the file it saves (`copy`), and crewkit reads that file rather than crawl.
-# The list is in priority order: the first source is the primary one, and its notes win where two disagree.
-#
-# `<crew> knowledge --ws <ws> add | list | sync` works on a workspace's sources, `--crew <clone>` on a crew's. Standard
-# library and pyyaml only.
+# Knowledge sources a crew or workspace reads from outside itself (git, web, dir), declared in knowledge/sources.yaml.
+# Listed in priority order: the first source is the primary one, and its notes win where two disagree.
 from __future__ import annotations
 
 import argparse
@@ -53,8 +40,6 @@ class Refused(Exception):
     """A request the sources can't take, said in a line."""
 
 
-# ---- the file ---------------------------------------------------------------------------------------------------------
-
 def path_of(kdir: Path) -> Path:
     return Path(kdir) / FILE
 
@@ -76,8 +61,7 @@ def save(kdir: Path, sources: list[dict]) -> None:
 
 
 def problems(home: Path, kdir: Path | None = None, crew: bool = False) -> list[str]:
-    """Where a home's sources.yaml leaves its shape: each source named once, of a known kind, with what that kind
-    needs, and no web page kept in the folder (they live in the cache)."""
+    """Where a home's sources.yaml is malformed; a web page kept in the folder counts (pages live in the cache)."""
     home = Path(home)
     kdir = Path(kdir) if kdir else home / "knowledge"
     try:
@@ -118,8 +102,6 @@ def problems(home: Path, kdir: Path | None = None, crew: bool = False) -> list[s
     return out + note_problems(home, kdir, sources)
 
 
-# ---- where a source sits ----------------------------------------------------------------------------------------------
-
 def cache_root() -> Path:
     return Path(os.environ.get("CREWKIT_CACHE") or cache_dir() / "crewkit").expanduser() / "sources"
 
@@ -135,7 +117,6 @@ def toplevel(home: Path) -> Path | None:
 
 
 def where(home: Path, kdir: Path, source: dict) -> Path:
-    """The folder a source is read from."""
     kind = source.get("kind")
     if kind == "dir":
         return (Path(home) / str(source["path"])).resolve()
@@ -144,11 +125,8 @@ def where(home: Path, kdir: Path, source: dict) -> Path:
     return cached(source)
 
 
-# ---- adding -----------------------------------------------------------------------------------------------------------
-
 def folder_of(target: str, home: Path) -> Path | None:
-    """The folder a target names: itself when absolute, else under the home, the working folder that holds it (a
-    project's `docs/` for a workspace kept in its `agents/`), or the current folder."""
+    """The folder a target names: itself if absolute, else under the home, its working folder, or the cwd."""
     t = Path(target).expanduser()
     for f in ([t] if t.is_absolute() else [Path(home) / t, Path(home).parent / t, Path.cwd() / t]):
         if f.is_dir():
@@ -169,9 +147,7 @@ def kind_of(target: str, home: Path) -> str:
 
 
 def name_of(target: str, kind: str | None = None) -> str:
-    """A source's default name: a repository's own name (`my.lib` is `mylib`), a site's brand and what it holds
-    (`https://example.com/docs` and `https://docs.example.org/en/` are `example-docs`), a folder's
-    own name. Lowercase letters, digits and dashes."""
+    """A source's default name, lowercase with dashes: `https://example.com/docs` is `example-docs`."""
     stem = target.rstrip("/").removesuffix(".git")
     u = urllib.parse.urlparse(stem)
     if u.scheme in ("http", "https") and (kind or "web") == "web" and u.netloc.lower().removeprefix("www.") not in GIT_HOSTS:
@@ -191,8 +167,7 @@ def declare(home: Path, kdir: Path, target: str, *, name: str | None = None, kin
             track: str | None = None, paths: list[str] | None = None, scope: str | None = None,
             limit: int | None = None, refresh: str | None = None, via: str | None = None,
             copy: str | None = None, first: bool = False) -> dict:
-    """Add a source to sources.yaml without fetching it (at the top with `first`: the primary source); the source as
-    written. A web source with `via` is fetched by that crew flow into `copy`, a path in the home."""
+    """Add a source to sources.yaml without fetching it; `first` makes it the primary. Returns the entry written."""
     home, kdir = Path(home), Path(kdir)
     kind = kind or kind_of(target, home)
     if kind == "git" and (own := own_checkout(home, target)) is not None:
@@ -256,8 +231,7 @@ ENTRY = ("url", "path", "name", "kind", "paths", "track", "scope", "limit", "ref
 
 
 def declare_entry(home: Path, kdir: Path, entry) -> dict:
-    """Declare a source a spec names: a bare target (a folder, git URL or site), or a mapping of one with the fields
-    sources.yaml takes."""
+    """Declare a source a spec names: a bare target, or a mapping with sources.yaml's fields."""
     if isinstance(entry, str):
         return declare(home, kdir, entry)
     if not isinstance(entry, dict) or not (entry.get("url") or entry.get("path")) or set(entry) - set(ENTRY):
@@ -298,12 +272,9 @@ def own_checkout(home: Path, url: str) -> Path | None:
     return top if origin and _same_repo(origin, url) else None
 
 
-# ---- fetching ---------------------------------------------------------------------------------------------------------
-
 def _git(args: list[str], cwd: Path | None = None, check: bool = True, url: str = "",
          auth: dict | None = None) -> subprocess.CompletedProcess:
-    """One git call that never prompts (a missing credential fails rather than waits); `auth` is the environment a
-    source's credential adds (credential_env), never printed."""
+    """One git call that never prompts, so a missing credential fails rather than waits; `auth` is never printed."""
     pre = ["-c", "protocol.file.allow=always"] if url.startswith("file://") else []
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in ("GIT_SSH", "GIT_SSH_COMMAND")}
     env |= {"GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": env.get("GIT_SSH_COMMAND") or "ssh -o BatchMode=yes"}
@@ -328,15 +299,13 @@ def sync_one(home: Path, kdir: Path, source: dict, force: bool = False, fetch=No
             raise Refused(f"{source['name']}: fetched by the crew's `{source['via']}` flow, which hasn't saved "
                           f"{source['copy']} yet; run it")
         when = dt.date.fromtimestamp(f.stat().st_mtime).isoformat()
-        moved = when != source.get("fetched")
-        source["fetched"] = when
+        moved, source["fetched"] = when != source.get("fetched"), when
         return [f.name] if moved else []
     if kind == "web":
         if not force and source.get("fetched") and not stale(source):
             return []
-        dest = cached(source)
         changed = crawl(str(source["url"]), str(source.get("scope") or _scope(str(source["url"]))),
-                        int(source.get("limit") or 500), dest, fetch=fetch or credential_get(home, source))
+                        int(source.get("limit") or 500), cached(source), fetch=fetch or credential_get(home, source))
         source["fetched"] = dt.date.today().isoformat()
         return changed
     raise Refused(f"{source.get('name')}: unknown kind {kind}")
@@ -392,13 +361,7 @@ def credential_get(home: Path, source: dict):
     else:
         raise Refused(f"{source['name']}: a web source connects with a token, cookies or netrc, not {use}")
     opener = urllib.request.build_opener(*handlers)
-
-    def get(url: str) -> tuple[str, str]:
-        req = urllib.request.Request(url, headers={"User-Agent": AGENT, **headers})
-        with opener.open(req, timeout=30) as r:
-            ctype = r.headers.get("Content-Type", "")
-            return ctype, r.read(5_000_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
-    return get
+    return lambda url: _get(url, opener.open, headers)
 
 
 AUTH = re.compile(r"Authentication failed|could not read Username|Permission denied \(publickey|terminal prompts "
@@ -427,7 +390,7 @@ def _sync_git(home: Path, kdir: Path, source: dict) -> list[str]:
                  url=url, auth=auth)
             _git(["config", "-f", ".gitmodules", f"submodule.{rel}.shallow", "true"], cwd=top)
             _git(["add", ".gitmodules"], cwd=top)
-    old = source.get("commit") if not first else None
+    old = None if first else source.get("commit")
     if not first:
         _git(["fetch", "--quiet", *slim, "origin", *([track] if track else [])], cwd=dest, url=url, auth=auth)
         _git(["checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=dest)
@@ -438,12 +401,10 @@ def _sync_git(home: Path, kdir: Path, source: dict) -> list[str]:
         source["track"] = head.removeprefix("origin/") or "main"
     new = _git(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
     source["commit"], source["fetched"] = new[:12], dt.date.today().isoformat()
-    if old and old != new[:12]:
-        out = _git(["diff", "--name-only", old, new, "--", *paths], cwd=dest).stdout
-    elif old:
-        out = ""
-    else:
+    if not old:
         out = _git(["ls-files", "--", *paths], cwd=dest).stdout
+    else:
+        out = _git(["diff", "--name-only", old, new, "--", *paths], cwd=dest).stdout if old != new[:12] else ""
     return [line for line in out.splitlines() if line]
 
 
@@ -457,15 +418,13 @@ def stale(source: dict, now: dt.date | None = None) -> bool:
     return age >= (dt.timedelta(days=n) if unit == "d" else dt.timedelta(hours=n))
 
 
-# ---- the crawler ------------------------------------------------------------------------------------------------------
-
 SKIP = {"script", "style", "noscript", "svg", "nav", "header", "footer", "form", "button", "iframe", "template"}
+INLINE = {"code": "`", "strong": "**", "b": "**", "em": "*", "i": "*"}
 BLOCK = {"p", "div", "section", "article", "main", "table", "tr", "ul", "ol", "dl", "blockquote", "figure", "hr"}
 
 
 class Markdown(HTMLParser):
-    """An HTML page as markdown: headings, paragraphs, lists, links, code and emphasis; navigation, scripts and forms
-    dropped, and only the page's <main> or <article> when it has one. Also collects every link, for the crawl."""
+    """An HTML page as markdown, only its <main> or <article> if it has one; also collects links for the crawl."""
 
     def __init__(self, base: str, scoped: bool):
         super().__init__(convert_charrefs=True)
@@ -478,11 +437,8 @@ class Markdown(HTMLParser):
         self.href: str | None = None
         self.in_title = False
 
-    def _on(self) -> bool:
-        return not self.skip and (self.inside > 0 or not self.scoped)
-
     def emit(self, s: str):
-        if self._on():
+        if not self.skip and (self.inside > 0 or not self.scoped):
             self.out.append(s)
 
     def handle_starttag(self, tag, attrs):
@@ -506,12 +462,8 @@ class Markdown(HTMLParser):
         elif tag == "pre":
             self.pre += 1
             self.emit("\n\n```\n")
-        elif tag == "code" and not self.pre:
-            self.emit("`")
-        elif tag in ("strong", "b"):
-            self.emit("**")
-        elif tag in ("em", "i"):
-            self.emit("*")
+        elif tag in INLINE and not (tag == "code" and self.pre):
+            self.emit(INLINE[tag])
         elif tag == "br":
             self.emit("\n")
         elif tag == "a" and a.get("href") and not self.pre:
@@ -532,12 +484,8 @@ class Markdown(HTMLParser):
         elif tag == "pre":
             self.pre = max(0, self.pre - 1)
             self.emit(("" if self.out and self.out[-1].endswith("\n") else "\n") + "```\n\n")
-        elif tag == "code" and not self.pre:
-            self.emit("`")
-        elif tag in ("strong", "b"):
-            self.emit("**")
-        elif tag in ("em", "i"):
-            self.emit("*")
+        elif tag in INLINE and not (tag == "code" and self.pre):
+            self.emit(INLINE[tag])
         elif tag == "a" and self.href is not None:
             self.emit(f"]({self.href})")
             self.href = None
@@ -568,13 +516,12 @@ def to_markdown(html: str, base: str) -> tuple[str, list[str]]:
     return p.text(), p.links
 
 
-def _get(url: str) -> tuple[str, str]:
+def _get(url: str, open_=None, headers: dict | None = None) -> tuple[str, str]:
     """(content type, text) of one page."""
-    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        ctype = r.headers.get("Content-Type", "")
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT, **(headers or {})})
+    with (open_ or urllib.request.urlopen)(req, timeout=30) as r:
         charset = r.headers.get_content_charset() or "utf-8"
-        return ctype, r.read(5_000_000).decode(charset, "replace")
+        return r.headers.get("Content-Type", ""), r.read(5_000_000).decode(charset, "replace")
 
 
 def page_file(url: str, scope: str) -> str:
@@ -585,8 +532,7 @@ def page_file(url: str, scope: str) -> str:
 
 
 def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: float = 0.2) -> list[str]:
-    """Crawl from `start` within `scope`, breadth first, honoring robots.txt, into `dest` as one markdown file a page;
-    the files that are new or changed. `dest/pages.json` records each page's URL and digest."""
+    """Crawl breadth first within `scope`, honoring robots.txt, one markdown file a page; returns new or changed."""
     fetch = fetch or _get
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -598,7 +544,8 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
         robots.parse(fetch(f"{u.scheme}://{u.netloc}/robots.txt")[1].splitlines())
     except Exception:
         robots.parse([])
-    seen, queue = {start.split("#")[0]}, [start.split("#")[0]]
+    start = start.split("#")[0]
+    seen, queue = {start}, [start]
     pages: dict[str, dict] = {}
     while queue and len(pages) < limit:
         url = queue.pop(0)
@@ -608,7 +555,7 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
             ctype, html = fetch(url)
         except Exception as e:
             code = getattr(e, "code", None)
-            if url == start.split("#")[0] and code in (401, 403):
+            if url == start and code in (401, 403):
                 raise Refused(f"the start page answered HTTP {code}: the site wants a credential") from e
             continue
         if "html" not in ctype and not html.lstrip().lower().startswith(("<!doctype html", "<html")):
@@ -632,22 +579,8 @@ def crawl(start: str, scope: str, limit: int, dest: Path, fetch=None, delay: flo
         sorted(f"{r} (gone)" for r in set(before) - set(pages))
 
 
-# ---- notes ------------------------------------------------------------------------------------------------------------
-#
-# A source's notes are knowledge/<source>/<topic>.md, each opening with the frontmatter every workspace note has
-# (its kebab-case name, a description specific enough to decide whether to load it, and its type: `reference` for a
-# note drawn from a source), and the files it was drawn from:
-#
-#   ---
-#   name: table-replication
-#   description: "How a table replicates between nodes and what a write waits for; read before designing a write path"
-#   metadata:
-#     type: reference
-#   sources:
-#     - {source: acme-docs, path: docs/replication/overview.md}
-#   ---
-#
-# knowledge/sources.md is derived from that frontmatter by `knowledge index`: one line a note, by source.
+# A source's notes are knowledge/<source>/<topic>.md, frontmatter `metadata.type: reference` plus `sources:` citations;
+# `knowledge index` derives knowledge/sources.md from that frontmatter, one line a note.
 
 INDEX = "sources.md"
 NOT_TEXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".bmp", ".tif", ".tiff", ".woff", ".woff2",
@@ -657,11 +590,8 @@ FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 
 
 def front(text: str) -> dict | None:
-    m = FRONT.match(text)
-    if not m:
-        return None
     try:
-        doc = yaml.safe_load(m.group(1))
+        doc = yaml.safe_load(m.group(1)) if (m := FRONT.match(text)) else None
     except yaml.YAMLError:
         return None
     return doc if isinstance(doc, dict) else None
@@ -673,17 +603,14 @@ def notes(kdir: Path, name: str) -> list[Path]:
 
 
 def root_of(home: Path, kdir: Path, source: dict) -> Path:
-    """The folder a source's files are read from: the checkout, the folder, the cached pages, or the folder holding
-    the copy a crew flow saved."""
+    """The folder a source's files are read from; for a `via` web source, the folder holding the flow's copy."""
     if source.get("kind") == "web" and source.get("via"):
         return (Path(home) / str(source["copy"])).parent
     return cached(source) if source.get("kind") == "web" else where(home, kdir, source)
 
 
 def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
-    """Every note under a source's folder opens with its name (its file's), a description, `metadata.type: reference`
-    and its citations, and each citation
-    names a declared source and, where that source is here to read, a file in it; the index is current."""
+    """Where notes break their frontmatter, cite an undeclared source or a missing file, or the index is stale."""
     home, kdir = Path(home), Path(kdir)
     named = {str(s.get("name")): s for s in sources}
     out = []
@@ -698,7 +625,7 @@ def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
                 out.append(f"{rel}: its `name` is not its file's name, {f.stem}")
             if not str(fm.get("description") or "").strip():
                 out.append(f"{rel}: no `description`")
-            if ((fm.get("metadata") or {}) if isinstance(fm.get("metadata"), dict) else {}).get("type") != "reference":
+            if (fm["metadata"] if isinstance(fm.get("metadata"), dict) else {}).get("type") != "reference":
                 out.append(f"{rel}: `metadata.type` is not `reference`, the type of a note drawn from a source")
             cites = fm.get("sources")
             if not isinstance(cites, list) or not cites:
@@ -744,8 +671,6 @@ def write_index(kdir: Path) -> Path:
     return f
 
 
-# ---- the outline: an index of the whole source, written by crewkit, no reader needed --------------------------------
-
 OUTLINE = "outline-"  # an outline note's file name starts with this; `knowledge outline` owns every such file
 BIG = 150  # a folder with more pages than this is outlined by its subfolders
 SMALL = 8  # subfolders with fewer pages than this share one note
@@ -760,8 +685,7 @@ def every_file(home: Path, kdir: Path, source: dict) -> list[str]:
 
 
 def link_of(source: dict, rel: str, root: Path, note_dir: Path, pages: dict) -> str:
-    """Where a file can be read at its original location: the page's URL, the file on GitHub at the pinned commit,
-    or (a folder, or a repository elsewhere) the file's path from the note."""
+    """Where a file can be read at its origin: the page URL, GitHub at the pinned commit, or its path from the note."""
     kind, url = source.get("kind"), str(source.get("url") or "")
     if kind == "web":
         return str((pages.get(rel) or {}).get("url") or url)
@@ -776,8 +700,7 @@ def _slug(text: str) -> str:
 
 
 def sections(text: str, base: str) -> tuple[str, list[tuple[str, str]]]:
-    """(title, [(heading, link)]) of a markdown page: its first heading, and its second- and third-level headings,
-    each linked to its anchor (the page's own anchor link where it carries one)."""
+    """(title, [(heading, link)]) of a markdown page: first heading, then h2 and h3 headings linked to anchors."""
     title, fence = "", False
     found: list[tuple[str, str]] = []
     seen: dict[str, int] = {}  # a repeated heading's anchor is numbered, as GitHub numbers it
@@ -818,8 +741,7 @@ def groups(files: list[str]) -> dict[str, list[str]]:
 
 
 def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
-    """Write `knowledge/<source>/outline-<folder>.md` for every folder of the source: each page's title and
-    sections, linked to the original. Rewrites every outline note, and removes those whose folder is gone."""
+    """Rewrite `knowledge/<source>/outline-<folder>.md` per folder: page titles and sections, linked to the source."""
     home, kdir = Path(home), Path(kdir)
     root, name = root_of(home, kdir, source), str(source["name"])
     if not root.is_dir():
@@ -845,8 +767,7 @@ def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
             titles.append(title)
             cites.append({"source": name, "path": rel})
             lines.append(f"- [{title}]({base})" + (f" `{rel}`" if source.get("kind") != "web" else ""))
-            lines += [f"  - [{h.lstrip()}]({link})" if not h.startswith("  ") else f"    - [{h.lstrip()}]({link})"
-                      for h, link in heads]
+            lines += [f"{'    ' if h.startswith('  ') else '  '}- [{h.lstrip()}]({link})" for h, link in heads]
         shown = "; ".join(dict.fromkeys(titles[:4]))
         fm = {"name": note.stem,
               "description": f"Index of {name}, {group}: {len(members)} {'page' if len(members) == 1 else 'pages'} ({shown}"
@@ -867,12 +788,10 @@ def outline(home: Path, kdir: Path, source: dict) -> list[Path]:
 
 
 def dir_files(home: Path, root: Path, source: dict) -> list[str]:
-    """A folder source's files, relative to it: the tracked files when it sits in a git checkout (what .gitignore
-    keeps out, like node_modules/ and build output, never), else every file but dot-paths; under its `paths` when it
-    names some; never the record itself (the workspace's own folder, when the source holds it)."""
+    """A folder source's files: git-tracked in a checkout (so .gitignore holds), else all but dot-paths; never the
+    workspace's own folder."""
     root = Path(root).resolve()
-    top = toplevel(root) if (root / ".git").exists() or toplevel(root) else None
-    if top is not None:
+    if toplevel(root) is not None:
         listed = _git(["ls-files", "-z", "--", "."], cwd=root).stdout.split("\0")
         files = [f for f in listed if f and (root / f).is_file()]
     else:
@@ -889,12 +808,10 @@ def dir_files(home: Path, root: Path, source: dict) -> list[str]:
 
 
 def plan(home: Path, kdir: Path, source: dict) -> list[str]:
-    """The files of a source to read for its notes: those changed since `ingested` (every file before the first
-    ingest), less images, fonts, archives and binaries; a removed file as `<path> (gone)`."""
+    """Files to read for a source's notes: changed since `ingested`, less binaries; a removed one as `<path> (gone)`."""
     root, kind = root_of(home, kdir, source), source.get("kind")
     if not root.is_dir():
         return []
-    keep = (lambda p: Path(p.removesuffix(" (gone)")).suffix.lower() not in NOT_TEXT)
     ingested = source.get("ingested")
     if kind == "git":
         if not source.get("commit") or str(ingested) == str(source["commit"]):
@@ -919,7 +836,7 @@ def plan(home: Path, kdir: Path, source: dict) -> list[str]:
         out = [rel for rel in dir_files(Path(home), root, source)
                if (root / rel).stat().st_mtime > since
                and (not source.get("via") or Path(rel).name == Path(str(source["copy"])).name)]
-    return sorted(p for p in out if p and keep(p))
+    return sorted(p for p in out if p and Path(p.removesuffix(" (gone)")).suffix.lower() not in NOT_TEXT)
 
 
 def done(source: dict) -> None:
@@ -940,8 +857,7 @@ def done(source: dict) -> None:
 
 
 def summary(home: Path, kdir: Path) -> dict | None:
-    """For `workspace resolve`: how many sources, which are older than their refresh, and which have files their
-    notes have not been drawn from. None when the home declares no sources."""
+    """For `workspace resolve`: source count, which are stale, which have unread files; None with no sources."""
     if not path_of(kdir).is_file():
         return None
     try:
@@ -961,8 +877,6 @@ def summary(home: Path, kdir: Path) -> dict | None:
 def guide() -> str:
     return (Path(__file__).parent / "templates" / "knowledge" / "GUIDE.md").read_text()
 
-
-# ---- reading them back ------------------------------------------------------------------------------------------------
 
 def rows(home: Path, kdir: Path) -> list[str]:
     out = []
@@ -990,8 +904,6 @@ def rows(home: Path, kdir: Path) -> list[str]:
         out.append(f"{name:<20} {kind:<4} {shown}{'  (primary)' if i == 0 else ''}\n{'':<25} {state}; {notes}")
     return out
 
-
-# ---- the command ------------------------------------------------------------------------------------------------------
 
 def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog=prog, description="A crew's or a workspace's knowledge sources (docs/knowledge.md).")
@@ -1036,8 +948,7 @@ def parser(prog: str = "crewkit knowledge") -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, home_of=None, kdir_of=None, prog: str = "crewkit knowledge",
          settings_of=None) -> int:
-    """`home_of(ws)` resolves a workspace (a crew's layout); `kdir_of(home)` its knowledge folder, `settings_of(home)`
-    its settings file (its credential locations). A crew's clone (`--crew`) has no settings: its sources are public."""
+    """Run `knowledge`; a crew's clone (`--crew`) has no settings, so its sources must be public."""
     try:
         a = parser(prog).parse_args(argv)
     except SystemExit as e:
@@ -1055,6 +966,13 @@ def main(argv: list[str] | None = None, home_of=None, kdir_of=None, prog: str = 
     except (Refused, OSError, yaml.YAMLError) as e:
         print(f"knowledge: {e}", file=sys.stderr)
         return 1
+
+
+def _picked(sources: list[dict], name: str | None) -> list[dict]:
+    picked = [s for s in sources if not name or s.get("name") == name]
+    if name and not picked:
+        raise Refused(f"{name}: no such source; `knowledge list`")
+    return picked
 
 
 def credential(home: Path, kdir: Path, settings: Path | None, name: str, path: str | None, use: str | None,
@@ -1106,9 +1024,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
         return 0
     if a.cmd in ("plan", "done"):
         sources = load(kdir)
-        picked = [s for s in sources if not a.name or s.get("name") == a.name]
-        if a.name and not picked:
-            raise Refused(f"{a.name}: no such source; `knowledge list`")
+        picked = _picked(sources, a.name)
         if a.cmd == "done":
             done(picked[0])
             save(kdir, sources)
@@ -1138,11 +1054,8 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
             return 0
         a.name, a.force = s["name"], True
     sources = load(kdir)
-    picked = [s for s in sources if not a.name or s.get("name") == a.name]
-    if a.name and not picked:
-        raise Refused(f"{a.name}: no such source; `knowledge list`")
     failed = 0
-    for s in picked:
+    for s in _picked(sources, a.name):
         try:
             changed = sync_one(home, kdir, s, force=a.force)
         except Refused as e:
@@ -1183,8 +1096,7 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
 
 
 def onboarded(ws: Path, answers: dict, kdir: Path | None = None) -> list[str]:
-    """Declare the onboarding interview's `sources` answer (folders, repositories or sites) in the workspace's
-    sources.yaml, unfetched; the lines to print."""
+    """Declare the onboarding `sources` answer in the workspace's sources.yaml, unfetched; returns lines to print."""
     kdir = Path(kdir) if kdir else Path(ws) / "knowledge"
     have = {s.get("url") or s.get("path") for s in load(kdir)}
     out = []

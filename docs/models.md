@@ -29,8 +29,7 @@ this machine.
 role on another provider's model and it still runs as a Claude subagent, on its tier's Claude model. That way the
 guard keeps checking every tool call it makes. Its brief tells it to do the reading and file work itself and hand each step that drafts,
 decides or judges to its model: `crewkit model run openai/<model id> < prompt`. That model sees only the prompt. It
-doesn't make tool calls. On other agents (Codex, Cursor, opencode, Gemini CLI) the Lead runs every role in the session's
-own model and makes the same `crewkit model run` calls for roles assigned elsewhere.
+doesn't make tool calls.
 
 **Who pays.** Each provider bills one of two ways, and crewkit's interview asks which you have:
 

@@ -1,6 +1,6 @@
 ---
 name: crewkit
-description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], tool <crew>, workspace <crew> <folder>, list, upgrade <crew>, remove <crew> or doctor, or asks to install a crew, build a new crew, add a tool to a crew, rebuild a crew's workspace, or set crewkit up."
+description: "Install, build and manage agent crews with crewkit. Use when the user types /crewkit, optionally followed by setup, install <owner/repo or URL>, new [name], workspace <crew> <folder>, list, upgrade <crew>, remove <crew> or doctor, or asks to install a crew, build a new crew, rebuild a crew's workspace, or set crewkit up."
 ---
 
 # /crewkit
@@ -34,9 +34,7 @@ tell the owner what it's for and the command that installs it, and run that comm
 
 1. Run `crewkit install <source>`. It clones the crew into the crews folder at its newest release tag, builds its
    environment and lints its config. It runs none of the crew's code and installs nothing.
-2. Show the owner the plan it printed and ask whether to install. Say what "guard enforced" or "guard advisory"
-   means for this agent: enforced, a hook denies each tool call a role may not make; advisory, the role rules are
-   instructions the model is asked to follow.
+2. Show the owner the plan it printed and ask whether to install.
 3. On their yes, run `crewkit install <source> --yes`: the crew's tests, then the install.
 4. Tell the owner to restart the agent, then start the crew with its slash command in the folder it should work in.
 
@@ -74,30 +72,8 @@ parts that need judgment (the flows, the connections, the roles) for the owner t
 From then on `crew.spec.yaml` is the crew's source: edit it and run `crewkit spec generate` in the crew, never the
 generated config, `main.py`, `guard.py` or `[tool.crewkit]` tables.
 
-## /crewkit tool <crew>
-
-Add a tool to a crew with crewkit's tool interview, in the crew's clone (`crewkit list` names its folder):
-
-1. `crewkit interview next tool --out <scratch>/tool.yaml --agent`, run from the crew's folder, prints the first
-   question. Relay each as in **/crewkit new**: its name (a command word the crew doesn't have), what it does, the
-   skill file that teaches it, the paragraph that teaches it, and the workspace files it writes, if any.
-2. `crewkit tool add <crew folder> --answers <scratch>/tool.yaml --check` lists what it would write; on the owner's
-   yes, run it without `--check`. It writes the module and its test, adds the command to `crew.spec.yaml`'s `cli:`
-   and regenerates `main.py`, appends the paragraph to the skill file, and adds a layout `files:` rule for anything
-   it writes. Then fill the module's `run` and its test, and run the crew's tests.
-
 `crewkit tool check <crew folder>`, and every crew's contract test, fail when a command no skill teaches, or a skill
 teaches `<crew> <word>` that is no command.
-
-The crew grows the same way in two other places, each through `crew.spec.yaml` and checked before anything is written
-(`--check` lists the files; run it again without on the owner's yes):
-
-- `crewkit flow add <crew folder> <name> --title T --role R [--purpose ..] [--reads ..] [--tools ..]` writes a flow's
-  frame (title, **Reads:** and **Tools:** lines, a first step to replace) and gives it to the role; then write its
-  steps with the owner, and `<crew> lint` holds its **Tools:** line to what the role may use.
-- `crewkit onboard add <crew folder> --id I --ask Q --file F --field D [--type T] [--default V]` asks the owner one
-  more thing when a workspace starts: the question joins `interviews/onboard.yaml`, its row the layout's
-  `onboard.writes`, and the field the template's copy of the file.
 
 ## /crewkit workspace <crew> <folder>
 

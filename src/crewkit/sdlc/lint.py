@@ -133,7 +133,7 @@ class _Lint:
             self.add("error", "edited-after-signoff", doc, "tasks or acceptance changed after G3")
 
     def ids(self) -> None:
-        for d in [*self.docs().values()]:
+        for d in self.docs().values():
             seen: set[str] = set()
             for e in d.entries():
                 if e.id in seen:
@@ -164,14 +164,12 @@ class _Lint:
         reached = STAGES.index(s.stage())
         if s.index and reached >= STAGES.index("design"):
             cited = {r for d in self.design_docs() for r in REQ_ID.findall(d.body)}
-            for i in must:
-                if i not in cited:
-                    self.add("warning", "uncovered-design", s.index, f"must {i} is cited by no design doc")
+            for i in (i for i in must if i not in cited):
+                self.add("warning", "uncovered-design", s.index, f"must {i} is cited by no design doc")
         if s.development and reached >= STAGES.index("development"):
             served = {r for t in s.tasks() for r in REQ_ID.findall(t.get("serves", ""))}
-            for i in must:
-                if i not in served:
-                    self.add("warning", "uncovered-task", s.development, f"must {i} is served by no task")
+            for i in (i for i in must if i not in served):
+                self.add("warning", "uncovered-task", s.development, f"must {i} is served by no task")
 
     def applies(self) -> None:
         """With an `applies` setting, each Applies value other than `all` that the setting does not name."""
@@ -200,8 +198,7 @@ class _Lint:
         base = as_int(s.index.meta.get("requirements_rev") if s.index else 1) or 1
         for d in self.design_docs():
             have = as_int(d.meta.get("requirements_rev") or base) or base
-            stale = sorted(r for r in set(REQ_ID.findall(d.body)) if revs.get(r, 1) > have)
-            if stale:
+            if stale := sorted(r for r in set(REQ_ID.findall(d.body)) if revs.get(r, 1) > have):
                 self.add("warning", "stale-design", d, f"requirements_rev {have} is below the rev of {', '.join(stale)}")
 
     def progress(self) -> None:
@@ -245,5 +242,4 @@ def _shared_hash(text: str) -> str:
 
 def lint(project: Path) -> list[Finding]:
     """Every finding for one project, errors first."""
-    found = _Lint(project).run()
-    return sorted(found, key=lambda f: f.level != "error")
+    return sorted(_Lint(project).run(), key=lambda f: f.level != "error")

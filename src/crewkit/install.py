@@ -1,12 +1,5 @@
-"""Install a crew's Claude Code skills from its clone: `crewkit install | uninstall | doctor | update`.
-
-The crew declares what it ships in a [tool.crewkit] table of its own pyproject.toml, which crewkit.spec reads; this
-module holds the mechanics once. Standard library plus pyyaml only, so it runs without the `run` extra. macOS and
-Linux; Windows is unsupported (the skills are symlinked).
-
-Every path an install creates is recorded in ~/.config/<crew>/install.json, and uninstall removes only those, and only
-while they are still as the install left them.
-"""
+"""Install a crew's skills from its clone. Every path it makes goes in ~/.config/<crew>/install.json;
+uninstall removes only those, and only while unchanged."""
 from __future__ import annotations
 
 import argparse
@@ -30,13 +23,10 @@ RESTART = "restart Claude Code (or open a new session) to load the skill"
 
 
 def launcher(spec: Spec, script: str) -> str:
-    """A launcher any POSIX shell runs as one word, so no agent keeps `uv run --project ...` in a variable. The clone
-    path is shell-quoted, so a quote, `$` or backtick in it reaches uv as written."""
+    """A launcher any POSIX shell runs as one word; the clone path is shell-quoted, so `$` or a quote survives."""
     return (f"#!/bin/sh\n# Installed by `{spec.command} install` (crewkit); `{spec.command} uninstall` removes it.\n"
             f'exec uv run --quiet --project {shlex.quote(str(spec.root))} {script} "$@"\n')
 
-
-# ---- install ------------------------------------------------------------------------------------
 
 def _stamp() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -51,8 +41,7 @@ def _sha(text: str) -> str:
 
 
 def _read_object(p: Path, outcome: str) -> dict:
-    """settings.json or install.json as a dict, {} when absent; a link to nothing or anything unreadable stops
-    rather than being overwritten. `outcome` ("nothing installed" or "nothing removed") ends the message."""
+    """settings.json or install.json as a dict, {} when absent; anything unreadable stops, never overwritten."""
     if p.is_symlink() and not p.exists():
         raise InstallError(f"{p} is a link to {os.readlink(p)}, which is not there, {outcome}; fix or remove the link")
     if not p.exists():
@@ -67,16 +56,14 @@ def _read_object(p: Path, outcome: str) -> dict:
 
 
 def _kind(value) -> str:
-    """What a parsed JSON value is, for a message: 'null', 'a list', 'an object', 'a string', 'a number', 'a boolean'."""
+    """A JSON value's kind, for a message: 'null', 'a list', 'an object', 'a string', 'a number' or 'a boolean'."""
     return ("null" if value is None else "a list" if isinstance(value, list) else "an object" if isinstance(value, dict)
             else "a string" if isinstance(value, str) else "a boolean" if isinstance(value, bool) else "a number")
 
 
 def _shape(settings: Path, data: dict, events: set[str]) -> list[str]:
-    """The doctor's [FAIL] rows for each part of a parsed settings.json that install or uninstall reads or writes and
-    that holds the wrong type: `hooks` an object, each of `events` (the ones the crew declares or an earlier install
-    recorded) a list, `permissions` an object and its `allow` a list. Empty when nothing it touches is the wrong
-    shape. A part the crew never touches is not checked, so it is never a reason to refuse."""
+    """[FAIL] rows for each part of settings.json install touches that has the wrong type. A part the crew
+    never touches is not checked, so it is never a reason to refuse."""
     out = []
 
     def row(what: str, value, want: str) -> None:
@@ -115,8 +102,7 @@ def _hook_record(h) -> bool:
     return isinstance(h, dict) and isinstance(h.get("event"), str) and isinstance(h.get("group"), dict)
 
 
-# Each list install.json holds and what each item must be: links and agent or launcher files it wrote, settings
-# entries it added, and paths --force moved aside. install and uninstall act on these, so another shape stops both.
+# Each install.json list and its item shape; install and uninstall act on these, so another shape stops both.
 RECORD = {"links": lambda i: _strs(i, "path", "target"), "files": lambda i: _strs(i, "path", "sha256"),
           "settings": lambda i: _strs(i, "file") and _list_of(i.get("hooks", []), _hook_record)
           and _list_of(i.get("permissions", []), lambda p: isinstance(p, str)),
@@ -133,12 +119,10 @@ def _load_manifest(crew: str, outcome: str) -> dict:
 
 
 def _remember(items: list, key: str, item: dict) -> None:
-    """Record `item`, replacing an earlier record with the same `key` value."""
     items[:] = [i for i in items if i.get(key) != item[key]] + [item]
 
 
 def _link_state(link: Path, target: Path) -> str:
-    """"same" when `link` already points at `target`, "other" when anything else is there, "new" when nothing is."""
     if _same_link(link, target):
         return "same"
     return "other" if link.is_symlink() or link.exists() else "new"
@@ -148,29 +132,30 @@ def _link_clash(link: Path, target: Path) -> str:
     return f"{link} already exists and is not a link to {target}"
 
 
+def _move_aside(path: Path, man: dict, said: list[str]) -> None:
+    aside = path.with_name(f"{path.name}.bak-{_stamp()}")
+    path.rename(aside)
+    said.append(f"moved {path} aside to {aside}")
+    man["backups"].append(str(aside))
+
+
 def _link(target: Path, link: Path, force: bool, man: dict, said: list[str]) -> None:
     link.parent.mkdir(parents=True, exist_ok=True)
     state = _link_state(link, target)
     if state == "same":
         said.append(f"already linked {link}")
-    elif state == "other":
-        if not force:
-            raise InstallError(f"{_link_clash(link, target)}; remove it or use --force")
-        aside = link.with_name(f"{link.name}.bak-{_stamp()}")
-        link.rename(aside)
-        said.append(f"moved {link} aside to {aside}")
-        man["backups"].append(str(aside))
-        link.symlink_to(target)
-        said.append(f"linked {link} -> {target}")
     else:
+        if state == "other":
+            if not force:
+                raise InstallError(f"{_link_clash(link, target)}; remove it or use --force")
+            _move_aside(link, man, said)
         link.symlink_to(target)
         said.append(f"linked {link} -> {target}")
     _remember(man["links"], "path", {"path": str(link), "target": str(target.resolve())})
 
 
 def _hook_groups(spec: Spec) -> list[tuple[str, dict]]:
-    """(event, settings.json hook group) for each hook the crew declares. A hook is shell text, so `{crew_path}` goes
-    in shell-quoted; a permission and an agent file take it as written."""
+    """(event, hook group) per declared hook. Hooks are shell text, so `{crew_path}` goes in shell-quoted."""
     root = shlex.quote(str(spec.root))
     out = []
     for h in spec.hooks:
@@ -185,7 +170,6 @@ def _recorded_hooks(rec: dict) -> list[tuple[str, dict]]:
 
 
 def _events(declared: list[tuple[str, dict]], rec: dict | None) -> set[str]:
-    """The hook events an install or uninstall of one settings file reads or writes."""
     return {e for e, _ in declared} | {e for e, _ in _recorded_hooks(rec or {})}
 
 
@@ -199,9 +183,8 @@ def _items(owner: dict, key: str, bad: list[str]) -> list:
 
 
 def _read_others(crew: str, said: list[str]) -> list[tuple[object, list[tuple[str, dict]], list]]:
-    """What each other installed crew's install.json records, as (settings file, hook groups, permissions).
-    Read once, before anything changes, and defensively: a missing or null list counts as empty and a hook
-    record that names no group protects nothing. A manifest read that way is named in `said`."""
+    """(settings file, hook groups, permissions) each other crew's install.json records. A missing or null list
+    counts as empty, and `said` names each manifest read that way."""
     out = []
     for path, man in manifests():
         if path.parent.name == crew:
@@ -227,7 +210,6 @@ def _read_others(crew: str, said: list[str]) -> list[tuple[object, list[tuple[st
 
 
 def _held(others: list, settings: Path) -> tuple[list[tuple[str, dict]], list]:
-    """The hook groups and permissions the other crews' manifests record in this settings file."""
     hooks, perms = [], []
     for file, h, p in others:
         if file == str(settings):
@@ -257,7 +239,7 @@ def _drop(data: dict, hooks: list[tuple[str, dict]], perms: list[str]) -> None:
 
 
 def _rewrite(p: Path, data: dict, before: str, verb: str, said: list[str]) -> None:
-    """Write `data` to the settings file `p` when it differs from `before`, backing up what was there first."""
+    """Write `data` to `p` when it differs from `before`, backing up what was there first."""
     if json.dumps(data, sort_keys=True) == before:
         return
     backup = p.with_name(f"{p.name}.bak-{_stamp()}") if p.exists() else None
@@ -268,23 +250,21 @@ def _rewrite(p: Path, data: dict, before: str, verb: str, said: list[str]) -> No
 
 
 def _settings_edit(settings: Path, data: dict, others: list, spec: Spec, man: dict, said: list[str]) -> None:
-    """Merge the crew's hooks and permissions into `data`, the settings.json install() read before it changed anything."""
+    """Merge the crew's hooks and permissions into `data`, the settings.json install() read."""
     perms = [p.replace("{crew_path}", str(spec.root)) for p in spec.permissions]
     declared = _hook_groups(spec)
     before = json.dumps(data, sort_keys=True)
     old = next((s for s in man["settings"] if s["file"] == str(settings)), None)
     rec = old or {"file": str(settings), "hooks": [], "permissions": []}
     rec.setdefault("permissions", [])
-    # A recorded entry the crew no longer declares goes, so a changed matcher replaces its group instead of
-    # joining it; one the user had was never recorded, and one another crew still records stays.
+    # A recorded entry the crew no longer declares goes, so a changed matcher replaces its group.
     recorded = _recorded_hooks(rec)
     held_hooks, held_perms = _held(others, settings)
     _drop(data, [h for h in recorded if h not in declared and h not in held_hooks],
           [p for p in rec["permissions"] if p not in perms and p not in held_perms])
     rec["hooks"] = [{"event": e, "group": g} for e, g in recorded if (e, g) in declared]
     rec["permissions"] = [p for p in rec["permissions"] if p in perms]
-    # Record what this install adds, and what another crew's manifest already holds so that crew
-    # dropping it leaves it; an entry the user already had stays theirs on uninstall.
+    # Record what this install adds; an entry the user already had stays theirs on uninstall.
     for event, group in declared:
         groups = data.setdefault("hooks", {}).setdefault(event, [])
         added = group not in groups
@@ -314,8 +294,7 @@ def _text(p: Path) -> str | None:
 
 
 def _file_state(dest: Path, text: str, man: dict) -> str:
-    """"new" when nothing is at `dest`; "same" when it holds `text`; "ours" when it holds what an earlier install
-    wrote; "foreign" when it holds anything else, is not a readable text file, or is a link to nothing."""
+    """"new", "same" (holds `text`), "ours" (an earlier install's text), or "foreign" (anything else)."""
     if not dest.exists():
         # A link whose target is missing is somebody's: writing would go through it, or fail after other changes.
         return "foreign" if dest.is_symlink() else "new"
@@ -336,10 +315,7 @@ def _place(dest: Path, text: str, spec: Spec, force: bool, man: dict, said: list
     if state == "foreign":
         if not force:
             raise InstallError(f"{_file_clash(dest, spec)}; remove it or use --force")
-        aside = dest.with_name(f"{dest.name}.bak-{_stamp()}")
-        dest.rename(aside)
-        said.append(f"moved {dest} aside to {aside}")
-        man["backups"].append(str(aside))
+        _move_aside(dest, man, said)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if state != "same":
         dest.write_text(text)
@@ -359,22 +335,17 @@ def _blocker(path: Path) -> Path | None:
 
 def _preflight(spec: Spec, links: list[tuple[Path, Path]], files: list[tuple[Path, str, int | None]],
                force: bool, man: dict) -> list[str]:
-    """Every reason this install cannot finish, in the doctor's row form, found before anything changes: a link or
-    an agent or launcher file that is not ours (unless `force` moves it aside), a path whose folder cannot be
-    made, and an agents_dir that is not there. Empty when the install will run to its end."""
-    out, fix = [], "remove it or use --force"
+    """Every reason this install can't finish, as doctor rows, found before anything changes."""
+    out = []
     if spec.agents_dir and not (spec.root / spec.agents_dir).is_dir():
         out.append(f"[FAIL] agents_dir {spec.root / spec.agents_dir} does not exist - check [tool.crewkit] agents_dir")
-    for target, link in links:
-        if blocker := _blocker(link):
-            out.append(f"[FAIL] {link} cannot be made, {blocker} is not a folder - move {blocker} aside")
-        elif _link_state(link, target) == "other" and not force:
-            out.append(f"[FAIL] {_link_clash(link, target)} - {fix}")
-    for dest, text, _ in files:
-        if blocker := _blocker(dest):
-            out.append(f"[FAIL] {dest} cannot be made, {blocker} is not a folder - move {blocker} aside")
-        elif _file_state(dest, text, man) == "foreign" and not force:
-            out.append(f"[FAIL] {_file_clash(dest, spec)} - {fix}")
+    checks = [(link, _link_state(link, target) == "other", _link_clash(link, target)) for target, link in links]
+    checks += [(dest, _file_state(dest, text, man) == "foreign", _file_clash(dest, spec)) for dest, text, _ in files]
+    for path, theirs, clash in checks:
+        if blocker := _blocker(path):
+            out.append(f"[FAIL] {path} cannot be made, {blocker} is not a folder - move {blocker} aside")
+        elif theirs and not force:
+            out.append(f"[FAIL] {clash} - remove it or use --force")
     return out
 
 
@@ -388,6 +359,28 @@ def _planned(spec: Spec, claude: Path) -> tuple[list, list]:
     files = [(claude / "agents" / f.name, f.read_text().replace("{crew_path}", str(spec.root)), None)
              for f in sorted(agents.glob("*.md"))] if agents and agents.is_dir() else []
     return links, files + [(bin_dir() / script, launcher(spec, script), 0o755) for script in spec.bin]
+
+
+def short(path) -> str:
+    """A path, or text holding paths, with the home folder written as ~."""
+    text, h = str(path), home()
+    for prefix in sorted({str(h.resolve()), str(h)}, key=len, reverse=True):
+        text = text.replace(prefix + "/", "~/")
+    return text
+
+
+def plan(spec: Spec) -> list[str]:
+    """What install would add to Claude Code, one line each, changing nothing."""
+    claude = home() / ".claude"
+    links, files = _planned(spec, claude)
+    agents = [dest.stem for dest, _, _ in files if dest.parent.name == "agents"]
+    out = [f"skill /{link.name}, linked from {short(target)}" for target, link in links]
+    if agents:
+        out.append(f"{len(agents)} role agent{'s' * (len(agents) != 1)} in {short(claude / 'agents')}: {', '.join(agents)}")
+    out += [f"launcher {short(dest)}" for dest, _, _ in files if dest.parent.name != "agents"]
+    out += [f"hook {event}{' on ' + g['matcher'] if g.get('matcher') else ''}: {short(g['hooks'][0]['command'])}"
+            for event, g in _hook_groups(spec)]
+    return out + [f"permission allow {p}" for p in spec.permissions]
 
 
 def install(spec: Spec, scope: str = "user", target: Path | None = None, force: bool = False,
@@ -411,8 +404,7 @@ def install(spec: Spec, scope: str = "user", target: Path | None = None, force: 
         others = _read_others(spec.name, said)
         old = next((s for s in man["settings"] if s["file"] == str(settings)), None)
         wrong = _shape(settings, data, _events(_hook_groups(spec), old))
-    # Check the shape of what it will edit, then every link, agent file, launcher and agents_dir, so a conflict stops
-    # the install with nothing changed.
+    # Check everything first, so a conflict stops the install with nothing changed.
     if problems := wrong + _preflight(spec, links, files, force, man):
         raise InstallError("conflicts found, nothing installed:\n" + "\n".join(problems))
     cfg = config_dir(spec.name)
@@ -448,9 +440,7 @@ def _remove_paths(man: dict, said: list[str]) -> None:
 
 
 def uninstall(spec_or_name: Spec | str) -> list[str]:
-    """Remove what install.json records, and only while it is still as the install left it: a link
-    that still points at the crew, an agent file whose text is unchanged, and the settings entries
-    the install added. Anything else is left in place and named."""
+    """Remove what install.json records, only while it is as the install left it; anything else stays, named."""
     name = spec_or_name if isinstance(spec_or_name, str) else spec_or_name.name
     path = config_dir(name) / "install.json"
     if not (path.exists() or path.is_symlink()):
@@ -481,16 +471,13 @@ def uninstall(spec_or_name: Spec | str) -> list[str]:
     return said
 
 
-# ---- command line -------------------------------------------------------------------------------
-
 def crew_config(spec: Spec) -> Path | None:
     """The crew's config/: the folder of the flows table's crew.yaml, or None for a crew with no flows table."""
     return (spec.root / spec.flows["crew"]).parent if spec.flows else None
 
 
 def lint(spec: Spec) -> int:
-    """`crewkit lint`: the crew's config/ against crewkit's schema (crewkit.schema), then each tool a role's flows
-    declare on a `**Tools:**` line that the role does not hold."""
+    """`crewkit lint`: config/ against the schema, then each tool a role's flows use that the role lacks."""
     config = crew_config(spec)
     if config is None:
         raise InstallError("lint: no config/ found (the flows table's crew; `crewkit spec generate` writes it)")
@@ -527,35 +514,33 @@ def standard_problems(root: Path, config: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
-    """`crewkit`: with no word, setup; `setup | list | upgrade | remove` and `install <source>` manage the crews on this
-    machine (crewkit.manage); `install | uninstall | doctor | update | lint` act on the crew clone at or above --root
-    (default: the cwd), and `sdlc | denylist | new | knowledge` need no crew. A crew's own CLI passes its `root`, so its command is
-    `<crew-cli> install`."""
+    """`crewkit`: no word runs setup; manage words act on this machine's crews, installer words on the clone at
+    or above --root (default: the cwd), and app.CLONELESS words need no crew."""
     args = sys.argv[1:] if argv is None else list(argv)
+    word = args[0] if args else ""
     if root is None:
         from crewkit import manage
 
         if not args:
             return manage.run(manage.setup, [])
-        if args[0] in manage.COMMANDS:
-            return manage.run(manage.COMMANDS[args[0]], args[1:])
-        if args[0] == "install" and len(args) > 1 and not args[1].startswith("-"):
+        if word in manage.COMMANDS:
+            return manage.run(manage.COMMANDS[word], args[1:])
+        if word == "install" and len(args) > 1 and not args[1].startswith("-"):
             return manage.run(manage.install_source, args[1:])
-        if args[0] == "model":
+        if word == "model":
             from crewkit import models
 
             return models.main(args[1:])
-        if args[0] == "console":
+        if word == "console":
             from crewkit import console
 
             return console.main_all(args[1:])
-        if args[0] == "worktree":
+        if word == "worktree":
             from crewkit import worktrees
 
             return worktrees.main(args[1:])
-    if args[:1] and args[0] in app.CLONELESS:  # these need no crew clone
-        return __import__(app.CLONELESS[args[0]], fromlist=["main"]).main(args[1:])
-    argv = args
+    if word in app.CLONELESS:
+        return __import__(app.CLONELESS[word], fromlist=["main"]).main(args[1:])
     ap = argparse.ArgumentParser(prog="crewkit", description="Install a crew's Claude Code skills from its clone.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for cmd in ("install", "uninstall", "doctor", "update", "lint"):
@@ -568,7 +553,7 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             p.add_argument("--force", action="store_true", help="move a conflicting path aside and replace it")
         if cmd == "update":
             p.add_argument("--force", action="store_true", help="ask again even if checked earlier today")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(args)
     spec = None
     try:
         spec = load_spec(root or find_root(a.root or Path.cwd()))
@@ -580,13 +565,11 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             return lint(spec)
         if a.cmd == "update":
             from crewkit.update import check
-            print("\n".join(check(spec.root, spec.name, config_dir(spec.name) / "update-check.json", a.force,
-                                  command=spec.command)))
-            return 0
-        if a.cmd == "uninstall":
-            print("\n".join(uninstall(spec)))
-            return 0
-        print("\n".join(install(spec, a.scope, a.target, a.force)))
+            lines = check(spec.root, spec.name, config_dir(spec.name) / "update-check.json", a.force,
+                          command=spec.command)
+        else:
+            lines = uninstall(spec) if a.cmd == "uninstall" else install(spec, a.scope, a.target, a.force)
+        print("\n".join(lines))
         return 0
     except (InstallError, OSError) as e:
         where = f" (repo {spec.repo})" if spec and spec.repo else ""

@@ -1,29 +1,5 @@
 """What a crew still wants to know from its owner, kept beside what each answer would fill, in a workspace YAML store.
-
-    <crew> questions [--ws <path>] list                       the questions as JSON for the console: {"questions": [...]}
-    <crew> questions ask --about A --question Q [--why W] [--by ROLE]
-                                                              add an open question; prints its id
-    <crew> questions answer <id> [--state answered|deferred] [--by owner] [--words TEXT]
-                                                              the owner's words, verbatim (stdin unless --words)
-    <crew> questions file <id> --facts ID[,ID...]             once the answer is written as facts: append the question,
-                                                              the answer and those ids to <archive>/<today>.md, and take
-                                                              it out of the store
-    <crew> questions withdraw <id> [--why TEXT]               no longer needed: archived as withdrawn, taken out
-
-The layout's `questions:` block names the store and what a question may be about:
-
-    questions:
-      store: facts                        a layout path name (or a path): the YAML file holding `questions:`
-      archive: interviews                 a layout path name: the folder of dated archives
-      places: {person: About you, ...}    what an answer may fill, with the label the console shows
-      fields: [person]                    places an answer may name a field of (`person.email`)
-      items: {list: roles, label: company, facts: facts}
-                                          a list in the store whose entries' ids are places too; `file` names facts
-                                          from their `facts` lists
-
-A question is never read by anything that writes for the owner; only what it is filed as is. This module rewrites
-the store's `questions:` block alone and reads the file back, so every comment and key around it stays as it was.
-"""
+Rewrites only the store's `questions:` block, so comments and keys around it survive."""
 from __future__ import annotations
 
 import argparse
@@ -69,7 +45,6 @@ class Store:
         return cls(at(str(cfg["store"])), at(str(cfg.get("archive") or "interviews")), dict(cfg.get("places") or {}),
                    list(cfg.get("fields") or []), dict(cfg.get("items") or {}), str(cfg.get("header") or HEADER))
 
-    # reading and writing the block
     def text(self) -> str:
         return self.path.read_text(encoding="utf-8")
 
@@ -90,8 +65,7 @@ class Store:
     def save(self, qs: list) -> None:
         before = self.text()
         block = self.dump(qs)
-        m = BLOCK.search(before)
-        if m:
+        if m := BLOCK.search(before):
             after = before[:m.start()] + block + ("\n" if m.end() < len(before) else "") + before[m.end():]
         else:
             after = before.rstrip("\n") + "\n\n" + self.header + block
@@ -104,7 +78,6 @@ class Store:
             raise Refused(f"{self.path.name} would change outside `questions:`; nothing written")
         self.path.write_text(after, encoding="utf-8")
 
-    # where a question points
     def entries(self, doc: dict) -> dict[str, dict]:
         if not self.items.get("list"):
             return {}
@@ -135,10 +108,9 @@ class Store:
 
 
 def _find(qs: list, qid: str) -> dict:
-    q = next((q for q in qs if q.get("id") == qid), None)
-    if q is None:
-        raise Refused(f"no question {qid}")
-    return q
+    if q := next((q for q in qs if q.get("id") == qid), None):
+        return q
+    raise Refused(f"no question {qid}")
 
 
 def _stamp(by: str, today: date | None) -> str:
@@ -179,7 +151,8 @@ def answer(store: Store, qid: str, words: str, state: str = "answered", by: str 
     return q
 
 
-def _archive(store: Store, q: dict, last: str, today: date | None) -> Path:
+def _archive(store: Store, qs: list, q: dict, last: str, today: date | None) -> Path:
+    """Append `q` and its `last` line to today's archive, and take it out of the store."""
     day = (today or date.today()).isoformat()
     path = store.archive / f"{day}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -193,6 +166,7 @@ def _archive(store: Store, q: dict, last: str, today: date | None) -> Path:
                                       "the owner's words, and what they became.\n")
     with path.open("a", encoding="utf-8") as f:
         f.write(head + "\n" + "\n".join(lines) + "\n")
+    store.save([x for x in qs if x is not q])
     return path
 
 
@@ -205,17 +179,13 @@ def file(store: Store, qid: str, fact_ids: list[str], today: date | None = None)
     if not fact_ids or unknown:
         raise Refused(f"file names the facts the answer became; not in the store: {', '.join(unknown)}"
                       if unknown else "file names the facts the answer became (--facts)")
-    path = _archive(store, q, f"- Filed: {(today or date.today()).isoformat()} as {', '.join(fact_ids)}", today)
-    store.save([x for x in qs if x is not q])
-    return path
+    return _archive(store, qs, q, f"- Filed: {(today or date.today()).isoformat()} as {', '.join(fact_ids)}", today)
 
 
 def withdraw(store: Store, qid: str, why: str = "", today: date | None = None) -> Path:
     _, qs = store.load()
-    q = _find(qs, qid)
-    path = _archive(store, q, f"- Withdrawn: {(today or date.today()).isoformat()}" + (f": {why}" if why else ""), today)
-    store.save([x for x in qs if x is not q])
-    return path
+    last = f"- Withdrawn: {(today or date.today()).isoformat()}" + (f": {why}" if why else "")
+    return _archive(store, qs, _find(qs, qid), last, today)
 
 
 def for_console(store: Store) -> dict:
@@ -280,8 +250,7 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    """`<crew> questions`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
-    each `function(argv, ws_of) -> int` (a crew's own `questions check`, say)."""
+    """`<crew> questions`, plus the layout's `questions.commands`, each `function(argv, ws_of) -> int`."""
     spec = rebuild.crew_spec(root, prog)
     own = rebuild.commands_of(spec.layout.data.get("questions"))
     words = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] != "--ws")]

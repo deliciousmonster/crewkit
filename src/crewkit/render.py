@@ -1,8 +1,5 @@
-# What every crew's renderer shares. A crew renders, from its config/, one brief per role (the prompt a subagent
-# reads at the start of every invocation), one thin agent file per role that points at it (what Claude Code caches
-# per session), and .claude/roles.json, the policy its guard hook enforces. The crew decides what goes in a brief's
-# body; crewkit owns the shape around it: the notice, the primary edicts, the role's title, goal and backstory, the
-# capabilities and tools lines, the pointer, the policy file and the write-or-check loop. Standard library only.
+# What every crew's renderer shares: crewkit owns the shape of each role's brief, agent file and .claude/roles.json;
+# the crew decides what goes in a brief's body.
 import json
 import os
 import re
@@ -14,7 +11,6 @@ from crewkit.layout import place_of
 
 
 def clean(text) -> str:
-    """A config value as text, trimmed; None is empty."""
     return "" if text is None else str(text).strip()
 
 
@@ -24,8 +20,7 @@ def notice(command: str, sources: str) -> str:
 
 
 def opening(note: str, agent: dict, fill=clean) -> list[str]:
-    """A brief's first lines: the notice, the primary edicts, the role as its title, its goal and backstory.
-    `fill` turns a config value into prompt text (a crew fills its own placeholders)."""
+    """A brief's first lines: notice, edicts, title, goal, backstory; `fill` lets a crew fill its own placeholders."""
     return [note, "", kit.edicts(), f"# {fill(agent['role'])}", "", fill(agent["goal"]), "", fill(agent["backstory"])]
 
 
@@ -36,7 +31,6 @@ def capability_lines(tools: dict, role: str, fill=clean) -> str:
 
 
 def tools_line(tools: dict, role: str) -> str:
-    """The tools the role's capabilities bind, and what the guard does with any other."""
     names = ", ".join(f"`{t}`" for t in kit.tool_names(tools, role))
     return f"Your tools: {names}. The guard denies any other MCP tool, and any tool a capability you lack binds."
 
@@ -48,8 +42,7 @@ def capabilities_section(tools: dict, role: str, fill=clean) -> list[str]:
 
 def pointer(name: str, description: str, model_id: str, brief: str, note: str,
             kind: str = "brief", holds: str = "your flows, capabilities, tools and rules") -> str:
-    """The thin agent file: frontmatter (crewkit.agents.header), the notice, and an instruction to read `brief`
-    on every invocation, since Claude Code caches the agent file per session and never the brief."""
+    """The thin agent file that says to read `brief` every time: Claude Code caches the agent file, never the brief."""
     head = kit.header(name, description, None, model_id)
     return "\n".join([head, note, "", f"Before anything else, every time you are invoked, read `{brief}` and follow "
                       f"it. It is your {kind}: {holds}. It changes without notice, so never work from memory of an "
@@ -58,15 +51,11 @@ def pointer(name: str, description: str, model_id: str, brief: str, note: str,
 
 def role_policy(tools: dict, agents: dict, layout: dict, *, command: str, source: str, extra: dict | None = None,
                 **policy_args) -> str:
-    """.claude/roles.json: crewkit.agents.policy for `agents` (agent name to role) and the record `layout`
-    (layout.yaml) places, then the crew's `extra` keys, then tools.yaml's subagent never-list, its guarded acts when
-    it has any, and each capability's roles, tools and rules (which a workspace's grants and revokes need), under a
-    header naming `command` and `source`."""
+    """.claude/roles.json, the guard's policy: crewkit.agents.policy, the crew's `extra` keys, then tools.yaml's
+    never-list, guarded acts and each capability's roles, tools and rules, which a workspace's grants need."""
     never = tools.get("never") or {}
-
     policy = kit.policy(tools, agents, place_of(layout), (never.get("claude_code") or {}).get("deny") or [],
-                        **policy_args)
-    policy |= extra or {}
+                        **policy_args) | (extra or {})
     policy["subagents_never"] = list(never.get("subagents") or [])
     if never.get("guarded"):
         policy["guarded"] = {i: {"description": a["description"], "rules": list(a["rules"])}
@@ -80,8 +69,7 @@ def role_policy(tools: dict, agents: dict, layout: dict, *, command: str, source
 
 
 def differences(files: dict, root: Path, dirs: list[str]) -> tuple[list, list]:
-    """(stale, extra): paths whose text on disk differs from `files`, and files on disk under `dirs` (the
-    rendered folders) that `files` lacks."""
+    """(stale, extra): paths whose disk text differs from `files`, and files under `dirs` that `files` lacks."""
     root = Path(root)
     stale = [p for p, text in files.items() if not (root / p).is_file() or (root / p).read_text() != text]
     on_disk = [f"{d}/{n}" for d in dirs if (root / d).is_dir() for n in sorted(os.listdir(root / d))]
@@ -89,8 +77,7 @@ def differences(files: dict, root: Path, dirs: list[str]) -> tuple[list, list]:
 
 
 def sync(files: dict, root: Path, dirs: list[str], command: str, check: bool = False, echo=print) -> int:
-    """Write the stale files, or with `check` write nothing and report them; 1 when `check` finds any. Files on
-    disk that the crew no longer renders are named and left in place."""
+    """Write the stale files, or with `check` report them and return 1; unrendered files are named, not removed."""
     root = Path(root)
     stale, extra = differences(files, root, dirs)
     if check:
@@ -109,12 +96,10 @@ def sync(files: dict, root: Path, dirs: list[str], command: str, check: bool = F
 
 
 def collapse(text) -> str:
-    """A config value on one line: runs of whitespace become one space."""
     return re.sub(r"\s+", " ", clean(text))
 
 
-# The rules every subagent brief carries when a crew renders with standard(): how to read its flows, what is the
-# Lead's, how to report. A crew with rules of its own composes its brief from the pieces above instead.
+# The rules every subagent brief carries under standard(); a crew with its own composes from the pieces above.
 SUBAGENT_RULES = """## Working as a subagent
 
 - `<crew>` is the crew's clone: the path you read this brief from, less `/skills/<skill>/roles/<file>`. `<ws>` is
@@ -130,13 +115,11 @@ SUBAGENT_RULES = """## Working as a subagent
 
 
 def standard(config: dict, *, prog: str, skill: str, prefix: str, sources: str) -> dict:
-    """Every file a crew renders when it composes nothing of its own: for each role crew.yaml gives a `claude_code`
-    entry, its brief in skills/<skill>/roles/ (the opening, its flows, its capabilities, SUBAGENT_RULES) and its
-    pointer in .claude/agents/<prefix><role>.md; then .claude/roles.json. `config` is crewkit.schema.load's."""
+    """Every file a crew renders when it composes nothing of its own: each `claude_code` role's brief and pointer,
+    then .claude/roles.json."""
     agents, crew, tools, models = (config[n] for n in ("agents", "crew", "tools", "models"))
-    note, command, briefs = notice(f"{prog} render", sources), f"{prog} render", f"skills/{skill}/roles"
-
-    tasks = config.get("tasks") or {}
+    command, briefs, tasks = f"{prog} render", f"skills/{skill}/roles", config.get("tasks") or {}
+    note = notice(command, sources)
     roles = {prefix + kit.kebab(r): r for r, spec in (crew.get("roles") or {}).items() if (spec or {}).get("claude_code")}
     files = {}
     for name, role in roles.items():

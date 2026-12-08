@@ -1,16 +1,5 @@
-# The browser a crew drives: whether the owner has Claude in Chrome, asked once and checked at every session start.
-#
-# A workspace's state/workspace.yaml records the owner's answer:
-#
-#   browser:
-#     agent: claude-in-chrome     # or none
-#     decided: 2026-12-07
-#
-# Claude Code drives one browser, the Claude in Chrome extension (mcp__claude-in-chrome__*); other assistants' browser
-# extensions are not tools a crew can call. `workspace resolve`
-# carries a `browser` field with what the Lead does before any flow: ask when nothing is recorded, or call
-# `tabs_context_mcp` and stop the browser flows until the owner reconnects when it fails. crewkit can't make that call
-# itself (it is an MCP tool of the session), so the check is the Lead's, every session.
+# Whether the owner has Claude in Chrome, asked once and recorded under `browser:` in state/workspace.yaml.
+# The Lead checks it every session with `tabs_context_mcp`: an MCP tool of the session, so crewkit can't call it.
 from __future__ import annotations
 
 import argparse
@@ -26,9 +15,8 @@ PROBE = "mcp__claude-in-chrome__tabs_context_mcp"
 
 
 def recorded(settings: Path) -> str | None:
-    f = Path(settings)
-    doc = read_yaml(f)
-    value = (doc.get("browser") or {}).get("agent") if isinstance(doc.get("browser"), dict) else None
+    found = read_yaml(Path(settings)).get("browser")
+    value = found.get("agent") if isinstance(found, dict) else None
     return value if value in AGENTS else None
 
 
@@ -36,10 +24,9 @@ def record(settings: Path, agent: str, day: str | None = None) -> None:
     """Write the `browser:` block of workspace.yaml in place, keeping every other line."""
     if agent not in AGENTS:
         raise ValueError(f"browser: `{agent}` is not one of {', '.join(AGENTS)}")
-    f = Path(settings)
     block = (f"browser:  # the browser the crew drives, checked at every session start (crewkit.browser)\n"
              f"  agent: {agent}\n  decided: {day or dt.date.today().isoformat()}\n")
-    set_block(f, "browser", block)
+    set_block(Path(settings), "browser", block)
 
 
 def summary(settings: Path, crew: str = "<crew>") -> dict:

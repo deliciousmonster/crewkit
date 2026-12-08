@@ -1,13 +1,5 @@
-"""One gated entry to the Claude Agent SDK: `connect()` yields a client only once the CLI's account
-report matches the backend crewkit resolved.
-
-CREW_LLM_BACKEND (or the backend saved by `crewkit setup`) says who pays (`api` an Anthropic API key, `plan` the Claude sign-in, named; `auto`
-means `api` here and refuses without a key). CREW_LLM_ROUTE says where the request goes: a route in
-crewkit.routes: `direct`, or one a crew registers.
-Call `connect` before starting threads that read or write `os.environ`: it reduces the environment
-for the span of the SDK's own `connect()` and then restores it, less `ANTHROPIC_API_KEY` once the gate
-has passed.
-"""
+"""One gated entry to the Claude Agent SDK: `connect()` yields a client only once the CLI's account matches the
+backend. Call it before starting threads that touch `os.environ`, which it narrows while connecting."""
 
 from __future__ import annotations
 
@@ -71,9 +63,7 @@ class Unavailable(AgentSdkError):
 
 
 def forbidden(name: str) -> bool:
-    if name in ALLOWED_NAMES:
-        return False
-    return name.startswith(FORBIDDEN_PREFIXES) or name.upper() in FORBIDDEN_NAMES
+    return name not in ALLOWED_NAMES and (name.startswith(FORBIDDEN_PREFIXES) or name.upper() in FORBIDDEN_NAMES)
 
 
 def resolve(key_file: Path | None, *, backend: str | None = None) -> Backend:
@@ -91,8 +81,7 @@ def resolve(key_file: Path | None, *, backend: str | None = None) -> Backend:
 def resolve_route(backend: Backend, *, asked_backend: bool, route: str | None = None) -> Route:
     """Where the request goes: the registered route CREW_LLM_ROUTE (or `route`) names, if it carries `backend`."""
     taken = route if route is not None else os.environ.get("CREW_LLM_ROUTE", "direct")
-    found = routes.get(taken)
-    if found is None:
+    if (found := routes.get(taken)) is None:
         raise Refused("route_invalid")
     if (reason := found.refusal(backend, asked_backend)) is not None:
         raise Refused(reason)
@@ -163,9 +152,8 @@ def check_options(options: ClaudeAgentOptions, backend: Backend) -> None:
         "extra_args": bool(options.extra_args),
         "max_budget_usd": backend == "api" and options.max_budget_usd is None,
     }
-    for name, bad in unsafe.items():
-        if bad:
-            raise Refused(f"options_unsafe:{name}")
+    if found := next((name for name, bad in unsafe.items() if bad), None):
+        raise Refused(f"options_unsafe:{found}")
 
 
 def read_key(key_file: Path | None) -> str:
@@ -241,13 +229,6 @@ async def _close(client: ClaudeSDKClient, *, interrupt: bool) -> None:
                 await step()
 
 
-def _child_env(options: ClaudeAgentOptions, key: str | None, gateway: dict[str, str]) -> dict[str, str]:
-    env = {**options.env, SKIP_HISTORY: "1", **gateway}
-    if key is not None:
-        env["ANTHROPIC_API_KEY"] = key
-    return env
-
-
 @asynccontextmanager
 async def connect(
     options: ClaudeAgentOptions,
@@ -258,11 +239,8 @@ async def connect(
     backend: Backend | None = None,
     route: Route | None = None,
 ) -> AsyncIterator[tuple[ClaudeSDKClient, Verdict]]:
-    """Yield `(client, verdict)` once the CLI's account report matches the resolved backend.
-
-    Raises `Refused` on policy and `Unavailable` when the CLI doesn't answer; a route's prepare() may raise its
-    own error before any child starts.
-    """
+    """Yield `(client, verdict)` once the CLI's account matches the backend. Raises `Refused` on policy and
+    `Unavailable` when the CLI doesn't answer."""
     asked = backend is not None or llm.asked_backend() in ("api", "plan")
     chosen = resolve(key_file, backend=backend)
     taken = resolve_route(chosen, asked_backend=asked, route=route)
@@ -276,7 +254,8 @@ async def connect(
 
         from claude_agent_sdk import ClaudeSDKClient
 
-        client = ClaudeSDKClient(dataclasses.replace(options, env=_child_env(options, key, gateway)))
+        env = {**options.env, SKIP_HISTORY: "1", **gateway, **({"ANTHROPIC_API_KEY": key} if key is not None else {})}
+        client = ClaudeSDKClient(dataclasses.replace(options, env=env))
         try:
             verdict = await _gate(client, keep_env, timeout_s, chosen)
             verdict = dataclasses.replace(verdict, route=taken, service=service)
@@ -298,6 +277,7 @@ async def _gateway(taken: Route) -> tuple[dict[str, str], str | None]:
 
 
 async def _gate(client: ClaudeSDKClient, keep_env: Sequence[str], timeout_s: float, chosen: Backend) -> Verdict:
+    """The account the CLI reports must match the backend before the first prompt."""
     await _start(client, keep_env, timeout_s)
     info = await client.get_server_info()
     info = info if isinstance(info, dict) else {}

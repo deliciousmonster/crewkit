@@ -3,12 +3,11 @@ import io
 import os
 import shutil
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import home, hosts, install, llm, manage
+from crewkit import home, install, llm, manage
 from crewkit.spec import load_spec
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,10 +19,8 @@ class Sandbox(unittest.TestCase):
 
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.home), "CREWKIT_BIN": str(self.home / "bin"),
-                                                       "CLAUDECODE": "1"}))
-        for k in ("CREW_LLM_BACKEND", "GEMINI_CLI", "CLAUDE_CODE_ENTRYPOINT", "CODEX_HOME", "CODEX_SANDBOX", "CODEX_MANAGED_BY_NPM"):
-            os.environ.pop(k, None)
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.home), "CREWKIT_BIN": str(self.home / "bin")}))
+        os.environ.pop("CREW_LLM_BACKEND", None)
         # The crews folder defaults to the one beside the crewkit clone running the tests, the developer's own crewkit
         # home; an install here would commit to it (home.sync). The sandbox's is its own.
         self.enterContext(mock.patch.object(home, "default_crews", return_value=self.home / "crews"))
@@ -40,11 +37,11 @@ class Setup(Sandbox):
         code, out, _ = self.crewkit()
         self.assertEqual(code, 0, out)
         self.assertTrue((self.home / ".claude" / "skills" / "crewkit" / "SKILL.md").is_file())
-        self.assertIn("a command-line tool you drive through your coding agent", out.splitlines()[0])
+        self.assertIn("a command-line tool you drive through Claude Code", out.splitlines()[0])
         self.assertIn("they start it with `/crewkit`", out)
         self.assertIn("next: ask the owner where crews should live", out)
         self.assertIn("next: ask the owner how a crew's headless runs should bill", out)
-        self.assertEqual(home.load(), {"host": "claude-code"})
+        self.assertEqual(home.load(), {})
 
     def test_saved_choices_stop_the_questions_and_the_backend_reaches_llm(self):
         crews = self.home / "crews"
@@ -55,17 +52,6 @@ class Setup(Sandbox):
         self.assertEqual(llm.asked_backend(), "plan")
         with mock.patch.dict(os.environ, {"CREW_LLM_BACKEND": "api"}):
             self.assertEqual(llm.asked_backend(), "api")
-
-    def test_outside_any_known_agent_it_has_the_agent_ask_which_one_this_is(self):
-        os.environ.pop("CLAUDECODE")
-        code, out, _ = self.crewkit()
-        self.assertEqual(code, 2)
-        self.assertIn("next: ask the owner which coding agent this is", out)
-        self.assertFalse((self.home / ".claude").exists())
-        code, out, _ = self.crewkit("setup", "--host", "codex")
-        self.assertEqual(code, 0, out)
-        self.assertIn("they start it with `$crewkit`", out)
-        self.assertTrue((self.home / ".agents" / "skills" / "crewkit" / "SKILL.md").is_file())
 
 
 class InstallFromSource(Sandbox):
@@ -80,7 +66,7 @@ class InstallFromSource(Sandbox):
         with mock.patch.object(manage, "tests") as tests:
             code, out, _ = self.crewkit("install", str(self.crew))
         self.assertEqual(code, 0, out)
-        self.assertIn("install for Claude Code would add (guard enforced):", out)
+        self.assertIn("install would add:", out)
         self.assertIn("skill /example", out)
         self.assertIn("3 role agents in ~/.claude/agents: example-researcher, example-reviewer, example-writer", out)
         self.assertIn("--yes", out.splitlines()[-1])
@@ -110,29 +96,6 @@ class InstallFromSource(Sandbox):
         self.assertEqual(code, 1)
         self.assertIn("nothing was installed", out)
         self.assertFalse((self.home / ".claude" / "skills" / "example").exists())
-
-
-class OtherHosts(Sandbox):
-    def test_codex_gets_the_skill_and_each_role_as_a_toml_agent_and_no_hook(self):
-        spec, codex = load_spec(EXAMPLE), hosts.HOSTS["codex"]
-        self.assertEqual(codex.enforcement(), "advisory")
-        said = codex.install(spec)
-        self.assertTrue((self.home / ".agents" / "skills" / "example" / "SKILL.md").is_file())
-        agent = tomllib.loads((self.home / ".codex" / "agents" / "example-writer.toml").read_text())
-        self.assertEqual(agent["name"], "example-writer")
-        self.assertIn(str(EXAMPLE / "skills" / "example" / "roles" / "writer.md"), agent["developer_instructions"])
-        self.assertIn("no hooks", "\n".join(codex.plan(spec)))
-        self.assertFalse((self.home / ".codex" / "hooks.json").exists())
-        self.assertTrue(said)
-        codex.uninstall(spec.name)
-        self.assertFalse((self.home / ".agents" / "skills" / "example").exists())
-        self.assertFalse((self.home / ".codex" / "agents" / "example-writer.toml").exists())
-
-    def test_hosts_are_told_apart_by_what_they_set(self):
-        self.assertEqual(hosts.detect({"CLAUDECODE": "1"}).name, "claude-code")
-        self.assertEqual(hosts.detect({"CLAUDE_CODE_ENTRYPOINT": "cli"}).name, "claude-code")
-        self.assertEqual(hosts.detect({"GEMINI_CLI": "1"}).name, "agents")
-        self.assertIsNone(hosts.detect({}))
 
 
 class Sources(unittest.TestCase):

@@ -1,9 +1,9 @@
-# `<crew> workspace import`: fold records kept elsewhere into a workspace. Each `--from <dir>[=<into>]` is copied
-# in; a day's journal joins that day's file under "From <source>", and any other collision is kept beside the
-# original as `<stem>.from-<source><suffix>` for the owner to reconcile. Commits nothing; without `apply`, a plan.
+# `<crew> workspace import`: copy records kept elsewhere into a workspace; a name collision is kept beside the
+# original as `<stem>.from-<source><suffix>` for the owner to reconcile.
 import os
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 
 DROP = re.compile(r"(^|/)node_modules/.*$|^CLAUDE\.md$")
@@ -48,7 +48,6 @@ def plan(ws: Path, sources: list[str]) -> dict:
 
 
 def apply(planned: dict) -> list[str]:
-    """Carry out the plan in order."""
     done = []
     for s in planned["steps"]:
         dst = s["to"]
@@ -63,8 +62,6 @@ def apply(planned: dict) -> list[str]:
 
 
 def summary(planned: dict) -> str:
-    counts: dict[str, int] = {}
-    for s in planned["steps"]:
-        counts[s["kind"]] = counts.get(s["kind"], 0) + 1
+    counts = Counter(s["kind"] for s in planned["steps"])
     lines = [f"import into {planned['ws']}", *(f"  {k}: {n}" for k, n in counts.items())]
     return "\n".join(lines + [f"  review: {r}" for r in planned["review"]] + ([] if counts else ["  nothing to import"]))

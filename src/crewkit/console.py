@@ -1,24 +1,5 @@
-"""The crews' console: one local web page over every workspace registered with it, each shown as its crew's
-config/ui.yaml declares (docs/console.md), with a switcher between them.
-
-    <crew> console [--ws PATH] [--name NAME] [--port N] [--open] [--check]
-    <crew> console add [--ws PATH] [--name NAME] | remove NAME | list
-    crewkit console [--port N] [--open]
-
-`<crew> console` finds the workspace (--ws or the cwd, walked up to the file ui.yaml's `workspace` names), adds it
-to the list in ~/.config/crewkit/console.yaml, and serves every workspace on that list; `crewkit console` serves the
-list alone. It prints `http://127.0.0.1:<port>/?t=<token>` and serves until interrupted. The token is kept in that
-file, readable by its owner alone, so the address stays the same from one start to the next. The port is 3000, or the next free one up to
-3019 when 3000 is taken and --port wasn't given; --port N takes N or fails. The page shows the views ui.yaml declares, each
-fed by a layout file or a provider (a crew command that prints JSON), and runs its actions, each a crew command.
-A `questions` view shows what the crew is waiting to hear from the owner, from a provider printing
-`{"questions": [...]}`, and records each answer by running the view's `answer` command with the owner's words on
-stdin. `<crew> sdlc questions` and `<crew> sdlc answer` serve the SDLC's sdlc/interview.md this way.
-
-The console keeps no state of its own: it reads the workspace and writes only by running the crew's commands.
-It binds 127.0.0.1, answers only requests carrying its token, and refuses a Host that isn't loopback.
-Standard library and yaml only.
-"""
+"""The crews' local web console over every registered workspace, each shown as its crew's config/ui.yaml declares.
+It keeps no state, binds 127.0.0.1, answers only requests carrying its token, and refuses a non-loopback Host."""
 from __future__ import annotations
 
 import argparse
@@ -94,8 +75,7 @@ QID = re.compile(r"[A-Za-z0-9][\w.-]{0,63}")
 
 
 class Console:
-    """One crew's ui.yaml over one workspace. `paths` is layout.yaml's paths; `runner` is the argv prefix that
-    runs the crew's console script (`[/path/to/acmecrew]`), each command's words following it."""
+    """One crew's ui.yaml over one workspace; `runner` is the argv prefix that runs the crew's console script."""
 
     def __init__(self, ui: dict, paths: dict, ws: Path, runner: list):
         self.ui, self.paths, self.ws, self.runner = ui, dict(paths), Path(ws), list(runner)
@@ -103,12 +83,9 @@ class Console:
         self._busy = threading.Lock()  # one run at a time in a workspace
         self._runs = threading.Lock()
 
-    # ---- what the crew declared
-
     def _find(self, key: str, ident: str) -> dict:
-        for item in self.ui.get(key) or []:
-            if item.get("id") == ident:
-                return item
+        if found := next((i for i in self.ui.get(key) or [] if i.get("id") == ident), None):
+            return found
         raise ConsoleError(f"no {key[:-1]} `{ident}` in ui.yaml", 404)
 
     def path(self, name: str) -> Path:
@@ -135,8 +112,6 @@ class Console:
                        for c in self.ui.get("config") or []],
         }
 
-    # ---- reading
-
     def provide(self, name: str) -> dict | list:
         """Run provider `name` and parse what it prints; ConsoleError (502) when it fails or prints no JSON."""
         spec = (self.ui.get("providers") or {}).get(name)
@@ -157,6 +132,10 @@ class Console:
         except json.JSONDecodeError as e:
             raise ConsoleError(f"provider `{name}` printed something other than JSON ({e})", 502) from None
 
+    def _text(self, name: str) -> dict:
+        p = self.path(name)
+        return {"path": self.paths[name], "text": p.read_text(errors="replace") if p.is_file() else None}
+
     def view(self, ident: str) -> dict:
         v = self._find("views", ident)
         if v["kind"] == "questions":
@@ -166,19 +145,14 @@ class Console:
                 raise ConsoleError(f"provider `{v['provider']}` printed no `questions` list", 502)
             return {"id": ident, "kind": "questions", "questions": qs}
         if v["kind"] == "markdown":
-            p = self.path(v["path"])
-            return {"id": ident, "kind": "markdown", "path": self.paths[v["path"]],
-                    "text": p.read_text(errors="replace") if p.is_file() else None}
+            return {"id": ident, "kind": "markdown", **self._text(v["path"])}
         return {"id": ident, "kind": v["kind"], "data": self.provide(v["provider"])}
 
     def config_file(self, ident: str) -> dict:
-        c = self._find("config", ident)
-        p = self.path(c["path"])
-        return {"id": ident, "path": self.paths[c["path"]], "text": p.read_text(errors="replace") if p.is_file() else None}
+        return {"id": ident, **self._text(self._find("config", ident)["path"])}
 
     def answer(self, view: str, qid: str, body: dict) -> dict:
-        """Record the owner's answer to question `qid` of questions view `view` by running the view's `answer`
-        command with the words on stdin; the view as it reads after."""
+        """Record the owner's answer by running the view's `answer` command, words on stdin; returns the view."""
         v = self._find("views", view)
         if v["kind"] != "questions":
             raise ConsoleError(f"`{view}` is not a questions view", 404)
@@ -203,12 +177,9 @@ class Console:
             raise ConsoleError("the answer was not saved: " + (done.stderr or done.stdout).strip(), 502)
         return self.view(view)
 
-    # ---- actions
-
     @staticmethod
     def _values(a: dict, values) -> str | None:
-        """An action's field values as the JSON its command reads on stdin, or None for an action without fields.
-        Only the declared fields pass; each is a string, and a required one is not blank."""
+        """An action's field values as the JSON its command reads on stdin; only declared fields pass. None if none."""
         fields = a.get("fields") or []
         if not fields:
             return None
@@ -232,9 +203,7 @@ class Console:
         return {"set": out["set"], "summary": str(out.get("summary") or "")}
 
     def start(self, ident: str, values: dict | None = None, undo: bool = False) -> dict:
-        """Start action `ident` in the background and return its run; ConsoleError while another run holds the
-        workspace. An action's field values go to its command's stdin and
-        nowhere else: not its argv, not the run record, not a file."""
+        """Start action `ident` in the background; field values go to stdin only: never argv, run record or file."""
         a = self._find("actions", ident)
         if undo and not a.get("undo"):
             raise ConsoleError(f"`{ident}` has nothing to undo", 404)
@@ -244,8 +213,7 @@ class Console:
             raise ConsoleError(f"`{running}` is running in this workspace; wait for it to end", 409)
         command = a["undo"]["command"] if undo else a["command"]
         run: dict = {"id": uuid.uuid4().hex[:12], "action": f"{ident}:undo" if undo else ident,
-                     "argv": self.argv(command), "started": time.time(),
-               "ended": None, "code": None, "output": []}
+                     "argv": self.argv(command), "started": time.time(), "ended": None, "code": None, "output": []}
         with self._runs:
             self.runs[run["id"]] = run
         threading.Thread(target=self._run, args=(run, stdin), daemon=True).start()
@@ -268,7 +236,6 @@ class Console:
                     proc.stdin.close()
                 except BrokenPipeError:
                     pass
-                stdin = None
             timer = threading.Timer(TOOL_TIMEOUT, proc.kill)
             timer.start()
             assert proc.stdout is not None
@@ -293,8 +260,6 @@ class Console:
         lines = list(run["output"])
         return {k: run[k] for k in ("id", "action", "started", "ended", "code")} | \
             {"running": run["code"] is None, "lines": lines[since:], "next": len(lines)}
-
-    # ---- watching
 
     def watched(self) -> dict[str, list[Path]]:
         """Each view's id, with the workspace paths whose change means it should be fetched again."""
@@ -323,8 +288,7 @@ REGISTRY_ENV = "CREWKIT_CONSOLE_CONFIG"  # another registry file, for tests
 
 
 class Hub:
-    """Every workspace one console serves, by slug, and the token they share. An entry that couldn't be loaded
-    (its crew uninstalled, its folder moved) stays in the list with the reason, so the page can say so."""
+    """Every workspace a console serves, by slug; one that failed to load stays listed with the reason."""
 
     def __init__(self, token: str | None = None):
         self.token = token or secrets.token_urlsafe(24)
@@ -383,8 +347,7 @@ def token_of(data: dict) -> str:
 
 
 def register(data: dict, name: str, crew: str, root: Path, command: str, ws: Path) -> dict:
-    """Add a workspace to the registry, or rename it when it's there; the entry. A workspace is one entry however
-    many times it is added."""
+    """Add a workspace to the registry, or rename it if present (one entry however often added); returns the entry."""
     ws = Path(ws).resolve()
     found = next((w for w in data["workspaces"] if Path(w["ws"]).resolve() == ws), None)
     if found is None:
@@ -408,8 +371,7 @@ def slugs(data: dict) -> list[str]:
 
 
 def hub_of(data: dict, runners: dict | None = None) -> Hub:
-    """A Hub over every registered workspace. `runners` maps a crew's command to the argv that runs it; one not
-    given is the command on PATH, else `uv run --project <root> <command>`."""
+    """A Hub over every registered workspace; `runners` maps a crew command to its argv (default: PATH, else uv run)."""
     hub = Hub(token_of(data))
     for slug, w in zip(slugs(data), data["workspaces"], strict=True):
         name, crew, ws = str(w.get("name") or slug), str(w.get("crew") or ""), str(w["ws"])
@@ -461,8 +423,7 @@ def handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
         def _route(self, method: str) -> None:
             url = urlsplit(self.path)
             query, parts = parse_qs(url.query), [p for p in url.path.split("/") if p]
-            # The page itself holds no data, so a reload without ?t= still loads it; it keeps the token in
-            # sessionStorage and every /api request must carry it.
+            # The page holds no data, so it loads without ?t=; it keeps the token in sessionStorage for /api calls.
             page = method == "GET" and not parts
             if not self._allowed(query, header_only=method == "POST") and not (page and self._loopback()):
                 return self._send(403, b"Open the URL the console printed when it started.\n", "text/plain")
@@ -572,8 +533,7 @@ def bind(hub: Hub, port: int | None) -> ThreadingHTTPServer:
 
 
 def runner_for(prog: str) -> list | None:
-    """The argv prefix that runs this crew's console script: the script that started this process when it is
-    that script, else `prog` on PATH."""
+    """The argv prefix that runs this crew's console script: the script that started us if it is one, else `prog`."""
     started = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
     if started and started.name == prog and started.is_file() and os.access(started, os.X_OK):
         return [str(started.absolute())]
@@ -582,8 +542,7 @@ def runner_for(prog: str) -> list | None:
 
 
 def load(root: Path) -> tuple[dict, dict]:
-    """(ui.yaml, layout.yaml's paths) of the crew at `root`; ConsoleError when it declares no console or its
-    ui.yaml breaks the schema."""
+    """(ui.yaml, layout paths) of the crew at `root`; ConsoleError if it has no console or ui.yaml breaks the schema."""
     try:
         config = crew_config(load_spec(Path(root)))
     except InstallError as e:
@@ -701,8 +660,6 @@ def main(argv: list | None = None, root: Path | None = None, prog: str = "crew",
         if sub is None and a.check:
             print(f"console: {len(ui.get('views') or [])} views, {len(ui.get('actions') or [])} actions over {ws}")
             return 0
-        from crewkit.spec import load_spec
-
         entry = register(data, a.name or "", load_spec(Path(root)).name, root, prog, ws)
         entry["name"] = entry.get("name") or ws.name
         token_of(data)

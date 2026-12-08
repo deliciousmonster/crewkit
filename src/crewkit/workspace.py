@@ -1,5 +1,4 @@
-# A crew's workspace: <workdir>/agents/<crew>/, or <workdir>/agents/ for a folder's only crew, holding one record copied
-# from the crew's templates/workspace/ and kept by whatever versions <workdir> (git, a synced drive, nothing).
+# A crew's workspace: <workdir>/agents/<crew>/ (agents/ for a folder's only crew), copied from its templates/workspace/.
 import datetime as dt
 import fnmatch
 import json
@@ -27,9 +26,8 @@ def vcs_of(folder: Path) -> str:
 
 
 def workdir_of(path: str | Path | None, dirs: list[str], marker: str | None = None) -> Path:
-    """The working directory a path names; a path inside one of `dirs` (agents/<crew>, or agents) means the folder
-    that holds it. With `marker`, a file relative to the workspace, a folder counts only when it holds one, so a
-    project's own agents/ code is never taken for a record."""
+    """The working directory a path names, above any of `dirs`; with `marker`, a folder counts only when it holds one,
+    so a project's own agents/ code is never taken for a record."""
     p = Path(path).expanduser().resolve() if path else Path.cwd()
     p = p.parent if p.is_file() else p
     for d in [p, *p.parents]:
@@ -42,8 +40,7 @@ def workdir_of(path: str | Path | None, dirs: list[str], marker: str | None = No
 
 
 def machine_ignores() -> list[str]:
-    """The patterns of this machine's global gitignore (core.excludesFile, else $XDG_CONFIG_HOME/git/ignore): the
-    files an OS or an editor makes, like Finder's, which no crew names and crewkit never reads, copies or writes."""
+    """The machine's global gitignore patterns: OS and editor files crewkit never reads, copies or writes."""
     path = subprocess.run(["git", "config", "--global", "--get", "core.excludesFile"], capture_output=True,
                           text=True).stdout.strip()
     f = Path(os.path.expanduser(path)) if path else \
@@ -56,9 +53,7 @@ def machine_ignores() -> list[str]:
 
 
 def ignored(rel: str, is_dir: bool, patterns: list[str]) -> bool:
-    """Whether a path relative to a workspace matches one of the gitignore `patterns`: a pattern with no slash matches
-    any one name in it, one with a slash the path from the top (after a leading `**/`, from any folder); a trailing
-    slash matches a folder only."""
+    """Whether a workspace path matches one of the gitignore `patterns`, by gitignore's rules."""
     parts = rel.strip("/").split("/")
     for pat in patterns:
         folder_only, pat = pat.endswith("/"), pat.rstrip("/")
@@ -92,8 +87,7 @@ def skeleton(template: Path, vcs: str) -> dict[str, str]:
 
 
 def init(workdir: Path, ws: Path, template: Path, *, sdlc: bool = False) -> list[str]:
-    """Copy the template into `ws`, never overwriting; with `sdlc`, then the SDLC deliverables the crew's template
-    lacks. Returns the files written."""
+    """Copy the template (and with `sdlc`, the SDLC deliverables) into `ws` without overwriting; the files written."""
     written = []
     for rel, text in skeleton(template, vcs_of(workdir)).items():
         dst = ws / rel
@@ -113,9 +107,7 @@ def read_yaml(path: Path) -> dict:
 
 
 def set_block(settings: Path, key: str, block: str, intro: str = "") -> None:
-    """Write workspace.yaml's top-level `key:` block in place, keeping every other line and comment as it was; a new
-    block goes at the end, after `intro` (comment lines). ValueError, and nothing written, when the result would
-    change anything outside `key`."""
+    """Write workspace.yaml's `key:` block in place; ValueError, nothing written, if anything else would change."""
     f = Path(settings)
     text = f.read_text() if f.is_file() else ""
     lines = text.splitlines(keepends=True)
@@ -147,8 +139,7 @@ VCS = {"commit-push": ("yes", "yes"), "commit": ("yes", "no"), "ask": ("ask", "a
 
 
 def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
-    """Write the onboarding interview's `vcs` answer as workspace.yaml's `vcs:` commit and push, keeping its other
-    keys (kind, base, merge) and every other line of the file."""
+    """Write the interview's `vcs` answer as workspace.yaml's `vcs:` commit and push, keeping every other line."""
     choice = answers.get("vcs")
     if not isinstance(choice, str) or choice not in VCS:
         return []  # no answer, or a crew that asks commit and push apart and writes them through `fills`
@@ -167,13 +158,11 @@ def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
 
 def _word(value):
     """A bare yes or no, which YAML reads as a boolean, as the word written."""
-    return {True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value
+    return ("yes" if value else "no") if isinstance(value, bool) else value
 
 
-# state/workspace.yaml, the same keys in every crew's workspace: how the folder is versioned (`vcs`), the account the
-# crew acts as (`account`), and what the guard lets its roles do here (`roles`, read by crewkit.hook). Each value is one
-# a tool can read: commit and push are yes, no or ask; merge says whether the record's changes reach `base` directly or
-# only by a pull request; `decided` keeps the owner's words. Any other top-level key is the crew's own.
+# state/workspace.yaml's keys in every workspace: how it's versioned, the account the crew acts as, and what the
+# guard lets its roles do here. Any other top-level key is the crew's own.
 SETTINGS: dict[str, dict] = {
     "vcs": {"kind": ("git", "drive", "none"), "commit": ("yes", "no", "ask"), "push": ("yes", "no", "ask"),
             "merge": ("direct", "pr"), "base": str, "remote": str, "decided": str},
@@ -184,8 +173,7 @@ SETTINGS: dict[str, dict] = {
 
 
 def settings_problems(data) -> list[str]:
-    """Each way a workspace.yaml's `vcs`, `account` and `roles` leave crewkit's shape, as `key: why`; empty when they
-    hold it. A blank value is allowed (asked later)."""
+    """Each way workspace.yaml's `vcs`, `account` and `roles` leave crewkit's shape; a blank value is asked later."""
     if not isinstance(data, dict):
         return ["workspace.yaml: expected a mapping"]
     found = []

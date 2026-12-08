@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## 0.58.0 (2026-12-08)
+
+- crewkit runs under Claude Code alone: `crewkit.hosts` (Codex and the Agent Skills folder) is gone, and so is
+  `--host` on `setup`, `install`, `upgrade` and `remove`. `install.plan` says what an install would add.
+- `crewkit tool add`, `flow add`, `onboard add`, the tool interview and `generate.grow` are gone; a crew grows by
+  editing `crew.spec.yaml` and running `crewkit spec generate`. `crewkit tool check` stays.
+- A list question answered `none` records an empty list, as its wording promises; it recorded the word.
+- A generated skill says the onboarding interview ends when `next` prints `{"done": true}`.
+- Every module is shorter (14,208 lines to 12,529): single-use helpers folded, duplicates merged, dead branches and
+  section dividers gone. No comment or docstring runs past two lines; the help that `crewkit new --spec`, `<crew> flow`
+  and `<crew> upload` print moved from module docstrings into `crewspec.md`, `flow.md` and `upload.md`.
+
+Consumers: nothing a crew imports changes. A crew's skill that teaches `--host` drops it.
+
 ## 0.57.0 (2026-12-08)
 
 mypy over every module, a wider ruff, imports at the top, and no test that only reads prose.

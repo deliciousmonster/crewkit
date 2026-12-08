@@ -42,10 +42,7 @@ def _detach(opts: list, short: str = "d") -> bool:
 
 def _container(words: list) -> str | None:
     name = Path(words[0]).name
-    if name in ("docker-compose", "podman-compose"):
-        rest = ["compose", *words[1:]]
-    else:
-        rest = _split(words[1:], DOCKER_PLAIN)[1]
+    rest = ["compose", *words[1:]] if name.endswith("-compose") else _split(words[1:], DOCKER_PLAIN)[1]
     if rest[:1] == ["container"]:
         rest = rest[1:]
     if rest[:1] in (["run"], ["exec"]):

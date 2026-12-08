@@ -1,10 +1,4 @@
-"""Where crewkit and its crews live on this machine, and the owner's standing choices.
-
-~/.config/crewkit/config.json holds what `crewkit setup` asked: `crews` (the folder crews are cloned or created in),
-`host` (the coding agent crewkit last installed for) and `backend` (how a crew's headless runs bill: `plan`, the
-agent's own sign-in, or `api`, a key). Nothing else is kept: the crews themselves are found by reading `crews`, and
-what each installed is in its own ~/.config/<crew>/install.json.
-"""
+"""Where crewkit and its crews live, and the owner's choices in ~/.config/crewkit/config.json."""
 
 from __future__ import annotations
 
@@ -17,7 +11,7 @@ from pathlib import Path
 from crewkit.git import git
 from crewkit.spec import config_dir, home
 
-KEYS = ("crews", "host", "backend")
+KEYS = ("crews", "backend")
 BACKENDS = ("plan", "api", "auto")
 
 
@@ -26,8 +20,7 @@ def config_path() -> Path:
 
 
 def load() -> dict:
-    """The saved choices; a missing or unreadable file is no choices, never an error. A process with no HOME reads
-    none, so a test or a sandbox that clears the environment can't pick up the machine's choices."""
+    """The saved choices, none when missing, unreadable or HOME is unset (so a sandboxed test reads none)."""
     if not os.environ.get("HOME"):
         return {}
     try:
@@ -39,8 +32,7 @@ def load() -> dict:
 
 def save(**changes: str | None) -> dict:
     data = load() | {k: v for k, v in changes.items() if v is not None}
-    unknown = set(data) - set(KEYS)
-    if unknown:
+    if unknown := set(data) - set(KEYS):
         raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
     if data.get("backend") not in (None, *BACKENDS):
         raise ValueError("backend is plan, api or auto")
@@ -82,11 +74,9 @@ def crew_name(root: Path) -> str | None:
 def crews() -> dict[str, Path]:
     """Every crew in the crews folder, by name; crewkit's own clone is not a crew."""
     base, own = crews_dir(), clone()
-    found: dict[str, Path] = {}
-    for d in sorted(base.iterdir()) if base.is_dir() else []:
-        if d.is_dir() and d.resolve() != (own.resolve() if own else None) and (name := crew_name(d)):
-            found[name] = d
-    return found
+    own_path = own.resolve() if own else None
+    return {name: d for d in (sorted(base.iterdir()) if base.is_dir() else [])
+            if d.is_dir() and d.resolve() != own_path and (name := crew_name(d))}
 
 
 SOURCE = re.compile(r"^(?:https://github\.com/|git@github\.com:|github\.com/)?(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)"
@@ -94,19 +84,14 @@ SOURCE = re.compile(r"^(?:https://github\.com/|git@github\.com:|github\.com/)?(?
 
 
 def parse_source(text: str) -> tuple[str, str, str | None]:
-    """`owner/repo`, a GitHub URL or `git@github.com:owner/repo`, with an optional `@ref`: (clone URL, folder name,
-    ref). Anything else is refused: crewkit installs crews from GitHub or from a local folder (a path)."""
-    m = SOURCE.match(text.strip())
-    if not m:
+    """(clone URL, folder name, ref) from `owner/repo`, a GitHub URL or `git@github.com:owner/repo`, plus `@ref`."""
+    if not (m := SOURCE.match(text.strip())):
         raise ValueError(f"`{text}` is not owner/repo or a GitHub URL")
-    owner, repo = m["owner"], m["repo"]
-    return f"https://github.com/{owner}/{repo}", repo, m["ref"]
+    return f"https://github.com/{m['owner']}/{m['repo']}", m["repo"], m["ref"]
 
 
-# ---- the home repository ------------------------------------------------------------------------------------------------
-# The crews folder can be the owner's own git repository, with crewkit and each crew as a submodule: one record of
-# which release of each this machine runs, and `git clone --recursive` to set up another. install.sh makes it;
-# `crewkit home sync` records each crew's current commit after an install, an upgrade or a new crew. It never pushes.
+# The crews folder can be the owner's git repository, crewkit and each crew a pinned submodule, so
+# `git clone --recursive` sets up another machine. It never pushes.
 
 HOME_README = """# crewkit home
 
@@ -146,16 +131,13 @@ def _pinned(base: Path) -> set[str]:
 
 
 def sync(message: str | None = None) -> list[str]:
-    """Record crewkit and every crew in the home repository: a folder with a remote becomes a submodule (an
-    existing clone is adopted where it is), and each submodule's current commit is staged; then one commit. A crew
-    with no remote yet is named and left out. Nothing happens when the crews folder is not a repository."""
+    """Make each crew with a remote a submodule of the home repository, stage its commit, and commit once.
+    A crew with no remote is named and left out; nothing happens if the crews folder isn't a repository."""
     base = crews_dir()
     if not is_repo(base):
         return []
-    said, pinned = [], _pinned(base)
-    own = clone()
+    said, changed, pinned, own = [], [], _pinned(base), clone()
     folders = {**({"crewkit": own} if own and own.parent.resolve() == base.resolve() else {}), **crews()}
-    changed = []
     for name, folder in folders.items():
         rel = folder.resolve().relative_to(base.resolve()).as_posix()
         if rel not in pinned:
@@ -168,19 +150,15 @@ def sync(message: str | None = None) -> list[str]:
         git("add", rel, cwd=base)
         changed.append(name)
     git("add", "--", *[p for p in (".gitmodules", "README.md") if (base / p).exists()], cwd=base)
-    if (sha := _commit(base, message or "crewkit home: " + ", ".join(
-            f"{n} {_describe(folders[n])}" for n in changed))):
+    described = (f"{n} {git('describe', '--tags', '--always', 'HEAD', cwd=folders[n], check=False) or '?'}"
+                 for n in changed)
+    if sha := _commit(base, message or "crewkit home: " + ", ".join(described)):
         said.append(f"home repository commit {sha}")
     return said
 
 
-def _describe(folder: Path) -> str:
-    return git("describe", "--tags", "--always", "HEAD", cwd=folder, check=False) or "?"
-
-
 def restore() -> list[str]:
-    """Check out each submodule the home repository pins but this machine lacks (a clone made without --recursive).
-    A submodule already checked out is left at whatever commit it is on."""
+    """Check out each submodule the home repository pins but this machine lacks; a checked-out one stays put."""
     base = crews_dir()
     if not is_repo(base):
         return []

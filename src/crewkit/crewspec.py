@@ -1,46 +1,4 @@
-"""A crew spec: everything the /crewkit interview learns about a crew, in one file the owner can read and approve,
-and that `crewkit new --spec` turns into a crew the same way every time. The spec is kept in the crew's repository
-as crew.spec.yaml. The config it generates (crewkit.schema's six files), the crew's skill and its flows are
-regenerated from it; anything else in the crew is the owner's.
-
-    name: notescrew                 the crew's name, its repository and its command
-    skill: notes                    its slash command, /notes
-    purpose: >                      what the crew does and for whom; opens its skill
-    roles:                          the subagents; the Lead (this session) is added, holding every capability
-      <role>: {title, goal, backstory, tier: deep|standard|light, model?, flows: [..], capabilities: [..], parallel?: N}
-    flows:                          the repeatable jobs
-      <flow>: {title, description, starts, steps: [..], outputs?: [..], model?}
-    models:                         optional: which providers, and the model each tier means at each
-      default: anthropic            the provider a bare tier means
-      providers: {<provider>: {deep: <model id>, standard: .., light: ..}}   Anthropic's are built in
-
-A `model` is a reference (crewkit.models): a tier (`light`), a tier at a provider (`openai:standard`), or one exact
-model (`openai/gpt-5.1`, `anthropic/claude-opus-5-5`). A flow's wins over its role's, and a role's over its tier.
-A role on another provider than Anthropic still runs as a Claude subagent, so the guard checks its tool calls, and
-hands its drafting and judging to its model with `crewkit model run`; each provider bills through its own CLI's
-sign-in (`plan`) or its key (`api`).
-    capabilities:                   what a role may use
-      <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
-    connections:                    what the crew reaches; each is a capability a role may hold
-      <name>: {kind: mcp, server, tools: [..], summary, writes?: bool, standing?: text}
-      <name>: {kind: cli, command, rules: [..], summary, writes?: bool, never?: [..], standing?: text}
-                                    `never`: what the command must not run (required when it writes); every role is refused it
-                                    `standing`: the owner's standing approval of a writing connection, in their words and
-                                    with its conditions; only then may a role hold it, and it is never asked each time
-    approvals:                      acts the crew always stops for; only the Lead holds them, each asked each time (every
-                                    writing connection without a `standing` approval)
-      <act>: {description, rules: [..]}
-    never: [..]                     permission rules no one runs, added to crewkit's own and to each connection's `never`
-    knowledge: [..]                 optional: where the domain's knowledge lives, each a folder, git URL or site, or a
-                                    mapping of it with the fields knowledge/sources.yaml takes ({url, name?, paths?, track?,
-                                    scope?, limit?, refresh?}); `crewkit new` declares each there, which holds them from then on
-    record: folder | project        where a workspace keeps the crew's record: the folder itself (folder, the default), or
-                                    agents/ inside a project the crew works on, such as a code repository (project)
-    outputs: {<path>: what it holds} the workspace's folders; never one every workspace keeps, nor agents/ for a project
-                                    crew, and a flow names no folder that nothing writes (the project's own aside)
-    schedules: [{name, cron, flow}] what runs on its own while a session is open
-"""
-
+"""A crew spec: the one file `crewkit new --spec` turns into a crew. Its format, printed as help: crewspec.md."""
 from __future__ import annotations
 
 import re
@@ -60,10 +18,15 @@ SUBAGENTS_NEVER = ["Bash(git commit *)", "Bash(git push *)"]
 # Project folders a flow may name that are the project's, not the workspace's.
 PROJECT_FOLDERS = {"app", "src", "lib", "pages", "public", "components", "tests", "test", "docs", "scripts", "api",
                    "styles", "packages", "apps", "node_modules", "dist", "build", "out"}
-# A folder a flow names: `plans/` before a space, a placeholder or punctuation, or before a file (`plans/a.md`);
-# never a ref or a path into something else (`origin/dev`, `lane/x`), nor a host (`example.com/docs`).
+# A folder a flow names (`plans/`, `plans/a.md`); never a ref (`origin/dev`) or a host (`example.com/docs`).
 FOLDER = re.compile(r"(?<![\w./:@<>-])([a-z][a-z0-9_-]*)/(?=[\s<`'\"*),;:]|\.(?:\s|$)|$|[\w-]+\.[a-z]{1,5}\b)"
                     r"(?![\w-]*\.(?:com|dev|org|io)\b)")
+
+
+NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
+EXAMPLE = Path(__file__).parent / "templates" / "crew.spec.example.yaml"
 
 
 def connection_never(spec: dict) -> list[str]:
@@ -73,7 +36,6 @@ def connection_never(spec: dict) -> list[str]:
         if isinstance(c, dict):
             out += [r for r in c.get("never") or [] if r not in out]
     return out
-NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 
 
 def default_skill(name: str) -> str:
@@ -84,9 +46,6 @@ def default_skill(name: str) -> str:
 def package(name: str) -> str:
     """The Python package a crew called `name` (NAME's shape) holds its code in."""
     return name.replace("-", "_")
-KEY = re.compile(r"^[a-z][a-z0-9_]*$")
-CRON = re.compile(r"^\S+ \S+ \S+ \S+ \S+$")
-EXAMPLE = Path(__file__).parent / "templates" / "crew.spec.example.yaml"
 
 
 def load(path: Path) -> dict:
@@ -213,26 +172,23 @@ def check(spec: dict) -> list[str]:
                      f"{', '.join(sorted(fields))}")
     if spec.get("record", "folder") not in ("folder", "project"):
         found.append("record: folder (the workspace is the folder) or project (agents/ inside the project)")
-
     base = {p.split("/")[0] + "/" for p in BASE["paths"].values()}
     if spec.get("record") == "project":
         base.add("agents/")  # the record itself
-    for path in (spec.get("outputs") or {}) if isinstance(spec.get("outputs"), dict) else {}:
-        if str(path) in base:
-            found.append(f"outputs.{path}: every workspace already keeps {path}; an output is a folder of the crew's own")
-    flows_: dict = spec["flows"] if isinstance(spec.get("flows"), dict) else {}
-    written = {str(o) for f in flows_.values() if isinstance(f, dict) for o in f.get("outputs") or []}
-    written |= {str(o) for o in (spec.get("outputs") or {})} if isinstance(spec.get("outputs"), dict) else set()
+    outputs = spec["outputs"] if isinstance(spec.get("outputs"), dict) else {}
+    found += [f"outputs.{path}: every workspace already keeps {path}; an output is a folder of the crew's own"
+              for path in outputs if str(path) in base]
+    written = {str(o) for f in flows.values() if isinstance(f, dict) for o in f.get("outputs") or []}
+    written |= {str(o) for o in outputs}
     sourced = {str(p).strip("/").split("/")[0] for k in known or [] if isinstance(k, dict) for p in k.get("paths") or []}
-    for name, f in flows_.items():
+    for name, f in flows.items():
         if not isinstance(f, dict):
             continue
-        for o in f.get("outputs") or []:
-            if str(o) == "agents/" and spec.get("record") == "project":
-                found.append(f"flows.{name}.outputs: agents/ is the record itself; write a folder of the crew's own")
+        found += [f"flows.{name}.outputs: agents/ is the record itself; write a folder of the crew's own"
+                  for o in f.get("outputs") or [] if str(o) == "agents/" and spec.get("record") == "project"]
         text = " ".join(str(x) for x in [f.get("starts") or "", *(f.get("steps") or [])])
         for folder in dict.fromkeys(FOLDER.findall(text)):
-            if (f"{folder}/" not in written | base and folder not in PROJECT_FOLDERS | sourced):
+            if f"{folder}/" not in written | base and folder not in PROJECT_FOLDERS | sourced:
                 found.append(f"flows.{name}: names {folder}/, which no flow writes; add it to a flow's outputs, or "
                              "name what holds it")
     for path, holds in _map(found, "outputs", spec.get("outputs") or {}).items():
@@ -261,7 +217,6 @@ def models_config(spec: dict) -> dict:
 
 
 def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
-
     block = spec.get("models") or {}
     if not isinstance(block, dict) or not isinstance(block.get("providers") or {}, dict):
         return ["models: a mapping with `default` and `providers: {provider: {tier: model}}`"]
@@ -286,13 +241,10 @@ def _model_problems(spec: dict, roles: dict, flows: dict) -> list[str]:
 
 def choices(spec: dict) -> tuple[dict, dict]:
     """({role: Choice}, {flow: Choice}) for the spec, as crewkit.models resolves them."""
-
     cfg = config(spec)
     return ({r: models.for_role(cfg["models"], cfg["agents"], r) for r in spec["roles"]},
             {f: models.for_task(cfg["models"], cfg["agents"], cfg["tasks"], f) for f in spec["flows"]})
 
-
-# ---- generation -------------------------------------------------------------------------------------------------------
 
 def connection_rules(c: dict) -> list[str]:
     """The tool rules a connection's use matches: every tool of an MCP server, or a CLI's rules."""
@@ -317,8 +269,7 @@ def capabilities(spec: dict) -> dict:
             code = {"tools": ["Bash"], **({"allow": list(c["rules"])} if c.get("rules") else {})}
         out[name] = {"roles": held(name), "summary": c["summary"], **({"outbound": True} if c.get("writes") else {}),
                      "claude_code": code}
-    off_claude = _off_claude(spec)
-    if off_claude:
+    if off_claude := _off_claude(spec):
         out["model_calls"] = {"roles": ["lead", *off_claude], "summary": "One call to the role's or flow's assigned "
                               "model at another provider, with no tools: `crewkit model run <provider/model>`.",
                               "claude_code": {"tools": ["Bash"], "allow": ["Bash(crewkit model run *)"]}}
@@ -331,7 +282,6 @@ def capabilities(spec: dict) -> dict:
 
 def _off_claude(spec: dict) -> list[str]:
     """The roles whose model, or one of whose flows' models, is at a provider other than Anthropic."""
-
     cfg = models_config(spec)
     out = []
     for role, r in spec["roles"].items():
@@ -367,9 +317,9 @@ def config(spec: dict) -> dict:
     crew = {"process": "hierarchical", "manager": "lead", "inputs": ["workspace"], "roles": crew_roles}
     if spec.get("schedules"):
         crew["schedules"] = [dict(s) for s in spec["schedules"]]
+    deny = _merge(_merge(NEVER, connection_never(spec)), spec.get("never"))
     tools = {"capabilities": capabilities(spec),
-             "never": {"claude_code": {"deny": _merge(_merge(NEVER, connection_never(spec)), spec.get("never"))}, "subagents": list(SUBAGENTS_NEVER)}}
-    models = models_config(spec)
+             "never": {"claude_code": {"deny": deny}, "subagents": list(SUBAGENTS_NEVER)}}
     outputs = spec.get("outputs") or {}
     # The paths (state, settings, journal, evidence, the map file) and the junk and SDLC rules are crewkit.layout's BASE.
     layout = {**({"root": "agents"} if spec.get("record") == "project" else {}),
@@ -388,13 +338,14 @@ def config(spec: dict) -> dict:
               "files": [{"path": p, "kind": "source", "by": collapse(h)} for p, h in outputs.items()],
               # crewkit.rebuild: a folder is a started workspace once it holds its settings; resolve reads these
               "workspace": {"resolve": {"owner": "settings:owner.name", "goal": "settings:goal"}},
-              # crewkit.onboard: the onboarding interview (`crewkit onboard add` grows it) and where its answers go
+              # crewkit.onboard: the onboarding interview and where its answers go
               "onboard": {"interview": "interviews/onboard.yaml", "answers": "state/onboard.yaml",
                           "writes": {"state/workspace.yaml": {"owner.name": "owner.name", "goal": "goal",
                                                               "vcs.base": "vcs_base", "vcs.merge": "vcs_merge",
                                                               "account.github": "account_github",
                                                               "account.git_author": "account_git_author"}}}}
-    return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models, "layout": layout}
+    return {"agents": agents, "tasks": tasks, "crew": crew, "tools": tools, "models": models_config(spec),
+            "layout": layout}
 
 
 def flow_file(spec: dict, flow: str, caps: dict) -> str:
@@ -409,8 +360,6 @@ def flow_file(spec: dict, flow: str, caps: dict) -> str:
 
 def skill_file(spec: dict) -> str:
     s, roles, flows = spec["skill"], spec["roles"], spec["flows"]
-    prefix = f"{s}-"
-
     _, by_flow = choices(spec)
     cfg = models_config(spec)
 
@@ -419,7 +368,7 @@ def skill_file(spec: dict) -> str:
         alias = models.claude_code(cfg, c)
         return f"`{alias}`" if alias else f"`{c.text}`, through `crewkit model run`"
 
-    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {model_cell(f)} | "
+    rows = "\n".join(f"| {flows[f]['title']} | `{s}-{r.replace('_', '-')}` | {model_cell(f)} | "
                      f"{v.get('parallel', 1)} | {collapse(flows[f]['description'])} |"
                      for r, v in roles.items() for f in v.get("flows") or [])
     approvals = "\n".join(f"- {collapse(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."
@@ -449,7 +398,7 @@ is the workspace, the current folder unless the owner names one. Its `AGENTS.md`
 1. Run `{spec['name']} workspace resolve [<ws>]`. When `exists` is false, start it: `{spec['name']} workspace init <ws>`,
    then relay the onboarding interview: `{spec['name']} workspace interview <ws> next` prints the next question as
    JSON; ask it with AskUserQuestion (its default first, marked "(Recommended)"), then `{spec['name']} workspace
-   interview <ws> answer <id> "<answer>"` until `next` prints `done`, and `{spec['name']} workspace onboard <ws>`
+   interview <ws> answer <id> "<answer>"` until `next` prints `{{"done": true}}`, and `{spec['name']} workspace onboard <ws>`
    writes the answers into the workspace. When `built` is older than `version`, run `{spec['name']} workspace apply <ws>`
    first.
 2. Otherwise read `<ws>/state/state.md` and the newest file in `<ws>/journal/`, and resume from what they record.
@@ -476,8 +425,7 @@ Stop before each of these, show exactly what would happen, and go on only on the
 
 
 def skill_files(spec: dict) -> dict[str, str]:
-    """The skill a compact spec writes, by path in the crew's repository: SKILL.md and a file per flow. The config and
-    crew.spec.yaml come from crewkit.generate."""
+    """{path: text} of the skill a compact spec writes: SKILL.md and a file per flow."""
     caps = config(spec)["tools"]["capabilities"]
     return {f"skills/{spec['skill']}/SKILL.md": skill_file(spec),
             **{f"skills/{spec['skill']}/flows/{f}.md": flow_file(spec, f, caps) for f in spec["flows"]}}

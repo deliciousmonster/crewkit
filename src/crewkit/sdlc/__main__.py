@@ -1,5 +1,5 @@
-"""`crewkit sdlc status | next | lint | init | approve | change | questions | answer | retire | guide`. Exit 0 clean, 1 findings or a
-refusal, 2 usage. A crew adds it to its console script with `"sdlc": "crewkit.sdlc"` in its dispatch table."""
+"""`crewkit sdlc status | next | lint | init | approve | change | questions | answer | retire | guide`.
+Exit 0 clean, 1 findings or a refusal, 2 usage."""
 from __future__ import annotations
 
 import argparse
@@ -58,8 +58,7 @@ def _lint(found: list[Path], ws: Path, strict: bool, as_json: bool) -> int:
     else:
         for k, findings in results.items():
             print("\n".join(f"{f.level}: {k}/{f.path}: {f.message} [{f.code}]" for f in findings) or f"{k}: clean")
-    failing = [f for v in results.values() for f in v if f.level == "error" or strict]
-    return 1 if failing else 0
+    return int(any(f.level == "error" or strict for v in results.values() for f in v))
 
 
 def parser() -> argparse.ArgumentParser:

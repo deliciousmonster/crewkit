@@ -1,5 +1,4 @@
-# What the crews' guard hooks share, standard library only: matching a permission rule against a tool call,
-# finding a workspace above a directory, and the deny a role policy (crewkit.agents.policy) gives.
+# What the crews' guard hooks share, standard library only: rule matching, finding a workspace, a role's deny.
 import json
 import re
 from pathlib import Path
@@ -25,8 +24,7 @@ def rule_matches(rule: str, tool: str, command: str = "") -> bool:
                for form in launched(PREFIX.sub("", part.strip())))
 
 
-# A command run through a launcher is matched as itself too: `npx acme deploy`, `pnpm dlx acme deploy` and
-# `<crew> credentials --ws x exec -- acme deploy` are each `acme deploy`, so one rule holds them all.
+# A launched command is matched as itself too: `npx acme deploy` and `pnpm dlx acme deploy` are each `acme deploy`.
 LAUNCHER = re.compile(r"^(?:npx(?:\s+(?:--yes|-y|--no-install|-p\s+\S+|--package(?:=|\s+)\S+))*"
                       r"|npm\s+exec(?:\s+(?:--yes|-y|-c|--package(?:=|\s+)\S+))*(?:\s+--)?"
                       r"|pnpm\s+(?:dlx|exec)|yarn\s+(?:dlx|exec)|bunx|bun\s+x"
@@ -42,18 +40,14 @@ def launched(command: str) -> list[str]:
 
 
 def split_flags(text: str) -> str:
-    """Combined short flags written apart, `rm -rf x` as `rm -r -f x`, on a rule and on a command alike, so a
-    rule matches however either is written (crewkit.shell writes them apart)."""
+    """Short flags written apart (`rm -rf` as `rm -r -f`) on rule and command alike, so either form matches."""
     return " ".join(" ".join("-" + c for c in w[1:]) if re.fullmatch(r"-[A-Za-z]{2,}", w) else w for w in text.split(" "))
 
 
-# Claude attribution in a message a command writes (the first primary edict, crewkit.agents.PRIMARY_EDICTS):
-# a Co-Authored-By naming Claude or Anthropic, a Claude-Session trailer, a claude.ai session URL, "Generated with
-# Claude". A human co-author passes.
+# Claude attribution in a message a command writes (crewkit.agents.PRIMARY_EDICTS); a human co-author passes.
 ATTRIBUTION = re.compile(r"co-authored-by:[^\n]*(?:claude|anthropic)|claude-session:|claude\.ai/(?:code/)?session"
                          r"|generated\s+(?:with|by)\s+\[?claude", re.I)
-# The commands that write one: a commit, tag, note or merge message, and gh's pull requests, issues, releases,
-# comments and API calls.
+# The git and gh commands that write a message.
 WRITES = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*(?:commit|tag|notes|merge)\b|\bgh\s+(?:pr|issue|release|api|gist)\b")
 
 
@@ -67,8 +61,7 @@ def attribution(tool: str, command: str) -> str | None:
             "asks. Remove it and run the command again.") if found else None
 
 
-# A background command ends with its work (crewkit.agents.BACKGROUND): on 2026-11-30 a detached memory sampler
-# outlived its docker run by five hours, and nothing woke the Lead.
+# A background command ends with its work: on 2026-11-30 a detached sampler outlived its docker run by five hours.
 BOUNDED = ("timeout <2x expected> sh -c '<work> > run.log 2>&1 & W=$!; "
            "while kill -0 $W 2>/dev/null; do <sample>; sleep 20; done; wait $W'")
 BACKGROUND_SHAPE = f"Run it as one bounded call instead: `{BOUNDED}`, so the sampler ends with the work and the deadline ends both."
@@ -94,7 +87,6 @@ def _unbounded(words: list[str], into: str) -> str | None:
     return detached(words)
 
 
-
 def _shape(text: str, depth: int) -> str | None:
     cmds, subs = parse(text)
     for i, (words, sep, _, _) in enumerate(cmds):
@@ -111,8 +103,8 @@ def _shape(text: str, depth: int) -> str | None:
 
 
 def _bounds(text: str, depth: int = 0) -> str | None:
-    """Why a background call's list holds a command no `timeout` head bounds, or a deadline past CEILING; a
-    `$(...)` runs before the head it sits in, so it is read as a list of its own."""
+    """Why a background call holds a command no `timeout` head bounds, or a deadline past CEILING; a `$(...)` runs
+    before its head, so it is read as a list of its own."""
     cmds, subs = parse(text)
     for words, _, _, _ in cmds:
         limit = timeout_head(words)
@@ -129,8 +121,7 @@ def _bounds(text: str, depth: int = 0) -> str | None:
 
 
 def background(event: dict) -> str | None:
-    """The reason a Bash call is refused for work that can outlive it (crewkit.agents.BACKGROUND), or None.
-    It reads the command as the agent wrote it; Monitor is exempt, since its timeout_ms bounds it."""
+    """Why a Bash call is refused for work that can outlive it, or None; Monitor is exempt, as timeout_ms bounds it."""
     if event.get("tool_name") != "Bash":
         return None
     tool_input = event.get("tool_input") or {}
@@ -146,10 +137,9 @@ def background(event: dict) -> str | None:
 
 
 def above(start: str | Path, *markers: str) -> list[Path]:
-    """Each folder at or above `start` holding one of `markers` (files relative to it), nearest first: the one way
-    crewkit finds the workspace or record a path is in. A relative or empty start finds nothing."""
-    here = Path(start) if start else None
-    if here is None or not here.is_absolute():
+    """Each folder at or above `start` holding one of `markers`, nearest first; a relative or empty start finds none."""
+    here = Path(start)
+    if not start or not here.is_absolute():
         return []
     return [d for d in (here, *here.parents) if any((d / m).is_file() for m in markers)]
 
@@ -160,13 +150,8 @@ def held(tool: str, names: list) -> bool:
 
 
 def denial(event: dict, policy: dict, marker: str, where: str = "tools.yaml", raw: dict | None = None) -> str | None:
-    """The reason a policy denies this call, or None: work that can outlive a Bash call, read from `raw` (the
-    event before a crew rewrote its command) or the event, for any agent anywhere (background); Claude
-    attribution in any command that writes a message, from any agent anywhere (attribution); the never-list
-    for any agent in a workspace (found by `marker` above the working directory) or any named role; a role's
-    subagent spawn unless it is parallel and spawns its own role; then, for a role whose policy lists its
-    tools, any MCP tool it does not hold and any other tool a capability it lacks binds; then the rules of
-    capabilities a role lacks."""
+    """Why a policy denies this call, or None, checked in order: background work, Claude attribution, the never-list,
+    subagent spawns, then a role's tools and capabilities. `raw` is the event before a crew rewrote its command."""
     if reason := background(raw or event):
         return reason
     tool, command = event.get("tool_name", ""), (event.get("tool_input") or {}).get("command", "")

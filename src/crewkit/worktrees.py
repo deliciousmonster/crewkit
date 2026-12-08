@@ -1,16 +1,5 @@
-# Worktrees live beside their repository, never inside it: <parent>/<repo>.worktrees/<name>. Inside the repository a
-# worktree is a second copy of the code that every tool scanning the repository reads (linters, test runners, editor
-# indexers), that Node resolves packages through, and that deleting the repository deletes with it. One shared folder
-# for every repository (~/Developer/wt) avoids that but loses which repository and session a worktree belongs to.
-#
-#   crewkit worktree add <repo> <name> [--branch b] [--base ref | --detach ref]
-#   crewkit worktree list [<repo>]          each worktree: where it is, its branch, and whether removing it loses work
-#   crewkit worktree prune [<repo>] [--yes] remove the ones that lose nothing (clean, pushed or merged)
-#   crewkit worktree move [<repo>] [--yes]  move worktrees made inside the repository to the sibling folder
-#   crewkit worktree hook create|remove     Claude Code's WorktreeCreate and WorktreeRemove hooks
-#
-# The hooks put the worktrees Claude Code makes itself (a subagent's isolation "worktree", `claude --worktree`,
-# EnterWorktree) in the sibling folder too, in place of <repo>/.claude/worktrees/.
+# Worktrees go beside their repository in <repo>.worktrees/<name>: inside it, every linter, test runner and indexer
+# reads a second copy, and deleting the repository deletes them.
 import argparse
 import json
 import subprocess
@@ -42,8 +31,7 @@ def path(repo: Path, name: str) -> Path:
 
 
 def add(repo: Path, name: str, *, branch: str | None = None, base: str = "HEAD", detach: bool = False) -> Path:
-    """Make the worktree `name` beside `repo`: on a new branch `branch` cut from `base`, an existing branch `branch`,
-    or detached at `base`."""
+    """Make worktree `name` beside `repo`: a new branch from `base`, an existing `branch`, or detached at `base`."""
     repo = repository(repo)
     where = path(repo, name)
     where.parent.mkdir(parents=True, exist_ok=True)
@@ -81,8 +69,7 @@ class Worktree:
 
 
 def default_branch(repo: Path) -> str:
-    ref = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=repo, check=False)
-    if ref:
+    if ref := git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=repo, check=False):
         return ref
     for b in ("main", "master"):
         if git("rev-parse", "--verify", "--quiet", f"refs/heads/{b}", cwd=repo, check=False):
@@ -145,8 +132,7 @@ def move(repo: Path, wt: Worktree) -> str:
 
 
 def hook(action: str, event: dict) -> int:
-    """Claude Code's WorktreeCreate (stdin: cwd, name; print the path last) and WorktreeRemove (stdin: worktree_path).
-    A non-zero exit fails the creation; a removal that leaves the folder in place (it holds work) is reported."""
+    """Claude's WorktreeCreate (stdin: cwd, name; prints the path last) and WorktreeRemove (stdin: worktree_path)."""
     try:
         if action == "create":
             repo = repository(Path(event.get("cwd") or "."))
@@ -156,21 +142,14 @@ def hook(action: str, event: dict) -> int:
             print(where)
             return 0
         where = Path(event.get("worktree_path") or "")
-        if not where.is_dir():
-            return 0
-        repo = repository(where)
-        wt = next((w for w in listing(repo) if w.path == where.resolve()), None)
-        if wt is None:
-            return 0
-        print(f"crewkit: {remove(repo, wt)}", file=sys.stderr)
+        if where.is_dir():
+            repo = repository(where)
+            if wt := next((w for w in listing(repo) if w.path == where.resolve()), None):
+                print(f"crewkit: {remove(repo, wt)}", file=sys.stderr)
         return 0
     except (RuntimeError, ValueError, OSError) as e:
         print(f"crewkit worktree hook: {e}", file=sys.stderr)
         return 1
-
-
-def _repos(arg: str | None) -> list[Path]:
-    return [repository(Path(arg or ".").expanduser())]
 
 
 def main(argv=None) -> int:
@@ -192,7 +171,6 @@ def main(argv=None) -> int:
     a_hook = sub.add_parser("hook", help="Claude Code's WorktreeCreate / WorktreeRemove hook (reads stdin)")
     a_hook.add_argument("event", choices=("create", "remove"))
     a = ap.parse_args(argv)
-
     if a.action == "hook":
         try:
             event = json.load(sys.stdin)
@@ -203,7 +181,7 @@ def main(argv=None) -> int:
         if a.action == "add":
             print(add(Path(a.repo).expanduser(), a.name, branch=a.branch, base=a.base, detach=a.detach))
             return 0
-        (repo,) = _repos(a.repo)
+        repo = repository(Path(a.repo or ".").expanduser())
         found = listing(repo)
         if a.action == "list":
             for w in found:
@@ -219,9 +197,9 @@ def main(argv=None) -> int:
         if not a.yes:
             for w in chosen:
                 print(f"would {'remove' if a.action == 'prune' else 'move'} {w.path}  ({w.describe()})")
-            kept = [w for w in found if w.keeps_work and a.action == "prune"]
-            for w in kept:
-                print(f"keeps {w.path}  ({w.describe()})")
+            for w in found:
+                if w.keeps_work and a.action == "prune":
+                    print(f"keeps {w.path}  ({w.describe()})")
             print(f"next: show the owner this plan; on their yes run `crewkit worktree {a.action} {repo} --yes`")
             return 0
         code = 0

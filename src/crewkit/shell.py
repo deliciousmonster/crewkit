@@ -1,8 +1,5 @@
-# How a Bash line runs, read the way the shell reads it: words with their quotes removed, operators outside quotes,
-# comments dropped, a here-document's body kept as the text its command reads, and the scripts that command
-# substitutions, `sh -c`, `eval` and a piped-in shell run. The guard reads a call's shape from it (crewkit.guard),
-# the hook matches permission rules against each command it runs (commands), and the credentials check reads the
-# paths it names (crewkit.credentials.touched). Standard library only; a guard imports it on every Bash call.
+# How a Bash line runs, read as the shell reads it: words, operators, here-documents and the scripts it runs.
+# Standard library only; a guard imports it on every Bash call.
 import re
 from itertools import dropwhile
 from pathlib import Path
@@ -35,8 +32,7 @@ def seconds(text: str) -> float | None:
 
 
 def close(text: str, i: int, depth: int) -> int:
-    """The index past the `)` that closes `depth` open parentheses, scanning from text[i] and past the
-    bodies of here-documents opened inside."""
+    """The index past the `)` that closes `depth` open parentheses from text[i], skipping here-document bodies."""
     quote, docs = None, []
     while i < len(text):
         c = text[i]
@@ -61,8 +57,7 @@ def close(text: str, i: int, depth: int) -> int:
 
 
 def span(text: str, i: int, subs: list) -> tuple[str, int]:
-    """(the literal, the index past it) for the quote or substitution at text[i]; a script run in `$(...)`
-    or backticks goes on subs."""
+    """(the literal, the index past it) for the quote or substitution at text[i]; a substitution's script joins subs."""
     c, n = text[i], len(text)
     if text.startswith("$((", i):
         j = close(text, i + 3, 2)
@@ -91,8 +86,7 @@ def span(text: str, i: int, subs: list) -> tuple[str, int]:
 
 
 def bodies(text: str, i: int, docs: list) -> tuple[list, int]:
-    """(the bodies, the index past them) of the here-documents, each (delimiter, strip tabs), whose lines
-    start at text[i]."""
+    """(the bodies, the index past them) of the here-documents `docs`, each (delimiter, strip tabs), from text[i]."""
     out = []
     for delim, tabs in docs:
         lines = []
@@ -108,8 +102,8 @@ def bodies(text: str, i: int, docs: list) -> tuple[list, int]:
 
 
 def lex(text: str) -> tuple[list, list]:
-    """(tokens, scripts): each token is (text, True) for an unquoted operator or (word, False) for a word with
-    its quotes removed, and a here-document's body stands in its delimiter's place. Comments are dropped."""
+    """(tokens, scripts): a token is (operator, True) or (unquoted word, False); a here-document's body stands in for
+    its delimiter, and comments are dropped."""
     toks: list = []
     subs: list = []
     docs: list = []  # (token index, delimiter, strip tabs) of here-documents whose bodies start next line
@@ -154,9 +148,8 @@ def lex(text: str) -> tuple[list, list]:
 
 
 def parse(text: str) -> tuple[list, list]:
-    """(commands, scripts): each simple command as (words, the separator after it, the text on its stdin or None,
-    its other redirects as (operator, target)), and the scripts its substitutions run. A digit written before a
-    redirect (`2>&1`) is its descriptor, not a word."""
+    """(commands, scripts): each command as (words, separator after it, stdin text or None, other redirects as
+    (operator, target)), and the scripts its substitutions run. `2>&1`'s digit is a descriptor, not a word."""
     toks, subs = lex(text)
     cmds: list = []
     words: list = []
@@ -216,8 +209,7 @@ def options(words: list, takes: set) -> list:
 
 
 def peel(words: list[str]) -> list[str]:
-    """The words from the command itself on: past `while`, `do`, VAR=, env, sudo and the like with their
-    options, and a `timeout <duration>` head."""
+    """The words from the command itself on, past `while`, `do`, VAR=, env, sudo and a `timeout <duration>` head."""
     while words:
         head = Path(words[0]).name
         if head == "command" and words[1:2] in (["-v"], ["-V"]):
@@ -253,8 +245,7 @@ def shell_script(words: list[str]) -> tuple[str | None, bool]:
 
 
 def scripts(cmds: list, i: int) -> list[str]:
-    """The scripts command i runs: an `sh -c` or `eval` body, and what a shell reads from a here-document,
-    a here-string or an `echo`, `printf` or `cat` piped into it."""
+    """The scripts command i runs: an `sh -c` or `eval` body, or what a shell reads from a here-document or a pipe."""
     words = peel(cmds[i][0])
     if words[:1] == ["eval"]:
         return [" ".join(words[1:])]
@@ -272,8 +263,8 @@ def scripts(cmds: list, i: int) -> list[str]:
 
 
 def walk(text: str, depth: int = 0):
-    """Each simple command a line runs, as (words, redirects, the scripts it runs), through its substitutions and
-    the scripts its shells run. Raises ValueError for a line that does not parse."""
+    """Each simple command a line runs, as (words, redirects, scripts), through substitutions and nested shells.
+    Raises ValueError for a line that does not parse."""
     cmds, subs = parse(text)
     for script in subs if depth < DEPTH else []:
         yield from walk(script, depth + 1)
@@ -285,9 +276,8 @@ def walk(text: str, depth: int = 0):
 
 
 def commands(text: str) -> list:
-    """Each simple command in a Bash line as permission rules match it: wrappers, `timeout`, `nohup`, a launcher's
-    `run ... --`, `sh -c` and git's global options peeled off, short flags written apart, a word's spaces and
-    operators as \\0, and each output redirect as its own `> <target>`. A line it can't read is returned whole."""
+    """Each simple command in a Bash line as permission rules match it: wrappers peeled, short flags written apart,
+    a word's spaces and operators as \\0, each output redirect as `> <target>`. An unreadable line comes back whole."""
     try:
         runs = list(walk(text))
     except (ValueError, RecursionError):
@@ -301,11 +291,9 @@ def commands(text: str) -> list:
 
 def simple(words: list) -> list:
     """One simple command as matching text: the command itself and its arguments."""
-    while words:
-        words = peel(words)
-        if not words or Path(words[0]).name != "nohup":
-            break
-        words = words[1:]
+    words = peel(words)
+    while words and Path(words[0]).name == "nohup":
+        words = peel(words[1:])
     if not words:
         return []
     m = re.fullmatch(r"\$\{?([A-Za-z]\w*)_BIN\}?", words[0])

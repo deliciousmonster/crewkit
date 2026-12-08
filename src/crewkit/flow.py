@@ -1,32 +1,9 @@
-"""A crew's flows: print one, or only the sections of it a step needs, so an agent never reads a whole flow file; and
-add a new one to a crew.
-
-    <crew> flow <name> [<section words> ...]      a flow's head and its sections' sizes, or the sections named
-    <crew> flow rules                             the skill's rules.md, whole
-    crewkit flow add <clone> <name> --title T --role R [--reads ..] [--tools ..] [--purpose ..]
-
-A crew's flows live in `skills/<skill>/flows/{flow}.md`, as its pyproject's `[tool.crewkit.flows] path` says.
-With no section, `flow <name>` prints the flow's head (its **Reads:** and **Tools:** lines and what comes before the
-first `## ` heading) and a list of its sections with their sizes; with words, each `## ` section whose heading holds
-any of them (case-insensitive). Headings inside fenced code blocks don't split a flow.
-
-`flow add` writes a flow's frame (its title, **Reads:** and **Tools:** lines, what it is for, and a first step to
-replace), and names it in the spec as one of the role's flows (`config.crew.roles.<role>.claude_code.flows`), then
-regenerates the crew; `crewkit lint` then holds its **Tools:** line to what the role may use.
-"""
+"""A crew's flows, printed whole or by section; an agent reads no more than a step needs. Help: flow.md."""
 from __future__ import annotations
 
-import argparse
 import itertools
-import sys
 import tomllib
 from pathlib import Path
-
-import yaml
-
-from crewkit import generate
-from crewkit.crewspec import NAME
-from crewkit.onboard import get, set_text
 
 
 def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -80,68 +57,7 @@ def show(root: Path, name: str, wanted: list[str], prog: str = "<crew>") -> str:
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> flow <name> [<section> ...]`."""
     if not argv or {"-h", "--help"} & set(argv):
-        print(__doc__.split("\n\n")[1].replace("<crew> ", f"{prog or '<crew>'} "))
+        print(Path(__file__).with_suffix(".md").read_text().split("\n\n")[1].replace("<crew> ", f"{prog or '<crew>'} "))
         return 0 if argv else 2
     print(show(root, argv[0], argv[1:], prog or "<crew>"), end="")
     return 0
-
-
-# ---- adding a flow ---------------------------------------------------------------------------------------------------
-
-
-
-def frame(title: str, purpose: str, reads: list[str], tools: list[str]) -> str:
-    lines = [f"# {title}", ""]
-    if reads:
-        lines.append("**Reads:** " + ", ".join(f"`{r}`" for r in reads) + ".")
-    lines.append("**Tools:** " + (", ".join(f"`{t}`" for t in tools) or "none") + ".")
-    lines += ["", purpose.strip().rstrip(".") + "." if purpose.strip() else "What this flow is for, in a sentence.", "",
-              "1. The first step: what the role reads, runs (each command written out in full) and writes.", ""]
-    return "\n".join(lines)
-
-
-def add(root: Path, name: str, title: str, role: str, purpose: str = "", reads: list[str] | None = None,
-        tools: list[str] | None = None, check: bool = False) -> list[str]:
-    """Write a flow's frame and give it to `role` in the spec; the files written (with `check`, would be)."""
-    root = Path(root)
-    if not NAME.match(name):
-        raise ValueError(f"{name}: a flow name is lowercase letters, digits and dashes")
-    path = root / pattern(root).replace("{flow}", name)
-    if path.exists():
-        raise FileExistsError(f"{path.relative_to(root)} is already there")
-    spec_path = root / "crew.spec.yaml"
-    text = spec_path.read_text()
-    spec = yaml.safe_load(text) or {}
-    roles = get(spec, "config.crew.roles", {})
-    if not isinstance(roles, dict) or role not in roles:
-        raise ValueError(f"{role}: not a role in the spec's config.crew.roles ({', '.join(roles or {})})")
-    have = list(get(spec, f"config.crew.roles.{role}.claude_code.flows", []) or [])
-    text = set_text(text, ["config", "crew", "roles", role, "claude_code", "flows"], [*have, name])
-    return generate.grow(root, text, {path: frame(title, purpose, reads or [], tools or [])}, check)
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="crewkit flow", description="Add a flow to a crew.")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    a_ = sub.add_parser("add", help="write a flow's frame and give it to a role")
-    a_.add_argument("root", type=Path, help="the crew's clone")
-    a_.add_argument("name")
-    a_.add_argument("--title", required=True)
-    a_.add_argument("--role", required=True, help="the role that runs it")
-    a_.add_argument("--purpose", default="")
-    a_.add_argument("--reads", default="", help="comma-separated paths it reads")
-    a_.add_argument("--tools", default="", help="comma-separated tools it uses")
-    a_.add_argument("--check", action="store_true", help="list what it would write, and write nothing")
-    a = ap.parse_args(argv)
-    split = lambda s: [x.strip() for x in s.split(",") if x.strip()]
-    try:
-        print("\n".join(add(a.root.expanduser().resolve(), a.name, a.title, a.role, a.purpose, split(a.reads),
-                            split(a.tools), a.check)))
-        return 0
-    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as e:
-        print(f"crewkit flow: {e}", file=sys.stderr)
-        return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main())

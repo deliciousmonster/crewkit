@@ -112,6 +112,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(iv.parse({"type": "choice", "other": True}, "z", opts), ("z", []))
         self.assertEqual(iv.parse({"type": "multi"}, "a, b", opts), (["a", "b"], []))
         self.assertEqual(iv.parse({"type": "multi"}, "[a, c]", opts)[1], ["not an option: c"])
+        self.assertEqual(iv.parse({"type": "list"}, "none"), ([], []))  # the question says "none is fine"
         self.assertEqual(iv.parse({"type": "bool"}, "Yes"), (True, []))
         self.assertEqual(iv.parse({"type": "number"}, "12"), (12, []))
         self.assertEqual(iv.parse({"type": "cron"}, "0 9 * * 1"), ("0 9 * * 1", []))

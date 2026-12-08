@@ -1,5 +1,4 @@
-"""The functions crewkit's own interviews name: what this machine has, what an earlier answer implies, and the checks
-that hold a block of a crew spec to crewspec's rules before the rest of the spec exists."""
+"""The functions crewkit's own interviews name: machine facts, implied defaults, and checks on blocks of a spec."""
 from __future__ import annotations
 
 import json
@@ -16,7 +15,6 @@ from crewkit.interview import Ctx, function
 from crewkit.knowledge import DOC_FOLDERS
 from crewkit.layout import BASE
 from crewkit.onboard import get
-from crewkit.tool import commands
 
 CLIS = ("gh", "git", "glab", "docker", "kubectl", "aws", "gcloud", "az", "terraform", "npm", "uv", "psql", "jq")
 STANDARD_CAPABILITIES = {
@@ -99,31 +97,18 @@ def outputs_from_flows(ctx: Ctx) -> dict:
     return out
 
 
-def _spec_problems(ctx: Ctx, key: str, ignore: tuple[str, ...] = ()) -> list[str]:
-    spec = dict(ctx.doc)
-    spec[key] = ctx.value
-    spec.setdefault("name", "draftcrew")
-    spec.setdefault("skill", "draft")
-    spec.setdefault("purpose", "draft")
-    found = crewspec.check(spec)
-    return [p for p in found if p.split(".")[0].split(":")[0] == key and not any(i in p for i in ignore)]
-
-
 @function("spec_block")
 def spec_block(ctx: Ctx, key: str, ignore: list[str] | None = None) -> list[str]:
-    """crewspec's problems with one block of the spec, the rest as answered so far; `ignore` drops problems that
-    only a later answer can settle (a flow no role runs yet)."""
-    return _spec_problems(ctx, key, tuple(ignore or ()))
+    """crewspec's problems with one spec block; `ignore` drops those only a later answer can settle."""
+    spec = {"name": "draftcrew", "skill": "draft", "purpose": "draft"} | dict(ctx.doc) | {key: ctx.value}
+    return [p for p in crewspec.check(spec) if p.split(".")[0].split(":")[0] == key
+            and not any(i in p for i in ignore or ())]
 
 
 @function("from_file")
 def from_file(ctx: Ctx, path: str, field: str):
-    """A value already in a workspace file, offered as the default: args `path` (relative to the output's folder, so
-    `../facts/facts.yaml` from state/onboard.yaml) and `field` (dotted); None when the file or the field is empty."""
-
-    f = ctx.folder / path
-    doc = workspace.read_yaml(f)
-    value = get(doc, field)
+    """A value from a workspace file (`path` relative to the output's folder, dotted `field`) as the default."""
+    value = get(workspace.read_yaml(ctx.folder / path), field)
     return None if value in ("", [], {}) else value
 
 
@@ -131,39 +116,6 @@ def from_file(ctx: Ctx, path: str, field: str):
 def answer_of(ctx: Ctx, field: str):
     """An earlier answer, offered as this one's default: args `field` (dotted)."""
     return get(ctx.doc, field)
-
-
-def _crew_spec(ctx: Ctx) -> dict:
-
-    f = ctx.folder / "crew.spec.yaml"
-    return workspace.read_yaml(f)
-
-
-@function("tool_name")
-def tool_name(ctx: Ctx) -> list[str]:
-    """A command word no command of the crew's (crewkit's or its own) already is."""
-    name = str(ctx.value or "")
-    if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
-        return ["lowercase letters, digits and dashes, starting with a letter"]
-    return [f"`{name}` is already a command"] if name in commands(_crew_spec(ctx)) else []
-
-
-@function("skill_files")
-def skill_files(ctx: Ctx) -> list[dict]:
-    """The crew's skill files, each a choice: SKILL.md first, then its flows."""
-    root = ctx.folder
-    files = sorted((root / "skills").rglob("*.md"), key=lambda f: (f.name != "SKILL.md", str(f)))
-    return [{"value": str(f.relative_to(root)), "label": str(f.relative_to(root))} for f in files
-            if "/roles/" not in str(f)]
-
-
-@function("tool_usage")
-def tool_usage(ctx: Ctx) -> str:
-    spec = _crew_spec(ctx)
-    prog = str(spec.get("command") or spec.get("name") or "<crew>")
-    return (f"`{prog} {get(ctx.doc, 'name')} --ws <ws>` {str(get(ctx.doc, 'purpose') or '').rstrip('.')[:1].lower()}"
-            f"{str(get(ctx.doc, 'purpose') or '').rstrip('.')[1:]}. With `--check` it says what it would do and "
-            "changes nothing.")
 
 
 @function("answer_or_file")
@@ -178,8 +130,7 @@ DOCUMENTS = (".pdf", ".docx", ".md", ".txt", ".rtf")
 
 @function("files_at")
 def files_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: list | None = None) -> list[dict]:
-    """The files at the top of a folder (relative to the output's folder; `..` is the workspace from state/), of the
-    given suffixes, newest first, each a choice whose value is its path from that folder."""
+    """Top-level files of a folder with the given suffixes, newest first, as choices valued by their path."""
     base = (ctx.folder / path).resolve()
     kinds = {t.lower() for t in (types or DOCUMENTS)}
     skip = set(exclude or ())
@@ -208,9 +159,7 @@ def document_text(f: Path) -> str:
 def text_of(ctx: Ctx, field: str, path: str = "..") -> str:
     """The text of the document an earlier answer names (args `field`, its folder `path` from the output's folder)."""
     name = get(ctx.doc, field)
-    if not name:
-        return ""
-    return document_text((ctx.folder / path / str(name)).resolve())
+    return document_text((ctx.folder / path / str(name)).resolve()) if name else ""
 
 
 @function("newest_at")
@@ -218,8 +167,6 @@ def newest_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: li
     """The newest of files_at's files, offered as the default; None when there is none."""
     found = files_at(ctx, path, types, exclude)
     return found[0]["value"] if found else None
-
-
 
 
 def _vcs_folder(ctx: Ctx, path: str, up: bool) -> Path:
@@ -240,8 +187,7 @@ def _recorded(ctx: Ctx, key: str) -> str | None:
 
 @function("vcs_base_default")
 def vcs_base_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
-    """The branch the record's changes reach: what the workspace records, else origin's default branch
-    (`origin/main`), else the branch checked out, else nothing (a folder outside git)."""
+    """The branch the record's changes reach: recorded, else origin's default, else the current one, else ""."""
     if recorded := _recorded(ctx, "base"):
         return recorded
     folder = _vcs_folder(ctx, path, up)
@@ -276,10 +222,8 @@ def account_author_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 
 @function("vcs_default")
 def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
-    """The onboarding `vcs` default from the working folder: no git, `none`; a clone of a repository with an origin,
-    `commit` (commit here, never push, since the origin may not be the owner's); a repository of its own, `ask`."""
-    folder = (ctx.folder / path).resolve()
-    folder = folder.parent if up else folder
+    """Onboarding `vcs` default: no git, `none`; a clone with an origin, `commit` (never push); else `ask`."""
+    folder = _vcs_folder(ctx, path, up)
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True).returncode:
         return "none"
     origin = subprocess.run(["git", "remote", "get-url", "origin"], cwd=folder, capture_output=True, text=True)
@@ -288,9 +232,7 @@ def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 
 @function("found_sources")
 def found_sources(ctx: Ctx, path: str = "..", up: bool = False) -> list[str]:
-    """The onboarding `sources` default: the folders of project knowledge the workspace already holds (docs/, adr/,
-    requirements/ and their like), as paths from the workspace (`path` from the output's folder); with `up`, the
-    working folder that holds the workspace too (a project's docs/ beside its agents/)."""
+    """Onboarding `sources` default: knowledge folders the workspace holds (docs/, adr/...); `up` adds its parent's."""
     ws = (ctx.folder / path).resolve()
     out = []
     for base, prefix in ((ws, ""), *(((ws.parent, "../"),) if up else ())):

@@ -1,28 +1,5 @@
-"""What a crew run used and what it would cost at API list prices, read from Claude Code's own transcripts.
-
-Claude Code writes each session to ~/.claude/projects/<the folder's path, dashed>/<session>.jsonl and each
-subagent to <session>/subagents/agent-<id>.jsonl, with a .meta.json naming its type and the description it
-was spawned with. One API call becomes several assistant rows there, one per content block, and every one
-of them carries the call's whole `usage`; a call is counted once, by its message id (2026-11-05: a session
-of 18 calls held 34 usage rows, and summing rows nearly doubled the total).
-
-For each call:
-
-  context   input + cache writes + cache reads: what the agent held at that call
-  tokens    context + output: every token the call processed
-  usd       the call at its model's API list price (PRICES): input, 5-minute and 1-hour cache writes,
-            cache reads and output each at their own rate, doubled for fast mode
-
-The price is what the same calls would cost on the Claude API, not what a Claude plan bills; a model
-PRICES lacks is counted in `unpriced` rather than guessed.
-
-Agents are selected at any depth, one set of call ids spans a whole report, and prices are summed in
-integer nano-dollars (`nanos`), so `report` and `by_key` agree on the cents.
-
-A crew calls `report` for a window of the Lead's session (the last turn, every turn, or the cycle since a
-command such as /other), `line` for the one line a cycle ends with, and `by_key` to total the subagents
-whose label names a key, such as a ticket (`Build: ABC-123`).
-"""
+"""What a crew run used and would cost at API list prices, read from Claude Code's transcripts. A call counts once,
+by message id: every content block's row repeats its `usage` (2026-11-05: 18 calls held 34 rows)."""
 import itertools
 import json
 import re
@@ -31,9 +8,8 @@ from pathlib import Path
 
 import yaml
 
-# USD per million tokens: (input, output, cache read). Cache writes are input x 1.25 for the 5-minute TTL
-# and x 2 for the 1-hour TTL. Anthropic's first-party rates, as the claude-api skill cached them on
-# 2026-10-06; check https://platform.claude.com/docs/en/about-claude/pricing before relying on a figure.
+# USD per million tokens: (input, output, cache read), first-party rates as of 2026-10-06; check
+# https://platform.claude.com/docs/en/about-claude/pricing before relying on a figure.
 PRICES = {
     "claude-fable-5-1": (10.00, 50.00, 0.25), "claude-mythos-5-1": (10.00, 50.00, 0.25),
     "claude-fable-5": (10.00, 50.00, 1.00), "claude-mythos-5": (10.00, 50.00, 1.00),
@@ -68,12 +44,11 @@ def price(model: str, u: dict) -> float | None:
     cc = u.get("cache_creation") or {}
     w1h = int(cc.get("ephemeral_1h_input_tokens") or 0)
     w5m = int(cc.get("ephemeral_5m_input_tokens") or 0)
-    writes = int(u.get("cache_creation_input_tokens") or 0)
-    if writes > w1h + w5m:  # an older record with no split: count the rest at the 5-minute rate
-        w5m += writes - w1h - w5m
+    # an older record with no split: count the rest at the 5-minute rate
+    w5m = max(w5m, int(u.get("cache_creation_input_tokens") or 0) - w1h)
     inp, cached, o = (int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "output_tokens"))
     usd = (inp * base_in + w5m * base_in * WRITE_5M + w1h * base_in * WRITE_1H + cached * read + o * out) / 1e6
-    over, mult = LONG.get(family(model) or "", (0, 1.0))
+    over, mult = LONG.get(f, (0, 1.0))
     if over and inp + w5m + w1h + cached > over:
         usd *= mult
     return usd * (FAST if u.get("speed") == "fast" else 1.0)
@@ -144,10 +119,6 @@ def meta(path: Path) -> dict | None:
     return m if isinstance(m, dict) else None
 
 
-def _context(u: dict) -> int:
-    return sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-
-
 def prompt(r: dict) -> str | None:
     """The text of a prompt the owner typed, else None (tool results, reminders, notifications)."""
     if r.get("type") != "user" or r.get("isSidechain") or r.get("isMeta"):
@@ -183,7 +154,8 @@ def tally(r: dict, key, seen: set, acc: dict) -> bool:
         return False
     seen.add(key)
     u = m["usage"]
-    acc.setdefault("calls", []).append(_context(u))
+    acc.setdefault("calls", []).append(
+        sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")))
     acc["output"] = acc.get("output", 0) + int(u.get("output_tokens") or 0)
     acc["cached"] = acc.get("cached", 0) + int(u.get("cache_read_input_tokens") or 0)
     p = price(m.get("model", ""), u)
@@ -238,11 +210,8 @@ def starts_cycle(p: str, skill: str) -> bool:
 
 def report(session: Path, turn: str = "last", top: int = 5, command: str | None = None,
            budgets: dict | None = None) -> dict:
-    """The Lead's turns in a window of one session and every subagent spawned in them.
-
-    turn: "last" (from the last prompt typed), "all", a 1-based turn number, or "cycle": from the last
-    prompt that ran `command` (such as "/other") to the end, across the owner's replies in between.
-    budgets: the peak context each agent type should stay under, and under "lead" what one turn may add."""
+    """The Lead's turns in a window of one session and every subagent they spawned. turn: "last", "all", a 1-based
+    number, or "cycle" (since the last prompt that ran `command`); budgets: peak context per agent type."""
     budgets = budgets or {}
     pairs = rows_at(session)
     rs, offsets = [r for _, r in pairs], [o for o, _ in pairs]
@@ -294,15 +263,13 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
 
 
 def by_key(reps: list[dict], pattern: str = TICKET) -> dict:
-    """Total the subagents of one or more reports by the first key their label names, such as the
-    ticket in `Build: ABC-123`. Agents whose label names no key are left out; the Lead's own calls are not
-    split, since one turn of the Lead serves several tickets."""
+    """Total the subagents of reports by the first key their label names (`Build: ABC-123`); the Lead's own calls
+    aren't split, since one Lead turn serves several tickets."""
     out: dict = {}
     for rep in reps:
         for t in rep["turns"]:
             for a in t["agents"]:
-                m = re.search(pattern, a.get("agent") or "")
-                if not m:
+                if not (m := re.search(pattern, a.get("agent") or "")):
                     continue
                 k = out.setdefault(m.group(0), {"tokens": 0, "usd": 0.0, "nanos": 0, "agents": 0, "unpriced": 0})
                 k["tokens"] += a["tokens"]
@@ -346,11 +313,8 @@ def text(rep: dict, label: str = "this cycle") -> str:
     return "\n".join([*out, "", line(rep, label)])
 
 
-# ---- `<crew> usage`: the same report for any crew, its command and budgets from its spec -----------------------------
-
 def folder_of(start: Path) -> Path:
-    """The folder whose sessions to read: the first of start and its parents that Claude Code ran in, since a session
-    is keyed by the folder it started in (a repository, not the agents/ record inside it)."""
+    """The first of start and its parents Claude Code ran in, since a session is keyed by the folder it started in."""
     start = Path(start).expanduser().resolve()
     for d in (start, *start.parents):
         if sessions(d):
@@ -433,8 +397,7 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
         pdir = project_dir(ws)
     found = sorted(pdir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
     if opt("--session"):
-        named = session_path(opt("--session"))
-        if named is None:
+        if (named := session_path(opt("--session"))) is None:
             raise SystemExit(f"no Claude Code transcript for session {opt('--session')}")
         found = [named]
     if not found or not found[-1].exists():
