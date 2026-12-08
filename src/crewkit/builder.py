@@ -1,6 +1,6 @@
 """Builds a crew for any run of tasks from a CrewConfig.
 
-One agent per (role, tier), the manager from crew.yaml, each role's knowledge inlined into its backstory, and the
+One agent per (role, model), the manager from crew.yaml, each role's knowledge inlined into its backstory, and the
 tools tools.yaml binds for it. A task marked `runtime: claude_code` needs a signed-in browser or the owner's approval
 and is skipped here; a task's `gate` names a guardrail factory in the crew's registry. CrewAI is the optional
 `crewkit[run]` extra, so it is imported when a crew is built, not when this module loads.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+from crewkit import models
 from crewkit.config import CrewConfig
 from crewkit.llm import llm
 
@@ -26,11 +27,12 @@ def built_in() -> dict:
 
 
 # Keys this layout adds to CrewAI's agent and task schemas, removed before CrewAI sees them.
-AGENT_EXTRAS = ("tier",)
-TASK_EXTRAS = ("agent", "tier", "context", "track", "runtime", "gate")
+AGENT_EXTRAS = ("tier", "model")
+TASK_EXTRAS = ("agent", "tier", "model", "context", "track", "runtime", "gate")
 
 
-def build_agent(cfg: CrewConfig, role: str, inputs: dict, tier: str | None = None, registry=None) -> Agent:
+def build_agent(cfg: CrewConfig, role: str, inputs: dict, model: str | None = None, registry=None) -> Agent:
+    """`model`: a reference crewkit.models resolves (default: the role's own)."""
     registry = {**built_in(), **(registry or {})}
     config = {k: v for k, v in cfg.agents[role].items() if k not in AGENT_EXTRAS}
     # Knowledge goes in as an input, since CrewAI reads a bare {name} in a backstory as a placeholder.
@@ -42,7 +44,7 @@ def build_agent(cfg: CrewConfig, role: str, inputs: dict, tier: str | None = Non
     tools = [registry[name]() for name in classes]
     from crewai import Agent
 
-    return Agent(config=config, llm=llm(cfg.models, tier or cfg.agents[role]["tier"], cfg.key_file), tools=tools)
+    return Agent(config=config, llm=llm(cfg.models, model or models.for_role(cfg.models, cfg.agents, role).text, cfg.key_file), tools=tools)
 
 
 def build_crew(cfg: CrewConfig, names: list[str], inputs: dict, registry=None, gates=None) -> Crew:
@@ -59,10 +61,10 @@ def build_crew(cfg: CrewConfig, names: list[str], inputs: dict, registry=None, g
     workers, built = {}, {}
     for name in names:
         spec = cfg.tasks[name]
-        role, tier = spec.get("agent"), spec.get("tier")
+        role = spec.get("agent")
         worker = None
         if role:
-            key = (role, tier or cfg.agents[role]["tier"])
+            key = (role, models.for_task(cfg.models, cfg.agents, cfg.tasks, name).text)
             if key not in workers:
                 workers[key] = build_agent(cfg, role, inputs, key[1], registry)
             worker = workers[key]

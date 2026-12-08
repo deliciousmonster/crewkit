@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.55.1"
+version = "0.55.2"
 description = "A billing-gated entry to the Claude Agent SDK, an optional Databricks AI Gateway route, and the runtime CrewAI crews share."
 readme = "README.md"
 license = "MIT"
@@ -33,6 +33,7 @@ Changelog = "https://github.com/deliciousmonster/crewkit/blob/main/CHANGELOG.md"
 run = [
     "crewai[anthropic]==1.15.28; python_version < '3.14'",
     "crewai-tools==1.15.28; python_version < '3.14'",
+    "litellm==1.112.3; python_version < '3.14'",  # crewkit.models.run on the api backend
 ]
 # crewkit.agent_sdk; the pin bundles Claude Code 2.1.326, whose account shapes tests/fixtures records.
 agent-sdk = ["claude-agent-sdk==0.2.183", "anyio>=4.5"]

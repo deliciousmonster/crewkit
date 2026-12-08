@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -39,6 +40,15 @@ class Provider:
 
 PROVIDERS: dict[str, Provider] = {}
 
+CLAUDE = os.environ.get("CREW_CLAUDE_BIN", "claude")
+
+
+def claude_headless(model: str, *extra: str) -> list[str]:
+    """`claude -p` on `model` with no tools, no MCP servers, no settings and no saved session: a plain completion
+    on the plan. The CrewAI adapter (crewkit.plan_llm) and `run` both call Claude through this."""
+    return [CLAUDE, "-p", *extra, "--model", model, "--tools", "", "--no-session-persistence", "--strict-mcp-config",
+            "--setting-sources", ""]
+
 
 def register(p: Provider) -> None:
     """Add a provider, or replace one with the same name."""
@@ -46,7 +56,7 @@ def register(p: Provider) -> None:
 
 
 register(Provider("anthropic", "Anthropic (Claude)", "ANTHROPIC_API_KEY", "claude",
-                  lambda m: ["claude", "-p", "--model", m], "anthropic/",
+                  lambda m: claude_headless(m), "anthropic/",
                   {"deep": "claude-opus-5-5", "standard": "claude-sonnet-5-5", "light": "claude-haiku-5-5"}))
 register(Provider("openai", "OpenAI", "OPENAI_API_KEY", "codex",
                   lambda m: ["codex", "exec", "--sandbox", "read-only", "--model", m, "-"], "openai/",
@@ -203,7 +213,12 @@ def run(choice: Choice, prompt: str, backend: str | None = None, timeout: int = 
     if not ready:
         raise RuntimeError(f"{choice.text} on the {backend} backend needs {needs}")
     if backend == "plan":
-        done = subprocess.run(p.headless(choice.model), input=prompt, capture_output=True, text=True, timeout=timeout)
+        # The plan bills the sign-in; a key in the environment would take precedence over it.
+        env = {k: v for k, v in os.environ.items() if k != p.key_env}
+        # An empty working folder keeps any project's CLAUDE.md or AGENTS.md out of the call.
+        with tempfile.TemporaryDirectory() as empty:
+            done = subprocess.run(p.headless(choice.model), input=prompt, capture_output=True, text=True,
+                                  timeout=timeout, env=env, cwd=empty)
         if done.returncode:
             raise RuntimeError(f"`{p.cli}` exited {done.returncode}: {done.stderr.strip()[-400:]}")
         return done.stdout.strip()

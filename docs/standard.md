@@ -26,7 +26,7 @@ Each repository has two front doors: `README.md` for people and `AGENTS.md` for 
 | `examples/`, `skills/`, `install.sh` | crewkit | The example crew, the `/crewkit` skill, the installer |
 
 Anything else at the top fails `lint`. A maintainer's notes are the rules in `AGENTS.md` and the steps in the
-README's Development section, not a third file.
+README's Development section (crewkit's: in `AGENTS.md`), not a third file.
 
 `README.md` opens with a `# ` title and a paragraph that says what the repository is for, then has these sections,
 in this order; others may sit between them:
@@ -37,6 +37,10 @@ in this order; others may sit between them:
 4. **Workspace**: the folder the crew works in, and where its layout is declared.
 5. **Development**: tests, checks and how a release is made.
 6. **License**.
+
+crewkit's own `README.md` is a user's path through it instead: **Install**, **Create a New Crew**, **Import an
+Existing Crew**, **Deploy New Crew Workspace**, **Add Crew to Existing Workspace**, **Full Crewkit CLI** and
+**License**, in that order. How it works is in `docs/`, and how to work on it in `AGENTS.md`.
 
 `AGENTS.md` opens with a `# ` title, then **What this is**, **Install**, **Layout** and **Rules for working here**,
 in that order. A crew that renders an index of its knowledge and config puts it after those.

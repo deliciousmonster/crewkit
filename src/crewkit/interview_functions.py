@@ -300,7 +300,6 @@ def account_author_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     return f"{name} <{email}>" if name and email else ""
 
 
-@function("found_sources")
 @function("vcs_default")
 def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     """The onboarding `vcs` default from the working folder: no git, `none`; a clone of a repository with an origin,
@@ -315,6 +314,7 @@ def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     return "commit" if origin.returncode == 0 and origin.stdout.strip() else "ask"
 
 
+@function("found_sources")
 def found_sources(ctx: Ctx, path: str = "..", up: bool = False) -> list[str]:
     """The onboarding `sources` default: the folders of project knowledge the workspace already holds (docs/, adr/,
     requirements/ and their like), as paths from the workspace (`path` from the output's folder); with `up`, the

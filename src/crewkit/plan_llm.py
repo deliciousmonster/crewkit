@@ -16,7 +16,8 @@ from typing import Any
 
 from crewai.llms.base_llm import BaseLLM
 
-CLAUDE = os.environ.get("CREW_CLAUDE_BIN", "claude")
+from crewkit.models import claude_headless
+
 
 
 INVOKE = re.compile(r'<invoke name="([^"]+)">(.*?)(?:</invoke>|$)', re.S)
@@ -217,8 +218,7 @@ class ClaudePlanLLM(BaseLLM):
         return text
 
     def _argv(self, path: str, extra: list) -> list:
-        return [CLAUDE, "-p", *extra, "--model", self.model, "--tools", "", "--no-session-persistence",
-                "--strict-mcp-config", "--setting-sources", "", "--system-prompt-file", path]
+        return claude_headless(self.model, *extra, "--system-prompt-file", path)
 
     @staticmethod
     def _env() -> dict:

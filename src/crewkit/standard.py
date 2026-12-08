@@ -19,6 +19,10 @@ from pathlib import Path
 
 CLAUDE = "@AGENTS.md\n"
 README_SECTIONS = ("Quickstart", "Usage", "How it works", "Workspace", "Development", "License")
+# crewkit's own README is a user's path through it, start to finish; how it works lives in docs/, and how to work on
+# it in AGENTS.md
+CREWKIT_README_SECTIONS = ("Install", "Create a New Crew", "Import an Existing Crew", "Deploy New Crew Workspace",
+                           "Add Crew to Existing Workspace", "Full Crewkit CLI", "License")
 AGENTS_SECTIONS = ("What this is", "Install", "Layout", "Rules for working here")
 
 REPO_REQUIRED = ("README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", ".gitignore",
@@ -88,7 +92,8 @@ def repo_problems(root: Path, kind: str) -> list[str]:
     claude = root / "CLAUDE.md"
     if claude.is_file() and claude.read_text() != CLAUDE:
         out.append("CLAUDE.md: holds anything but `@AGENTS.md`; what it says belongs in AGENTS.md")
-    for name, want in (("README.md", README_SECTIONS), ("AGENTS.md", AGENTS_SECTIONS)):
+    readme = CREWKIT_README_SECTIONS if kind == "crewkit" else README_SECTIONS
+    for name, want in (("README.md", readme), ("AGENTS.md", AGENTS_SECTIONS)):
         f = root / name
         if f.is_file():
             text = f.read_text()

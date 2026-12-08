@@ -50,6 +50,18 @@ class Billing(unittest.TestCase):
         self.assertIn("read-only", argv)
         self.assertEqual(run.call_args.kwargs["input"], "the prompt")
 
+    def test_a_claude_call_on_the_plan_loads_no_tools_settings_or_key_and_runs_in_an_empty_folder(self):
+        done = subprocess.CompletedProcess([], 0, "ok\n", "")
+        with mock.patch("shutil.which", return_value="/bin/claude"), \
+                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "k"}), \
+                mock.patch("subprocess.run", return_value=done) as run:
+            models.run(models.resolve(CFG, "light"), "p", "plan")
+        argv, kw = run.call_args.args[0], run.call_args.kwargs
+        for flag in ("--tools", "--strict-mcp-config", "--setting-sources", "--no-session-persistence"):
+            self.assertIn(flag, argv)
+        self.assertNotIn("ANTHROPIC_API_KEY", kw["env"])
+        self.assertEqual(os.listdir(kw["cwd"]) if os.path.isdir(kw["cwd"]) else [], [])
+
     def test_a_backend_that_is_not_ready_names_what_it_needs(self):
         with mock.patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY"):
             models.run(models.resolve(CFG, "openai/gpt-x"), "p", "api")

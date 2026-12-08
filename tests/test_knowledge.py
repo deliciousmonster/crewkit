@@ -13,7 +13,7 @@ from unittest import mock
 
 import yaml
 
-from crewkit import knowledge, onboard, standard
+from crewkit import interview, knowledge, onboard, standard
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@localhost", "GIT_COMMITTER_NAME": "t",
@@ -354,6 +354,7 @@ class Interviews(Base):
         (self.root / "docs").mkdir()
         (self.root / "src").mkdir()
         ctx = Ctx({}, {}, mock.Mock(out=self.ws / "state" / "onboard.yaml"))
+        self.assertIs(interview.FUNCTIONS["found_sources"], fns.found_sources)
         self.assertEqual(fns.found_sources(ctx), ["context"])
         self.assertEqual(fns.found_sources(ctx, up=True), ["context", "../docs"])
 

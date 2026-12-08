@@ -4,6 +4,23 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. Entries before 0.16.0 are
 summarised from the tag messages and release commits.
 
+## 0.55.2 (2026-12-08)
+
+- The interview function `found_sources` is registered under its own name; the decorator sat on `vcs_default`, so
+  every onboard interview offered `commit`, `ask` or `none` as the default knowledge sources.
+- A role's or task's `model:` reaches the headless CrewAI run: `crewkit.builder` resolves each through
+  `crewkit.models` and no longer hands the key to CrewAI's agent or task config.
+- `crewkit.models.run` calls Claude through `claude_headless`, the argv `crewkit.plan_llm` uses: no tools, MCP
+  servers, settings or saved session, in an empty folder, with the API key kept out of the plan's environment.
+- LiteLLM is in the `run` extra, which `crewkit model run --backend api` imports.
+- crewkit's README is a user's path through it: Install, Create a New Crew, Import an Existing Crew, Deploy New Crew
+  Workspace, Add Crew to Existing Workspace, Full Crewkit CLI and License. `crewkit.standard` holds crewkit's
+  README to those sections (`CREWKIT_README_SECTIONS`) and a crew's to its own six, unchanged; how crewkit works
+  lives in `docs/`, and how to work on it in `AGENTS.md`.
+
+Consumers: none. A crew whose onboard interview uses `found_sources` offers the folders it finds once it moves its
+pin.
+
 ## 0.55.1 (2026-12-07)
 
 - `vcs_base_default` and `vcs_merge_default` offer what the workspace's state/workspace.yaml already records before

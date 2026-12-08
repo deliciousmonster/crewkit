@@ -141,13 +141,13 @@ for line in sys.stdin:
 @needs_run
 class PlanSession(unittest.TestCase):
     def setUp(self):
-        from crewkit import plan_llm
+        from crewkit import models, plan_llm
         self.tmp = tempfile.TemporaryDirectory()
         fake = Path(self.tmp.name) / "claude"
         fake.write_text(FAKE_CLAUDE)
         fake.chmod(0o755)
         self.log = Path(self.tmp.name) / "log"
-        for patch in (mock.patch.object(plan_llm, "CLAUDE", str(fake)),
+        for patch in (mock.patch.object(models, "CLAUDE", str(fake)),
                       mock.patch.dict(os.environ, {"FAKE_LOG": str(self.log), "CREW_PLAN_PERSIST": "1"})):
             patch.start()
             self.addCleanup(patch.stop)
