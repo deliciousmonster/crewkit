@@ -5,7 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import crewspec, generate, new
+from crewkit.crew import crewspec, generate
+from crewkit.machine import new
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
 
@@ -98,8 +99,8 @@ config:
         self.assertEqual([(h["event"], h["command"]) for h in kit["hooks"]], [
             ("PreToolUse", f"{py} {{crew_path}}/src/examplecrew/guard.py pre"),
             ("SubagentStop", f"{py} {{crew_path}}/src/examplecrew/guard.py stop"),
-            ("Stop", f"{py} -I -m crewkit.stopline example || true"),
-            ("Stop", f"{py} -I -m crewkit.wake stop example --workspace state/workspace.yaml || true"),
+            ("Stop", f"{py} -I -m crewkit.hooks.stopline example || true"),
+            ("Stop", f"{py} -I -m crewkit.hooks.wake stop example --workspace state/workspace.yaml || true"),
             ("SessionStart", "echo hi")])
         self.assertEqual(kit["hooks"][0]["matcher"], generate.MATCHER)
         self.assertEqual(kit["prerequisites"], [{"name": "gh", "level": "soft", "binaries": ["gh"],

@@ -23,7 +23,7 @@ except ModuleNotFoundError as e:
     LIVE = False
 live = unittest.skipUnless(LIVE, "set CREWKIT_LIVE=1 with the agent-sdk extra")
 
-from crewkit import agent_sdk
+from crewkit.inference import agent_sdk
 
 RERECORD = (
     "the CLI's account shape changed: record the shapes this CLI reports under tests/fixtures/accounts/<version>/ "
@@ -33,7 +33,7 @@ RERECORD = (
 KEY_PROBE = """
 import asyncio, json, os, tempfile
 from claude_agent_sdk import ClaudeAgentOptions
-from crewkit import agent_sdk
+from crewkit.inference import agent_sdk
 async def main():
     options = ClaudeAgentOptions(tools=[], setting_sources=[], strict_mcp_config=True, permission_mode="dontAsk",
                                  max_budget_usd=0.01, cwd=tempfile.mkdtemp())

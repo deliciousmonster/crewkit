@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import hook
-from crewkit.shell import commands
+from crewkit.hooks import hook
+from crewkit.hooks.shell import commands
 
 CAPS = {"push": {"roles": ["lead"], "tools": ["Bash"], "rules": ["Bash(git push *)"]},
         "gates": {"roles": ["engineer"], "tools": ["Bash"], "rules": []}}

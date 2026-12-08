@@ -44,12 +44,12 @@ and nothing was armed to wake the Lead. Three rules close that class, and crewki
 
 Two constants give every crew one wording to render: `agents.BACKGROUND` (rule 1, for every role's
 rules) and `agents.LEAD_WAKE` (rules 2 and 3, for the Lead). Rule 2 also runs as a Claude Code `Stop`
-hook, `python -I -m crewkit.wake stop <crew>`, declared beside the stopline hook:
+hook, `python -I -m crewkit.hooks.wake stop <crew>`, declared beside the stopline hook:
 
 ```toml
 [[tool.crewkit.hooks]]
 event = "Stop"
-command = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop <crew> || true"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.wake stop <crew> || true"
 ```
 
 In that line `<crew>` is the console command that runs the crew, since the hook writes it into the
@@ -88,7 +88,7 @@ meta file or transcript is missing or unreadable, the row stays, and that scan f
 own. Resuming the agent with SendMessage tracks it again.
 
 Every crew built on `crewkit.app` answers `<crew> wake`; a crew on its own dispatch table maps `wake`
-to `crewkit.wake` in it. On a machine where neither `timeout` nor `gtimeout` is on PATH,
+to `crewkit.hooks.wake` in it. On a machine where neither `timeout` nor `gtimeout` is on PATH,
 `crewkit doctor` warns. What follows isn't covered, each a choice of where the line sits:
 
 - `tail -f` is refused even when a pipe would bound it; a stream belongs in Monitor. And `x & fg` is

@@ -5,9 +5,9 @@
 There's no PyPI release; a crew depends on crewkit from its git tag.
 
 ```sh
-uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.59.0"
+uv add "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.60.0"
 # or
-pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.59.0"
+pip install "crewkit[agent-sdk] @ git+https://github.com/deliciousmonster/crewkit@v0.60.0"
 ```
 
 It needs Python 3.11 or newer, on macOS or Linux, and its `agent-sdk` extra pins
@@ -19,7 +19,7 @@ It needs Python 3.11 or newer, on macOS or Linux, and its `agent-sdk` extra pins
 import anyio
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
-from crewkit.agent_sdk import AgentSdkError, connect
+from crewkit.inference.agent_sdk import AgentSdkError, connect
 
 options = ClaudeAgentOptions(
     tools=[],                   # no built-in tools
@@ -71,7 +71,7 @@ write the environment.
 
 ## The `run` extra
 
-crewkit's core needs only `pyyaml`; `import crewkit`, `crewkit.workspace`, `crewkit.sdlc`, `crewkit.denylist`, `crewkit.spec` and `crewkit.install` never import CrewAI. CrewAI and crewai-tools (pinned, Python below 3.14) come in the extra `crewkit[run]`, and it's needed for `crewkit.builder`, `crewkit.cli` and `crewkit.plan_llm`, the headless path. For `crewkit.agent_sdk` install `crewkit[agent-sdk]`; it imports the SDK only when called. Each crew depends on plain `crewkit` and offers its own extra, for example `examplecrew[run] = ["crewkit[run]"]`.
+crewkit's core needs only `pyyaml`; `import crewkit`, `crewkit.workspace.workspace`, `crewkit.sdlc`, `crewkit.machine.denylist`, `crewkit.machine.spec` and `crewkit.machine.install` never import CrewAI. CrewAI and crewai-tools (pinned, Python below 3.14) come in the extra `crewkit[run]`, and it's needed for `crewkit.inference.builder`, `crewkit.inference.cli` and `crewkit.inference.plan_llm`, the headless path. For `crewkit.inference.agent_sdk` install `crewkit[agent-sdk]`; it imports the SDK only when called. Each crew depends on plain `crewkit` and offers its own extra, for example `examplecrew[run] = ["crewkit[run]"]`.
 
 Two task keys beside CrewAI's schema change how a task builds. Setting `runtime: claude_code` marks
 a task that needs a signed-in browser or the owner's approval; the builder skips it and says so.
@@ -82,7 +82,7 @@ knowledge file.
 
 ## The Agent SDK path
 
-`crewkit.agent_sdk.connect(options)` is an async context manager over `claude_agent_sdk.ClaudeSDKClient`,
+`crewkit.inference.agent_sdk.connect(options)` is an async context manager over `claude_agent_sdk.ClaudeSDKClient`,
 in the extra `crewkit[agent-sdk]`, which pins `claude-agent-sdk==0.2.183` (Claude Code 2.1.326). It
 resolves the backend and runs the Claude Code child, which inherits only `HOME`, `USER`, `LOGNAME`,
 `PATH`, `TMPDIR`, `LANG`, `TZ` and the names in `keep_env`. It hands an API key to that child alone,
@@ -110,8 +110,8 @@ methods described in the Quickstart instead." Either way, crewkit checks which a
 reports before sending a prompt, and refuses on a mismatch.
 
 `CREW_LLM_ROUTE` names where the request goes: `direct`, the one route crewkit builds in, or a route a
-crew registers with `crewkit.routes.register` (a name, a `refusal(backend, asked_backend)` and an async
-`prepare()` that returns the child's extra environment). Only `crewkit.agent_sdk` takes the route; the
+crew registers with `crewkit.inference.routes.register` (a name, a `refusal(backend, asked_backend)` and an async
+`prepare()` that returns the child's extra environment). Only `crewkit.inference.agent_sdk` takes the route; the
 CrewAI path ignores it.
 
 Part of the account report is undocumented (`apiProvider`), so the gate matches the exact key set

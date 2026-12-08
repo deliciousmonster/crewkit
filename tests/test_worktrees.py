@@ -8,7 +8,7 @@ from unittest import mock
 
 from installcase import git
 
-from crewkit import worktrees
+from crewkit.machine import worktrees
 
 GIT_ENV = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "t",
            "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"}

@@ -11,7 +11,10 @@ from unittest import mock
 import yaml
 from installcase import git
 
-from crewkit import credentials, crewspec, guard, knowledge, new
+from crewkit.crew import crewspec
+from crewkit.hooks import guard
+from crewkit.machine import new
+from crewkit.workspace import credentials, knowledge
 from tests.test_factory import Crew
 
 
@@ -197,7 +200,7 @@ class Record(Crew):
         self.assertIn("templates/workspace/state/decisions.md", new.plan(spec))
 
     def test_the_vcs_defaults_keep_what_the_workspace_records(self):
-        from crewkit import interview_functions as f
+        from crewkit.interview import functions as f
 
         state = self.ws / "state"
         state.mkdir(parents=True, exist_ok=True)

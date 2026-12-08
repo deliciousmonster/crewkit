@@ -1,4 +1,4 @@
-"""crewkit.rebuild over the example crew: rules classify, the rebuild is a fixed point, sources copy byte for byte,
+"""crewkit.workspace.rebuild over the example crew: rules classify, the rebuild is a fixed point, sources copy byte for byte,
 derived files regenerate, junk drops, an unclassified file stops a rebuild, and `apply` refreshes in place."""
 import contextlib
 import io
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import rebuild, workspace
+from crewkit.workspace import rebuild, workspace
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import browser
+from crewkit.workspace import browser
 
 
 class Browser(unittest.TestCase):

@@ -1,4 +1,4 @@
-# `<crew> usage --keys|--ticket|--line` (crewkit.usage through a crew's command) on a synthetic transcript folder: tokens and price per ticket, one ticket's line, the
+# `<crew> usage --keys|--ticket|--line` (crewkit.hooks.usage through a crew's command) on a synthetic transcript folder: tokens and price per ticket, one ticket's line, the
 # cycle's line, and a session started in the repository found from its agents/.
 import json
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from crewkit import app
-from crewkit import usage as ck
+from crewkit.hooks import usage as ck
 
 ROOT = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
 cli = None
@@ -22,7 +22,7 @@ def invoke(_cli, *args):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
         args = [str(a) for a in args]
         keys = [] if {"--line", "--ticket", "--key", "--since"} & set(args) else ["--keys"]  # examplecrew's default is the last turn
-        code = app.run("examplecrew", "usage", "crewkit.usage", [*args, *keys], root=ROOT)
+        code = app.run("examplecrew", "usage", "crewkit.hooks.usage", [*args, *keys], root=ROOT)
     return code, out.getvalue().splitlines()
 
 MODEL = "claude-sonnet-4-6"  # $3 in, $15 out per million

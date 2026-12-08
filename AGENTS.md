@@ -13,8 +13,9 @@ the installer is `install.sh` (`README.md`, Install). To work on crewkit itself,
 
 ## Layout
 
-- `src/crewkit/`: the library and the `crewkit` command; `templates/crew/` is what `crewkit new` writes, and
-  `templates/sdlc/` the SDLC deliverables.
+- `src/crewkit/`: the library and the `crewkit` command, one folder per job (`machine/`, `crew/`, `interview/`,
+  `workspace/`, `inference/`, `hooks/`, `sdlc/`; `docs/modules.md` maps them). `templates/crew/` is what `crewkit new`
+  writes, and `templates/sdlc/` the SDLC deliverables.
 - `tests/`: `uv run python -m unittest discover -s tests`; `tests/fixtures/` holds recorded shapes, never real data.
 - `docs/`: one page per subject; `docs/standard.md` is the shape every crew holds, `docs/modules.md` every module.
 - `examples/examplecrew/`: exactly what `crewkit new` writes from the example spec; regenerate it, never edit it.
@@ -25,7 +26,7 @@ the installer is `install.sh` (`README.md`, Install). To work on crewkit itself,
 
 - One form for each thing: no aliases, no reader for an old shape, no deprecation window. A change of shape migrates
   every crew and workspace in the same pass.
-- A change to `crewkit.standard` changes `docs/standard.md` in the same commit, and the reverse.
+- A change to `crewkit.crew.standard` changes `docs/standard.md` in the same commit, and the reverse.
 - A change to `templates/crew/` regenerates `examples/examplecrew/` (`tests/test_new.py` says how).
 - Run the tests, `uv run ruff check .` and `uv run mypy src` before proposing a change, and add its
   `CHANGELOG.md` entry with its Consumers line. `uv run --extra run --python 3.13 python -m unittest discover -s

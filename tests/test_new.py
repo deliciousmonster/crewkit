@@ -10,7 +10,8 @@ from unittest import mock
 
 import yaml
 
-from crewkit import new, schema
+from crewkit.crew import schema
+from crewkit.machine import new
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "examplecrew"

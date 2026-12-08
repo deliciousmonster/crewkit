@@ -4,7 +4,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from crewkit import agents, install, lint
+from crewkit.crew import agents, lint
+from crewkit.machine import install
 
 TOOLS = {"capabilities": {
     "read-local": {"roles": ["scout", "tailor"], "claude_code": {"tools": ["Read", "Grep", "Glob"]}},
@@ -79,7 +80,7 @@ STANDARD_OK = "lint: the repository and its workspace layout hold crewkit's stan
 
 def standard_repo(root: Path) -> None:
     """The files crewkit's standard asks of a crew repository, at their least."""
-    from crewkit import standard
+    from crewkit.crew import standard
 
     readme = "# demo\n\n" + "".join(f"## {s}\n\nx\n\n" for s in standard.README_SECTIONS)
     agents = "# demo\n\n" + "".join(f"## {s}\n\nx\n\n" for s in standard.AGENTS_SECTIONS)

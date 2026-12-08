@@ -5,7 +5,7 @@ owner who lives in a terminal; many don't. The console is one local web page ove
 has in flight, the questions it's waiting on, and buttons for the crew's own commands.
 
 The server, the page and the question channel are the same for every crew, so they live in crewkit as
-`crewkit.console`. What the page shows and which buttons it has are the crew's, so the crew declares them in
+`crewkit.workspace.console`. What the page shows and which buttons it has are the crew's, so the crew declares them in
 `config/ui.yaml` and supplies the data through its own commands.
 
 ## What it holds to
@@ -21,7 +21,7 @@ The server, the page and the question channel are the same for every crew, so th
 ## `ui.yaml`
 
 It sits in the crew's `config/` beside the other six. It's optional; `crewkit lint` checks it against
-`crewkit.schema` when it is there.
+`crewkit.crew.schema` when it is there.
 
 ```yaml
 title: Reports
@@ -96,7 +96,7 @@ A `questions` view reads a provider that prints `{"questions": [{id, topic, ques
 state}]}` and saves each answer by running its `answer` command with the owner's words on stdin, `{id}` and
 `{state}` (answered, or deferred for Not now) filled in. That serves questions left for an owner who wasn't there:
 crewkit's own `sdlc questions` and `sdlc answer` over `sdlc/interview.md`, and a crew's `questions` store
-(`crewkit.questions`).
+(`crewkit.interview.questions`).
 
 ## Updates
 

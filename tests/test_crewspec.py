@@ -1,7 +1,8 @@
 import copy
 import unittest
 
-from crewkit import crewspec, new, schema
+from crewkit.crew import crewspec, schema
+from crewkit.machine import new
 
 SPEC = new.example("deskcrew", "desk")
 

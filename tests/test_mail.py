@@ -9,7 +9,7 @@ from unittest import mock
 
 import yaml
 
-from crewkit import mail
+from crewkit.workspace import mail
 
 
 def raw(sender, subject, body, html=False, to="pat@example.com"):

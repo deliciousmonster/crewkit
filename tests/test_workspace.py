@@ -5,7 +5,8 @@ from pathlib import Path
 import yaml
 from installcase import git, scratch
 
-from crewkit import gather, sdlc, workspace
+from crewkit import sdlc
+from crewkit.workspace import gather, workspace
 
 
 def put(root: Path, rel: str, text: str):

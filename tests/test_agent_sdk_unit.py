@@ -1,4 +1,4 @@
-"""crewkit.agent_sdk without the SDK: resolve, route, check and the environment window."""
+"""crewkit.inference.agent_sdk without the SDK: resolve, route, check and the environment window."""
 
 import asyncio
 import importlib.util
@@ -12,8 +12,8 @@ from unittest import mock
 
 from agentsdkcase import ACCOUNTS, ALLOWLIST, CLI_VERSION, PARENT_ENV, account
 
-from crewkit import agent_sdk, llm
-from crewkit.agent_sdk import Refused, Unavailable, check, resolve, resolve_route
+from crewkit.inference import agent_sdk, llm
+from crewkit.inference.agent_sdk import Refused, Unavailable, check, resolve, resolve_route
 
 NO_FILE = Path("/nonexistent/crewkit-key")
 

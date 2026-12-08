@@ -1,4 +1,4 @@
-"""crewkit.wake on rows cut from real transcripts (tests/fixtures/wake/README.md says what was replaced)."""
+"""crewkit.hooks.wake on rows cut from real transcripts (tests/fixtures/wake/README.md says what was replaced)."""
 import contextlib
 import io
 import json
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from crewkit import wake
+from crewkit.hooks import wake
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "wake"
 SESSION = "2368d77c-9699-497c-939a-d9d343cfbfb8"
@@ -207,7 +207,7 @@ class TwoCrews(Case):
 
     def test_a_cron_naming_the_session_and_wake_check_in_any_form_counts(self):
         path = self.session("incident-lead.jsonl", "two-crews.jsonl",
-                            prompt=f"uv run python -I -m crewkit.wake check --session={self.OTHER} --json")
+                            prompt=f"uv run python -I -m crewkit.hooks.wake check --session={self.OTHER} --json")
         self.assertEqual(self.both(path, scoped=False), [None, None])
         other = self.session("incident-lead.jsonl", "two-crews.jsonl", prompt=f"wake check --session {SESSION}")
         self.assertEqual([o["decision"] for o in self.both(other, scoped=False)], ["block", "block"])

@@ -1,5 +1,5 @@
 # One way crewkit runs git: output captured, a deadline on every call, and a failure that names the command and
-# git's last line. A source fetch that carries a credential runs git its own way (crewkit.knowledge).
+# git's last line. A source fetch that carries a credential runs git its own way (crewkit.workspace.knowledge).
 import subprocess
 from pathlib import Path
 

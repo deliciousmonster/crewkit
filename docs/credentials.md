@@ -12,7 +12,7 @@ A workspace's `state/workspace.yaml` names the files and folders that hold keys.
 them after the knowledge sources, and each answer is named here:
 
 ```yaml
-credentials:  # where keys are kept: the crew uses them and never reads them (crewkit.credentials)
+credentials:  # where keys are kept: the crew uses them and never reads them (crewkit.workspace.credentials)
   - {path: "~/.ssh/", holds: "ssh keys"}
   - {path: "../.env", holds: "the project's API tokens"}
 ```
@@ -30,7 +30,7 @@ workspace rather than to one source, the guard covers every connection a crew ma
 
 ## The guard
 
-On PreToolUse, crewkit's guard hook (`crewkit.hook`, which every crew runs) reads the `credentials:` of each
+On PreToolUse, crewkit's guard hook (`crewkit.hooks.hook`, which every crew runs) reads the `credentials:` of each
 workspace at or above the working folder and denies a call that would touch one:
 
 - Read, Edit, Write, NotebookEdit, Grep or Glob at or under a location;

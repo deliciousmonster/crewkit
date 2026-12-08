@@ -1,4 +1,4 @@
-"""crewkit.agent_sdk.connect against a fake CLI: the gate, the key handoff and the child's environment."""
+"""crewkit.inference.agent_sdk.connect against a fake CLI: the gate, the key handoff and the child's environment."""
 
 import json
 import os
@@ -19,7 +19,7 @@ except ModuleNotFoundError as e:
     Fake = None
 needs_sdk = unittest.skipIf(Fake is None, "needs the agent-sdk extra: uv run --extra agent-sdk")
 
-from crewkit.agent_sdk import Refused, Unavailable, connect
+from crewkit.inference.agent_sdk import Refused, Unavailable, connect
 
 SDK_OWN = {"CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_SDK_READS_SESSION_STATE"}
 FAKE_VARS = {"FAKE_LOG", "FAKE_ACCOUNT", "FAKE_MODE"}

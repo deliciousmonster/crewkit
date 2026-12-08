@@ -3,7 +3,9 @@ import subprocess
 import unittest
 from unittest import mock
 
-from crewkit import crewspec, models, new, schema
+from crewkit.crew import crewspec, schema
+from crewkit.inference import models
+from crewkit.machine import new
 
 CFG = {"tiers": {"deep": "", "standard": "", "light": ""},
        "providers": {"anthropic": {"deep": "claude-opus-5-5", "standard": "claude-sonnet-5-5", "light": "claude-haiku-5-5"},
@@ -114,7 +116,7 @@ class Design(unittest.TestCase):
         self.assertTrue(any(p.startswith("flows.review.model") for p in problems), problems)
 
     def test_a_role_off_claude_renders_on_its_tiers_claude_model_with_its_bridge(self):
-        from crewkit import render
+        from crewkit.crew import render
 
         s = self.spec()
         out = render.standard(crewspec.config(s), prog="mixcrew", skill="mix", prefix="mix-",

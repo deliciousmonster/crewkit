@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest import mock
 
-from crewkit import agent_sdk, routes
+from crewkit.inference import agent_sdk, routes
 
 
 class TestGateway:

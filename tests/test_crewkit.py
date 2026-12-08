@@ -6,11 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from crewkit import llm as llm_mod
-from crewkit.config import CrewConfig
+from crewkit.crew.config import CrewConfig
+from crewkit.inference import llm as llm_mod
 
 try:  # the `run` extra; the core suite runs without it
-    from crewkit.plan_llm import ClaudePlanLLM
+    from crewkit.inference.plan_llm import ClaudePlanLLM
 except ModuleNotFoundError as e:
     if (e.name or "").split(".")[0] not in ("crewai", "crewai_tools"):
         raise
@@ -62,7 +62,7 @@ class PlanLLM(unittest.TestCase):
     def test_reply_is_cut_at_the_stop_sequence(self):
         done = mock.Mock(returncode=0, stdout=json.dumps({"result": "Action: read\nObservation: invented"}), stderr="")
         plan = ClaudePlanLLM(model="claude-haiku-4-5-20251001", stop=["\nObservation:"])
-        with mock.patch("crewkit.plan_llm.subprocess.run", return_value=done) as run:
+        with mock.patch("crewkit.inference.plan_llm.subprocess.run", return_value=done) as run:
             self.assertEqual(plan.call("hi"), "Action: read")
         self.assertNotIn("ANTHROPIC_API_KEY", run.call_args.kwargs["env"])
 
@@ -74,7 +74,7 @@ class PlanLLM(unittest.TestCase):
             seen["system"] = Path(argv[argv.index("--system-prompt-file") + 1]).read_text()
             return done
 
-        with mock.patch("crewkit.plan_llm.subprocess.run", side_effect=capture):
+        with mock.patch("crewkit.inference.plan_llm.subprocess.run", side_effect=capture):
             ClaudePlanLLM(model="m").call([{"role": "system", "content": "You are X."}, {"role": "user", "content": "hi"}])
         self.assertTrue(seen["system"].startswith("You are X."))
         self.assertIn(f"working directory is {os.getcwd()}", seen["system"])
@@ -83,7 +83,7 @@ class PlanLLM(unittest.TestCase):
         markup = ('I write the section.\n<invoke name="write_file">\n<parameter name="path">/x/AGENTS.md</parameter>\n'
                   '<parameter name="content">## Baseline\nok</parameter>\n<parameter name="line_count">40</parameter>\n</invoke>')
         done = mock.Mock(returncode=0, stdout=json.dumps({"result": markup}), stderr="")
-        with mock.patch("crewkit.plan_llm.subprocess.run", return_value=done):
+        with mock.patch("crewkit.inference.plan_llm.subprocess.run", return_value=done):
             text = ClaudePlanLLM(model="m").call("hi")
         thought, action, given = text.split("\n", 2)
         self.assertEqual((thought, action), ("Thought: I write the section.", "Action: write_file"))
@@ -94,13 +94,13 @@ class PlanLLM(unittest.TestCase):
         answers = iter(["Final Answer: framing.md says needs-work.", 'Action: read_file\nAction Input: {"path": "/f"}'])
         reply = lambda *a, **k: mock.Mock(returncode=0, stdout=json.dumps({"result": next(answers)}), stderr="")
         worker = SimpleNamespace(role="go Engineer", tools=["read_file"], allow_delegation=False)
-        with mock.patch("crewkit.plan_llm.subprocess.run", side_effect=reply) as run:
+        with mock.patch("crewkit.inference.plan_llm.subprocess.run", side_effect=reply) as run:
             self.assertTrue(ClaudePlanLLM(model="m").call("build it", from_agent=worker).startswith("Action: read_file"))
         self.assertEqual(run.call_count, 2)
         self.assertIn("called no tool", run.call_args.kwargs["input"])
         lead = SimpleNamespace(role="Lead", tools=["delegate"], allow_delegation=True)
         answers = iter(["Final Answer: held for the owner."])
-        with mock.patch("crewkit.plan_llm.subprocess.run", side_effect=reply) as run:
+        with mock.patch("crewkit.inference.plan_llm.subprocess.run", side_effect=reply) as run:
             ClaudePlanLLM(model="m").call("build it", from_agent=lead)
         self.assertEqual(run.call_count, 1)
 
@@ -108,7 +108,7 @@ class PlanLLM(unittest.TestCase):
         reply = {"result": "ok", "duration_ms": 9000, "duration_api_ms": 6000}
         done = mock.Mock(returncode=0, stdout=json.dumps(reply), stderr="")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CREW_PLAN_DEBUG": f"{tmp}/log"}), \
-                mock.patch("crewkit.plan_llm.subprocess.run", return_value=done):
+                mock.patch("crewkit.inference.plan_llm.subprocess.run", return_value=done):
             ClaudePlanLLM(model="m").call("hi", from_agent=SimpleNamespace(role=" Scout\n"),
                                      from_task=SimpleNamespace(name="baseline"))
             line = json.loads(Path(f"{tmp}/log").read_text())
@@ -140,7 +140,7 @@ for line in sys.stdin:
 @needs_run
 class PlanSession(unittest.TestCase):
     def setUp(self):
-        from crewkit import models, plan_llm
+        from crewkit.inference import models, plan_llm
         self.tmp = tempfile.TemporaryDirectory()
         fake = Path(self.tmp.name) / "claude"
         fake.write_text(FAKE_CLAUDE)
@@ -251,7 +251,7 @@ class Builder(unittest.TestCase):
         self.root.cleanup()
 
     def test_a_claude_code_task_is_skipped_and_a_gate_becomes_the_guardrail(self):
-        from crewkit.builder import build_crew
+        from crewkit.inference.builder import build_crew
 
         seen = {}
 
@@ -266,7 +266,7 @@ class Builder(unittest.TestCase):
         self.assertEqual(seen["who"], "x")
 
     def test_an_unregistered_gate_or_an_all_claude_code_run_exits(self):
-        from crewkit.builder import build_crew
+        from crewkit.inference.builder import build_crew
 
         with mock.patch.dict(os.environ, {"CREW_LLM_BACKEND": "plan"}, clear=True):
             with self.assertRaises(SystemExit):
@@ -278,7 +278,7 @@ class Builder(unittest.TestCase):
     def test_a_class_two_capabilities_bind_is_given_once(self):
         from crewai.tools import BaseTool
 
-        from crewkit.builder import build_agent
+        from crewkit.inference.builder import build_agent
 
         class Runner(BaseTool):
             name: str = "runner"
@@ -298,7 +298,7 @@ class Builder(unittest.TestCase):
     def test_a_hierarchical_manager_gets_no_worker_tools(self):
         from crewai.tools import BaseTool
 
-        from crewkit.builder import build_crew
+        from crewkit.inference.builder import build_crew
 
         class Runner(BaseTool):
             name: str = "runner"
@@ -318,7 +318,7 @@ class Builder(unittest.TestCase):
         self.assertEqual(crew.manager_agent.tools, [])
 
     def chain(self):
-        from crewkit.builder import build_crew
+        from crewkit.inference.builder import build_crew
 
         root = Path(self.root.name) / "config"
         (root / "crew.yaml").write_text("process: hierarchical\nmanager: lead\ninputs: [who]\n")

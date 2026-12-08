@@ -1,4 +1,4 @@
-"""crewkit.denylist on a synthetic repository and list; crewkit's own tracked files against the installed list."""
+"""crewkit.machine.denylist on a synthetic repository and list; crewkit's own tracked files against the installed list."""
 import contextlib
 import io
 import os
@@ -9,8 +9,8 @@ from unittest import mock
 
 from installcase import scratch
 
-from crewkit import denylist
-from crewkit.install import main as crewkit_main
+from crewkit.machine import denylist
+from crewkit.machine.install import main as crewkit_main
 
 ROOT = Path(__file__).resolve().parents[1]
 # Built from parts, so this file never holds the shapes the structural check looks for.

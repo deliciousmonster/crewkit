@@ -11,7 +11,7 @@ from unittest import mock
 
 from installcase import scratch
 
-from crewkit import install, update
+from crewkit.machine import install, update
 
 UNFETCHED = ("the remote has moved on since the last fetch, so behind or diverged; `git -C {} fetch`, then "
              "`somecrew update --force` tells which")
@@ -353,7 +353,7 @@ class Refused(unittest.TestCase):
         kept.write_text("[]")
         (self.d / "pyproject.toml").write_text('[project]\nname = "somecrew"\n[tool.crewkit]\nskills = ["s"]\n')
         src = Path(install.__file__).resolve().parents[1]  # the copy under test, not one installed elsewhere
-        r = subprocess.run([sys.executable, "-m", "crewkit.install", "update"], cwd=self.d, capture_output=True,
+        r = subprocess.run([sys.executable, "-m", "crewkit.machine.install", "update"], cwd=self.d, capture_output=True,
                            text=True, env={**os.environ, "HOME": str(home), "PYTHONPATH": str(src)})
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertNotIn("Traceback", r.stderr)

@@ -8,19 +8,19 @@ from pathlib import Path
 INSTALLER = {"install": "Link the skills and agents, and add the hooks.", "uninstall": "Remove what install added.",
              "doctor": "Check the prerequisites.", "update": "Report a clone or crewkit pin that is behind; change nothing.",
              "lint": "Check every flow's **Tools:** line, and the crew's config against crewkit's schema."}
-CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.wake", "console": "crewkit.console", "workspace": "crewkit.rebuild",
-           "flow": "crewkit.flow", "upload": "crewkit.upload", "usage": "crewkit.usage", "questions": "crewkit.questions",
-           "mail": "crewkit.mail", "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials",
-           "browser": "crewkit.browser"}
-# The words `crewkit` itself answers with no crew clone (crewkit.install.main).
-CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "new": "crewkit.new",
-             "interview": "crewkit.interview", "spec": "crewkit.generate", "tool": "crewkit.tool",
-             "knowledge": "crewkit.knowledge", "credentials": "crewkit.credentials", "browser": "crewkit.browser"}
+CREWKIT = {"sdlc": "crewkit.sdlc", "wake": "crewkit.hooks.wake", "console": "crewkit.workspace.console", "workspace": "crewkit.workspace.rebuild",
+           "flow": "crewkit.crew.flow", "upload": "crewkit.workspace.upload", "usage": "crewkit.hooks.usage", "questions": "crewkit.interview.questions",
+           "mail": "crewkit.workspace.mail", "knowledge": "crewkit.workspace.knowledge", "credentials": "crewkit.workspace.credentials",
+           "browser": "crewkit.workspace.browser"}
+# The words `crewkit` itself answers with no crew clone (crewkit.machine.install.main).
+CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.machine.denylist", "new": "crewkit.machine.new",
+             "interview": "crewkit.interview.interview", "spec": "crewkit.crew.generate", "tool": "crewkit.crew.tool",
+             "knowledge": "crewkit.workspace.knowledge", "credentials": "crewkit.workspace.credentials", "browser": "crewkit.workspace.browser"}
 
 
 def table(commands: dict) -> dict:
     """Every command the crew's CLI answers, installer first, by name to what runs it."""
-    return {**dict.fromkeys(INSTALLER, "crewkit.install"), **CREWKIT, **commands}
+    return {**dict.fromkeys(INSTALLER, "crewkit.machine.install"), **CREWKIT, **commands}
 
 
 def strays(commands: dict) -> list[str]:
@@ -72,11 +72,11 @@ def main(prog: str, root: Path, commands: dict, argv: list | None = None, defaul
     argv = sys.argv[1:] if argv is None else list(argv)
     word = argv[0] if argv else ""
     if word in INSTALLER:
-        from crewkit import install
+        from crewkit.machine import install
 
         return install.main(argv, root=root)
     if word == "console" and "console" not in commands:  # it needs the crew's root and its own command
-        from crewkit import console
+        from crewkit.workspace import console
 
         return console.main(argv[1:], root=root, prog=prog)
     rows = table(commands)

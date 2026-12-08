@@ -1,6 +1,6 @@
 # Token use and API price
 
-`crewkit.usage` reads Claude Code's transcripts for a folder and reports what a run used. It counts
+`crewkit.hooks.usage` reads Claude Code's transcripts for a folder and reports what a run used. It counts
 each API call once, since Claude Code writes one row per content block and each row carries the whole
 call's usage. Alongside each call it reports its context, its tokens and its price at API list rates
 by model (`PRICES`: input, 5-minute and 1-hour cache writes, cache reads, output; fast mode doubled).
@@ -25,7 +25,7 @@ A fork's replayed calls count in the window that first visits them. Given a sess
 id, `session_path(id)` returns the one transcript it names, so a crew's command can take `--session`
 instead of guessing by mtime.
 
-`python -I -m crewkit.stopline <skill>` is the cycle's closing line as a Claude Code `Stop` hook. After each reply in
+`python -I -m crewkit.hooks.stopline <skill>` is the cycle's closing line as a Claude Code `Stop` hook. After each reply in
 a cycle started by typing `/<skill>`, it prints `{"systemMessage": "Tokens this cycle: …"}`, counted the
 same way a report is, over the Lead and every selected agent. It reads only the bytes appended since its
 last run. Its place, its call ids and its sums live in

@@ -9,7 +9,7 @@ from unittest import mock
 import usagecase as uc
 from usagecase import typed
 
-from crewkit import usage
+from crewkit.hooks import usage
 
 
 def call(mid, model="claude-opus-5-5", inp=10, w1h=0, w5m=0, read=0, out=0, speed="standard", blocks=1, tool=None):

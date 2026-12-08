@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import questions as facts
+from crewkit.interview import questions as facts
 
 BANK = """# The fact bank. A comment the owner's crew wrote, which must survive every change.
 

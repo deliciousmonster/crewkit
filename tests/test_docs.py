@@ -65,7 +65,7 @@ class SdlcBlock(unittest.TestCase):
     def test_the_lines_run(self):
         from installcase import scratch
 
-        from crewkit.install import main
+        from crewkit.machine.install import main
 
         lines = sdlc_block()
         self.assertEqual([a[:2] for a in lines], [["crewkit", "sdlc"]] * 3)

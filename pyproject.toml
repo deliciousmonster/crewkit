@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.59.0"
+version = "0.60.0"
 description = "Build, install and run agent crews: the crewkit command and the library crews are built on."
 readme = "README.md"
 license = "MIT"
@@ -33,13 +33,13 @@ Changelog = "https://github.com/deliciousmonster/crewkit/blob/main/CHANGELOG.md"
 run = [
     "crewai[anthropic]==1.15.28; python_version < '3.14'",
     "crewai-tools==1.15.28; python_version < '3.14'",
-    "litellm==1.112.3; python_version < '3.14'",  # crewkit.models.run on the api backend
+    "litellm==1.112.3; python_version < '3.14'",  # crewkit.inference.models.run on the api backend
 ]
-# crewkit.agent_sdk; the pin bundles Claude Code 2.1.326, whose account shapes tests/fixtures records.
+# crewkit.inference.agent_sdk; the pin bundles Claude Code 2.1.326, whose account shapes tests/fixtures records.
 agent-sdk = ["claude-agent-sdk==0.2.183", "anyio>=4.5"]
 
 [project.scripts]
-crewkit = "crewkit.install:main"
+crewkit = "crewkit.machine.install:main"
 
 [dependency-groups]
 dev = ["ruff>=0.15", "mypy>=1.18", "types-PyYAML"]
@@ -59,14 +59,14 @@ repo = "deliciousmonster/crewkit"
 
 
 # Every worktree Claude Code makes (a subagent's isolation "worktree", `claude --worktree`, EnterWorktree) goes beside
-# its repository, in <repo>.worktrees/<name>, not in <repo>/.claude/worktrees/ (crewkit.worktrees).
+# its repository, in <repo>.worktrees/<name>, not in <repo>/.claude/worktrees/ (crewkit.machine.worktrees).
 [[tool.crewkit.hooks]]
 event = "WorktreeCreate"
-command = "{crew_path}/.venv/bin/python -I -m crewkit.worktrees hook create"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.machine.worktrees hook create"
 
 [[tool.crewkit.hooks]]
 event = "WorktreeRemove"
-command = "{crew_path}/.venv/bin/python -I -m crewkit.worktrees hook remove"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.machine.worktrees hook remove"
 
 [tool.ruff]
 line-length = 120

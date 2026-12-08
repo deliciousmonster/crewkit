@@ -1,4 +1,4 @@
-"""crewkit.wake run as Claude Code runs its Stop hook: a subprocess fed a Stop event, through a crew's interpreter."""
+"""crewkit.hooks.wake run as Claude Code runs its Stop hook: a subprocess fed a Stop event, through a crew's interpreter."""
 import json
 import os
 import shutil
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import usagecase as uc
 
-from crewkit import wake
+from crewkit.hooks import wake
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "wake"
 SESSION = "2368d77c-9699-497c-939a-d9d343cfbfb8"
@@ -67,7 +67,7 @@ class Proc(unittest.TestCase):
             t = time.monotonic()
             self.assert_silent(self.hook(stdin))
             self.assertLess(time.monotonic() - t, 2.0, stdin)
-            bare = subprocess.run([sys.executable, "-I", "-m", "crewkit.wake", "stop", "developer"], input=stdin,
+            bare = subprocess.run([sys.executable, "-I", "-m", "crewkit.hooks.wake", "stop", "developer"], input=stdin,
                                   capture_output=True, text=True, env=self.env, timeout=10, check=False)
             self.assert_silent(bare)  # no `|| true` here: the module itself exits 0
 
@@ -76,7 +76,7 @@ class Proc(unittest.TestCase):
         path.parent.mkdir(parents=True)
         shutil.copy(FIX / "probe.jsonl", path)
         code = ("import sys; from crewkit import app; "
-                "sys.exit(app.run('developer', 'wake', 'crewkit.wake', sys.argv[2:]))")
+                "sys.exit(app.run('developer', 'wake', 'crewkit.hooks.wake', sys.argv[2:]))")
         r = subprocess.run([sys.executable, "-I", "-c", code, "wake", "check", "--session", SESSION],
                            capture_output=True, text=True, env=self.env, timeout=10, check=False)
         self.assertEqual((r.returncode, r.stdout), (0, "nothing in flight\n"), r.stderr)

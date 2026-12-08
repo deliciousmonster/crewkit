@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit import render
+from crewkit.crew import render
 
 TOOLS = {"capabilities": {
     "read": {"roles": ["lead", "scout"], "summary": "Read files.", "claude_code": {"tools": ["Read"], "allow": ["Bash(git log *)"]}},

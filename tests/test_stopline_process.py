@@ -1,4 +1,4 @@
-"""crewkit.stopline run as Claude Code runs it: a subprocess fed a Stop event, through a crew's interpreter."""
+"""crewkit.hooks.stopline run as Claude Code runs it: a subprocess fed a Stop event, through a crew's interpreter."""
 import json
 import os
 import shutil
@@ -13,7 +13,8 @@ from unittest import mock
 
 import usagecase as uc
 
-from crewkit import install, spec, stopline
+from crewkit.hooks import stopline
+from crewkit.machine import install, spec
 
 LAUNCH = """\
 import sys
@@ -22,7 +23,7 @@ def audit(event, args):
     if event in ("open", "os.scandir", "os.listdir") and args and args[0] is not None:
         seen.append(str(args[0]))
 sys.addaudithook(audit)
-from crewkit import stopline
+from crewkit.hooks import stopline
 stopline.main(["example"])
 sys.stdout.write("\\nAUDIT " + __import__("json").dumps(seen))
 """
@@ -57,13 +58,13 @@ class Proc(unittest.TestCase):
 class Silence(Proc):
     def test_p1_p7_bad_input_is_silent_with_exit_zero(self):
         for stdin in ("garbage", "{}", uc.event(self.d / "missing.jsonl"), json.dumps({"hook_event_name": "Stop"})):
-            r = subprocess.run([sys.executable, "-I", "-m", "crewkit.stopline", "example"], input=stdin,
+            r = subprocess.run([sys.executable, "-I", "-m", "crewkit.hooks.stopline", "example"], input=stdin,
                                capture_output=True, text=True, env=self.env, timeout=10, check=False)
             self.assert_silent(r)
 
     def test_p4_stdin_that_never_closes_ends_inside_the_alarm(self):
         t = time.monotonic()
-        p = subprocess.Popen([sys.executable, "-I", "-m", "crewkit.stopline", "example"], stdin=subprocess.PIPE,
+        p = subprocess.Popen([sys.executable, "-I", "-m", "crewkit.hooks.stopline", "example"], stdin=subprocess.PIPE,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env)
         try:
             code = p.wait(timeout=10)
@@ -88,11 +89,11 @@ class Silence(Proc):
         self.assertLess(time.monotonic() - t, 1.0)
 
     def test_p12_check_through_the_wrapper_and_through_a_bare_interpreter(self):
-        r = subprocess.run([str(self.crew / ".venv/bin/python"), "-I", "-m", "crewkit.stopline", "--check"],
+        r = subprocess.run([str(self.crew / ".venv/bin/python"), "-I", "-m", "crewkit.hooks.stopline", "--check"],
                            capture_output=True, text=True, env=self.env, timeout=10, check=False)
         self.assertEqual((r.returncode, r.stdout), (0, "stopline ok\n"))
         uc.wrapper(self.crew, sys.executable, "-S")  # no site-packages: crewkit cannot import
-        self.assert_silent(self.hook("", command=f"{self.crew}/.venv/bin/python -I -m crewkit.stopline --check 2>/dev/null || true"))
+        self.assert_silent(self.hook("", command=f"{self.crew}/.venv/bin/python -I -m crewkit.hooks.stopline --check 2>/dev/null || true"))
         self.assert_silent(self.hook(uc.event(uc.build(self.d))), stderr=None)  # python names the missing module
 
 

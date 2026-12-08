@@ -1,7 +1,8 @@
 """guard.background: a Bash call whose work can outlive it is refused, with the bounded shape named."""
 import unittest
 
-from crewkit import agents, guard, shell
+from crewkit.crew import agents
+from crewkit.hooks import guard, shell
 
 # The line a load subagent ran on 2026-11-30: a detached sampler and a nohup docker run, neither bounded.
 INCIDENT = ("( while true; do echo $(date) >> mem-run2.txt; sleep 20; done ) & echo $! > memloop2.pid; "

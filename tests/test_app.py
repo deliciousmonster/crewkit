@@ -46,7 +46,7 @@ class App(unittest.TestCase):
             self.assertEqual(run("go", "z", commands={"go": "x_script"})[:2], (4, "ran ['z']\n"))
 
     def test_installer_words_go_to_crewkit_install_and_paths_to_the_default(self):
-        with mock.patch("crewkit.install.main", return_value=7) as install:
+        with mock.patch("crewkit.machine.install.main", return_value=7) as install:
             self.assertEqual(run("doctor")[0], 7)
         self.assertEqual(install.call_args.args[0], ["doctor"])
         seen = []

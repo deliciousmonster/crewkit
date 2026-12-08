@@ -14,7 +14,8 @@ from pathlib import Path
 
 import usagecase as uc
 
-from crewkit import spec, stopline, usage
+from crewkit.hooks import stopline, usage
+from crewkit.machine import spec
 
 SKILL = "probecycle"
 
@@ -38,7 +39,7 @@ class Live(unittest.TestCase):
         self.addCleanup(self.cleanup)
 
     def crewkit(self, *argv):
-        return subprocess.run([sys.executable, "-m", "crewkit.install", *argv, "--root", str(self.crew)],
+        return subprocess.run([sys.executable, "-m", "crewkit.machine.install", *argv, "--root", str(self.crew)],
                               capture_output=True, text=True, timeout=60, check=False)
 
     def cleanup(self):

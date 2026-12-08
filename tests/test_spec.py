@@ -1,4 +1,4 @@
-"""crewkit.spec: reading [tool.crewkit], finding the clone, and doctor's check of the box."""
+"""crewkit.machine.spec: reading [tool.crewkit], finding the clone, and doctor's check of the box."""
 import io
 import os
 import unittest
@@ -7,8 +7,8 @@ from unittest import mock
 
 from installcase import ODD, PYPROJECT, Base
 
-from crewkit import install as ik
-from crewkit import spec as spec_mod
+from crewkit.machine import install as ik
+from crewkit.machine import spec as spec_mod
 
 
 class Doctor(Base):
@@ -93,7 +93,7 @@ class Resolution(Base):
 
 
 class StoplineRow(Base):
-    """D1 and D2: doctor runs the interpreter a declared crewkit.stopline hook names."""
+    """D1 and D2: doctor runs the interpreter a declared crewkit.hooks.stopline hook names."""
 
     def setUp(self):
         super().setUp()
@@ -103,7 +103,7 @@ class StoplineRow(Base):
         self.python, self.uc = sys.executable, uc
         text = (self.root / "pyproject.toml").read_text()
         (self.root / "pyproject.toml").write_text(text + '\n[[tool.crewkit.hooks]]\nevent = "Stop"\ncommand = "'
-                                                  + "{crew_path}/.venv/bin/python -I -m crewkit.stopline demo || true" + '"\n')
+                                                  + "{crew_path}/.venv/bin/python -I -m crewkit.hooks.stopline demo || true" + '"\n')
         self.spec = ik.load_spec(self.root)
 
     def rows(self, spec=None):

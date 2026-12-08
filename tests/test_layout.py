@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit.layout import BASE, MAP_CLOSE, WorkspaceLayout, based
+from crewkit.crew.layout import BASE, MAP_CLOSE, WorkspaceLayout, based
 from crewkit.sdlc import SDLC_MAP
 
 ROWS = {"root": "agents", "paths": {"map": "AGENTS.md", "state": "state/state.md", "settings": "state/workspace.yaml"},
@@ -34,7 +34,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(based(lay.data), lay.data)  # reading it again changes nothing
 
     def test_the_schema_names_what_repeats_the_base_a_list_map_and_an_unknown_key(self):
-        from crewkit import schema
+        from crewkit.crew import schema
 
         layout = {"paths": {"state": "state/state.md", "facts": "facts.yaml"}, "map": [{"path": "x/", "holds": "X."}],
                   "files": [BASE["files"][3], {"path": "x/", "kind": "source", "by": "the crew"}],

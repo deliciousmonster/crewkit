@@ -17,7 +17,7 @@ from unittest import mock
 from installcase import scratch
 
 from crewkit import sdlc
-from crewkit.install import main as crewkit_main
+from crewkit.machine.install import main as crewkit_main
 from crewkit.sdlc.__main__ import main as cli
 from crewkit.sdlc.doc import Doc, digest, set_meta
 from crewkit.sdlc.lint import lint
@@ -509,7 +509,7 @@ class Cli(unittest.TestCase):
         self.assertIn("# The agent SDLC", self.run_cli("guide")[1])
 
     def test_the_crews_layout_names_the_workspace_and_without_one_the_path_is_it(self):
-        from crewkit.layout import WorkspaceLayout
+        from crewkit.crew.layout import WorkspaceLayout
 
         build(self.ws / "agents/sdlc", "brief")
         (self.ws / "agents/state").mkdir(parents=True, exist_ok=True)

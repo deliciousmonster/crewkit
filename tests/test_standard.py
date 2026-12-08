@@ -1,10 +1,10 @@
-"""crewkit.standard: crewkit and the example crew hold it, and each rule catches what it names."""
+"""crewkit.crew.standard: crewkit and the example crew hold it, and each rule catches what it names."""
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit import standard
+from crewkit.crew import standard
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "examplecrew"

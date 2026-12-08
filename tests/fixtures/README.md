@@ -5,7 +5,7 @@ gave on each route, zero prompts, with `email` and `organization` replaced by ne
 `initialize.json` holds the answer's key names. `CREWKIT_LIVE=1` runs `tests/test_agent_sdk_live.py`,
 which fails when the live shapes differ and prints the command that re-records them.
 
-`wake/` holds rows cut from real Claude Code 2.1.x transcripts on 2026-11-30, for `crewkit.wake`. Each row
+`wake/` holds rows cut from real Claude Code 2.1.x transcripts on 2026-11-30, for `crewkit.hooks.wake`. Each row
 keeps only its type, timestamp and the fields `wake` reads; prompts, replies, results and labels are
 replaced, paths are rewritten under `/tmp/claude/project/`, and the task ids, tool-use ids and session ids
 are the recorded ones. Three values are written in, not recorded: the wake-cron prompts (the recorded

@@ -42,12 +42,12 @@ doesn't make tool calls.
 Whatever backend you pick in `crewkit setup` applies to every provider: `plan`, `api`, or `auto`, which takes a
 provider's key when it's set and its plan otherwise. `CREW_LLM_BACKEND` overrides it for one run, and
 `CREW_LLM_BACKEND_OPENAI` (and so on, per provider) for one provider. Adding a provider is one
-`crewkit.models.register(Provider(...))`: its key variable, its CLI's read-only call, and LiteLLM's prefix for it.
+`crewkit.inference.models.register(Provider(...))`: its key variable, its CLI's read-only call, and LiteLLM's prefix for it.
 
 Interactive work in Claude Code bills the session's own sign-in, and Claude-model roles bill with it. Headless runs
-(the Agent SDK path, CrewAI where a crew ships it) bill the backend: `crewkit.agent_sdk.connect` checks which account
+(the Agent SDK path, CrewAI where a crew ships it) bill the backend: `crewkit.inference.agent_sdk.connect` checks which account
 the Claude CLI is about to bill before the first prompt and stops on a mismatch, so a run meant for your plan never
-quietly bills a key. Where Claude requests go is a route (`crewkit.routes`): `direct`, or one a crew registers. Each crew reports a cycle's
+quietly bills a key. Where Claude requests go is a route (`crewkit.inference.routes`): `direct`, or one a crew registers. Each crew reports a cycle's
 tokens and their price at API list rates (`<crew> usage`), so you can see what a plan run would have cost on a key.
 
 Tested here: model resolution, crew generation, rendering and the guard, on Claude Code with the Anthropic models.

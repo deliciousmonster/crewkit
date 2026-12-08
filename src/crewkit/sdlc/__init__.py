@@ -11,7 +11,7 @@ from importlib import resources
 from pathlib import Path
 
 from crewkit.sdlc.doc import REQ_ID, Doc, add_signoff, as_int, digest, set_fields, set_meta
-from crewkit.workspace import SKIP, git
+from crewkit.workspace.workspace import SKIP, git
 
 STAGES = ("brief", "interview", "requirements", "design", "development", "acceptance", "done")
 GATES = {"requirements": "G1", "design": "G2", "acceptance": "G3"}
@@ -285,7 +285,7 @@ ANSWER_STATES = ("answered", "deferred")
 
 
 def questions(project: Path) -> list[dict]:
-    """interview.md's questions in crewkit.console's shape: id, topic, question, notes, answer and state."""
+    """interview.md's questions in crewkit.workspace.console's shape: id, topic, question, notes, answer and state."""
     doc = Doc.read(Path(project) / "interview.md")
     out = []
     for e in [e for e in doc.entries() if e.id.startswith("Q-")] if doc else []:
@@ -423,8 +423,8 @@ def line(ws: Path) -> str:
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> sdlc ...`. After `init` the workspace map is rendered afresh, so the new deliverables are mapped."""
-    from crewkit import rebuild
     from crewkit.sdlc import __main__ as cli
+    from crewkit.workspace import rebuild
 
     try:
         spec = rebuild.crew_spec(Path(root), prog)

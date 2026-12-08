@@ -1,4 +1,4 @@
-"""crewkit.onboard: answers written into a workspace's YAML keep its comments, read back the same, and a missing key
+"""crewkit.interview.onboard: answers written into a workspace's YAML keep its comments, read back the same, and a missing key
 is added under its parent."""
 import tempfile
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import onboard
+from crewkit.interview import onboard
 
 SETTINGS = """# How the folder is kept.
 vcs:

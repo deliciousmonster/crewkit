@@ -7,8 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import home, install, llm, manage
-from crewkit.spec import load_spec
+from crewkit.inference import llm
+from crewkit.machine import home, install, manage
+from crewkit.machine.spec import load_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "examplecrew"

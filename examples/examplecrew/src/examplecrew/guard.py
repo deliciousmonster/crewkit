@@ -1,10 +1,10 @@
 # Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
-# Claude Code's hooks for /example, over the .claude/roles.json `render` writes: crewkit.hook's guard
+# Claude Code's hooks for /example, over the .claude/roles.json `render` writes: crewkit.hooks.hook's guard
 # (the never-lists, each role held to its capabilities, the guarded acts), then this crew's own checks.
 import sys
 from pathlib import Path
 
-from crewkit import hook
+from crewkit.hooks import hook
 
 
 ROLES = Path(__file__).resolve().parents[2] / ".claude" / "roles.json"

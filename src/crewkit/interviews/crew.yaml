@@ -1,5 +1,5 @@
 # The crew interview: what `crewkit new` needs to generate a crew, asked in the order the answers depend on each
-# other. It writes a crew spec (crewkit.crewspec); `crewkit new <name> --spec <it>` generates the crew from it.
+# other. It writes a crew spec (crewkit.crew.crewspec); `crewkit new <name> --spec <it>` generates the crew from it.
 # Run it with `crewkit interview run crew --out crew.spec.yaml`, or through an agent with `next` and `answer`.
 interview: crew
 questions:

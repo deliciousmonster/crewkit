@@ -3,7 +3,7 @@
 # standard renderer.
 from pathlib import Path
 
-from crewkit import render, schema
+from crewkit.crew import render, schema
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "src" / "examplecrew" / "config"

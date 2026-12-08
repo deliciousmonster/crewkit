@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit import agents, guard
+from crewkit.crew import agents
+from crewkit.hooks import guard
 
 RECORD = {"workspace": "agents", "state": "agents/state/state.md", "settings": "agents/state/workspace.yaml"}
 TOOLS = {"capabilities": {

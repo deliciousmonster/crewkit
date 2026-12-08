@@ -11,7 +11,10 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from crewkit import app, generate, interview, onboard, rebuild, tool, upload
+from crewkit import app
+from crewkit.crew import generate, tool
+from crewkit.interview import interview, onboard
+from crewkit.workspace import rebuild, upload
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "examplecrew"
@@ -63,7 +66,7 @@ class Words(Crew):
     def run_crew(self, *argv) -> tuple[int, str]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            code = app.main("examplecrew", self.crew, {"mail": "crewkit.mail"}, list(argv))  # mail is no default
+            code = app.main("examplecrew", self.crew, {"mail": "crewkit.workspace.mail"}, list(argv))  # mail is no default
         return code, out.getvalue()
 
     def test_the_layouts_words_run_beside_crewkits(self):
@@ -97,10 +100,10 @@ class Commands(Crew):
 
     def test_crewkits_commands_run_under_crewkits_names_only(self):
         cmds = {"report": "examplecrew.tools.report"}
-        self.assertEqual(app.table(cmds)["mail"], "crewkit.mail")
+        self.assertEqual(app.table(cmds)["mail"], "crewkit.workspace.mail")
         self.assertIn("\n  questions ", app.usage("examplecrew", cmds))
-        self.assertEqual(app.strays({"usage": "crewkit.usage", "facts": "crewkit.questions", "flow": "mine.flow",
-                                     "mail": "crewkit.mail:main"}), ["usage", "facts", "mail"])
+        self.assertEqual(app.strays({"usage": "crewkit.hooks.usage", "facts": "crewkit.interview.questions", "flow": "mine.flow",
+                                     "mail": "crewkit.workspace.mail:main"}), ["usage", "facts", "mail"])
 
     def test_sdlc_init_maps_what_it_writes_through_the_crews_layout(self):
         self.assertEqual(self.run_crew("workspace", "init", str(self.ws))[0], 0)
@@ -179,7 +182,7 @@ class Workspace(Crew):
 
 class Documents(unittest.TestCase):
     def test_files_at_and_text_of_read_the_resume_the_owner_picked(self):
-        from crewkit import interview_functions as fns
+        from crewkit.interview import functions as fns
 
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (d / "state").mkdir()

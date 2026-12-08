@@ -1,7 +1,7 @@
 # The crewkit standard
 
 One shape for crewkit's repository, every crew's repository and every workspace a crew keeps, so a person or an agent
-who has opened one knows where everything is in the next. `crewkit.standard` holds the rules below as data;
+who has opened one knows where everything is in the next. `crewkit.crew.standard` holds the rules below as data;
 `crewkit lint` checks a crew against them, `<crew> workspace verify` checks a workspace, and crewkit's own tests check
 crewkit and `examples/examplecrew`. Nothing here is a convention a reviewer has to remember.
 
@@ -47,7 +47,7 @@ in that order. A crew that renders an index of its knowledge and config puts it 
 
 A crew states only what is its own. What crewkit does for every crew (models and billing, the guard, the private
 terms check, the SDLC) is linked to crewkit's docs, not restated. The rules crewkit writes for agents
-(`crewkit.agents`: `BACKGROUND`, `LEAD_WAKE`, `LEAD_DELEGATION` and the rest) reach a crew's prompts through its
+(`crewkit.crew.agents`: `BACKGROUND`, `LEAD_WAKE`, `LEAD_DELEGATION` and the rest) reach a crew's prompts through its
 renderer, never pasted into its knowledge or skill files, so they move with the crewkit pin.
 
 ## Workspaces
@@ -71,5 +71,5 @@ same rules apply inside it.
 
 ## Changing the standard
 
-Change `crewkit.standard` and this page in the same commit, release crewkit, and bring every crew and workspace
+Change `crewkit.crew.standard` and this page in the same commit, release crewkit, and bring every crew and workspace
 into line in that pass: there is no deprecation window and no reader for an old shape.

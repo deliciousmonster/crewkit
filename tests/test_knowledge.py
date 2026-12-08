@@ -1,4 +1,4 @@
-"""crewkit.knowledge: declaring, fetching and syncing a crew's or a workspace's knowledge sources (docs/knowledge.md)."""
+"""crewkit.workspace.knowledge: declaring, fetching and syncing a crew's or a workspace's knowledge sources (docs/knowledge.md)."""
 import contextlib
 import io
 import os
@@ -13,7 +13,9 @@ from unittest import mock
 import yaml
 from installcase import git
 
-from crewkit import interview, knowledge, onboard, standard
+from crewkit.crew import standard
+from crewkit.interview import interview, onboard
+from crewkit.workspace import knowledge
 
 
 def upstream(root: Path) -> Path:
@@ -337,8 +339,8 @@ class Interviews(Base):
         self.assertEqual(len(self.sources()), 2)
 
     def test_the_onboarding_default_is_the_knowledge_folders_already_here(self):
-        from crewkit import interview_functions as fns
-        from crewkit.interview import Ctx
+        from crewkit.interview import functions as fns
+        from crewkit.interview.interview import Ctx
 
         (self.ws / "state").mkdir()
         (self.ws / "context").mkdir()
@@ -350,7 +352,8 @@ class Interviews(Base):
         self.assertEqual(fns.found_sources(ctx, up=True), ["context", "../docs"])
 
     def test_a_new_crew_declares_the_spec_s_domain_sources(self):
-        from crewkit import crewspec, new
+        from crewkit.crew import crewspec
+        from crewkit.machine import new
 
         spec = crewspec.load(crewspec.EXAMPLE) | {"knowledge": ["https://github.com/acme/documentation"]}
         self.assertEqual(crewspec.check(spec), [])

@@ -6,7 +6,7 @@ Other assistants ship their own browser extensions, but none of them is a tool a
 Each workspace's `state/workspace.yaml` keeps the answer:
 
 ```yaml
-browser:  # the browser the crew drives, checked at every session start (crewkit.browser)
+browser:  # the browser the crew drives, checked at every session start (crewkit.workspace.browser)
   agent: claude-in-chrome     # or none
   decided: 2026-12-07
 ```

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import schema
+from crewkit.crew import schema
 
 GOOD = {
     "agents": {"lead": {"role": "Lead", "goal": "g", "backstory": "b", "tier": "deep"},

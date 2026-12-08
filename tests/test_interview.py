@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import interview as iv
+from crewkit.interview import interview as iv
 
 
 def fn_flavors(ctx):
@@ -295,7 +295,8 @@ class CrewInterview(Base):
     """crewkit's crew interview, with a stub model answering from the example spec, gives a spec crewkit new takes."""
 
     def test_it_writes_a_spec_that_generates_a_crew(self):
-        from crewkit import crewspec, new
+        from crewkit.crew import crewspec
+        from crewkit.machine import new
 
         example = new.example("deskcrew", "desk")
 
@@ -341,7 +342,7 @@ class CrewInterview(Base):
     def test_through_an_agent_it_writes_the_same_spec_as_from_a_terminal(self):
         """The factory's Project 1 acceptance: the agent writes each draft the terminal's model would, and the spec
         comes out byte for byte the same."""
-        from crewkit import new
+        from crewkit.machine import new
 
         example = new.example("deskcrew", "desk")
 

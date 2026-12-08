@@ -5,7 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from crewkit import credentials, hook, knowledge
+from crewkit.hooks import hook
+from crewkit.workspace import credentials, knowledge
 
 RECORD = {"workspace": "agents", "state": "agents/state/state.md", "settings": "agents/state/workspace.yaml"}
 POLICY = {"record": RECORD, "never": [], "bound": [], "agents": {}, "capabilities": {}}

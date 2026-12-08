@@ -1,4 +1,4 @@
-"""crewkit.stopline: the cycle's usage line as a Stop hook, driven through `total` on U1's fixture."""
+"""crewkit.hooks.stopline: the cycle's usage line as a Stop hook, driven through `total` on U1's fixture."""
 import io
 import itertools
 import json
@@ -15,7 +15,7 @@ from unittest import mock
 
 import usagecase as uc
 
-from crewkit import stopline, usage
+from crewkit.hooks import stopline, usage
 
 
 def later():

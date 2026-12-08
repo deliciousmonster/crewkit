@@ -6,7 +6,7 @@ import unittest
 
 from installcase import Base
 
-from crewkit import install as ik
+from crewkit.machine import install as ik
 
 
 class Preflight(Base):

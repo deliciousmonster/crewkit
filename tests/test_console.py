@@ -14,7 +14,9 @@ from unittest import mock
 
 import yaml
 
-from crewkit import app, console, schema
+from crewkit import app
+from crewkit.crew import schema
+from crewkit.workspace import console
 
 # A crew command stand-in: `crew.py <command> [--ws <ws>]`, as a crew's console script would run it.
 CREW = textwrap.dedent("""\
@@ -512,7 +514,7 @@ class Main(unittest.TestCase):
         self.assertIn("no workspaces yet; run `<crew> console --ws <folder>`", err.getvalue())
 
     def test_a_crew_console_script_routes_the_console_word_with_its_root(self):
-        with mock.patch("crewkit.console.main", return_value=5) as main:
+        with mock.patch("crewkit.workspace.console.main", return_value=5) as main:
             self.assertEqual(app.main("democrew", Path("/crew"), {}, ["console", "--open"]), 5)
         main.assert_called_once_with(["--open"], root=Path("/crew"), prog="democrew")
 

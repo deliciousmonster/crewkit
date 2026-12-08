@@ -10,7 +10,7 @@ from unittest import mock
 
 from installcase import ODD, PYPROJECT, THEIRS, Base
 
-from crewkit import install as ik
+from crewkit.machine import install as ik
 
 
 class Install(Base):
@@ -241,8 +241,8 @@ class LightCore(unittest.TestCase):
             "    def find_spec(self, n, p=None, t=None):\n"
             "        if n.split('.')[0] in ('crewai', 'crewai_tools'): raise ImportError('blocked ' + n)\n"
             "sys.meta_path.insert(0, B())\n"
-            "import crewkit, crewkit.workspace, crewkit.gather, crewkit.install, crewkit.spec\n"
-            "import crewkit.builder, crewkit.cli, crewkit.llm\n"
+            "import crewkit, crewkit.workspace.workspace, crewkit.workspace.gather, crewkit.machine.install, crewkit.machine.spec\n"
+            "import crewkit.inference.builder, crewkit.inference.cli, crewkit.inference.llm\n"
             "print('ok')\n"
         )
         src = str(Path(__file__).resolve().parents[1] / "src")

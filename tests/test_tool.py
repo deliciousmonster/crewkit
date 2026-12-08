@@ -1,11 +1,11 @@
-"""crewkit.tool: `tool check` holds the commands and the narrative to each other."""
+"""crewkit.crew.tool: `tool check` holds the commands and the narrative to each other."""
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from crewkit import tool
-from crewkit.onboard import set_text
+from crewkit.crew import tool
+from crewkit.interview.onboard import set_text
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
 
@@ -29,7 +29,7 @@ class Tool(unittest.TestCase):
 
     def test_check_names_a_command_that_runs_crewkits_code(self):
         spec = (self.crew / "crew.spec.yaml").read_text()
-        spec = set_text(set_text(spec, "cli.commands.usage", "crewkit.usage"), "cli.commands.facts", "crewkit.questions")
+        spec = set_text(set_text(spec, "cli.commands.usage", "crewkit.hooks.usage"), "cli.commands.facts", "crewkit.interview.questions")
         (self.crew / "crew.spec.yaml").write_text(spec)
         problems = tool.check(self.crew)
         why = "runs crewkit's code; every crew has crewkit's commands under crewkit's names, so take it out of the spec"

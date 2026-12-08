@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import app, lint
+from crewkit import app
+from crewkit.crew import lint
 
 
 class Dispatch(unittest.TestCase):

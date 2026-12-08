@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import install as ik
+from crewkit.machine import install as ik
 
 # git as the tests run it: none of the caller's GIT_ variables, a fixed identity, local file:// remotes allowed.
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {

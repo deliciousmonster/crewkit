@@ -5,7 +5,7 @@ import unittest
 
 from installcase import PYPROJECT, THEIRS, Base
 
-from crewkit import install as ik
+from crewkit.machine import install as ik
 
 
 class Prune(Base):
@@ -111,7 +111,7 @@ class Prune(Base):
         self.assertEqual(self.settings(), {})
 
     def test_a_crew_with_the_stopline_and_wake_stop_hooks_installs_and_removes_both(self):
-        from crewkit import stopline, wake
+        from crewkit.hooks import stopline, wake
         line = stopline.COMMAND.replace("{skill}", "alpha")
         woke = wake.COMMAND.replace("{crew}", "alpha")
         alpha = self.crew("alpha", [("Stop", "", line), ("Stop", "", woke)])

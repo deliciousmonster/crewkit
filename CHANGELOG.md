@@ -4,6 +4,20 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## 0.60.0 (2026-12-08)
+
+- `src/crewkit/` is one folder per job: `machine/` (install, setup, home, new), `crew/` (the spec and what it
+  generates), `interview/`, `workspace/`, `inference/` (models and their clients), `hooks/` (what Claude Code runs on
+  every tool call or reply) and `sdlc/`. `crewkit.app` and `crewkit.git` stay at the top. `docs/modules.md` is grouped
+  the same way.
+- Every module's import path changes to its folder's: `crewkit.usage` is `crewkit.hooks.usage`, `crewkit.interview` is
+  `crewkit.interview.interview`, and `crewkit.interview_functions` is `crewkit.interview.functions`. No old path stays.
+
+Consumers: rewrite each `crewkit.<module>` import, string and `cli.commands` entry to its new path, then run
+`crewkit spec generate`; it regenerates `main.py`, `guard.py`, the contract test and the hook commands
+(`-m crewkit.hooks.stopline`, `-m crewkit.hooks.wake`). Reinstall the crew so `~/.claude/settings.json` runs the new
+paths, and rerun `crewkit setup` for crewkit's own worktree hooks.
+
 ## 0.59.0 (2026-12-08)
 
 - crewkit lives apart from the crews. `install.sh` asks where the crews should live (`--crews <folder>` answers it,

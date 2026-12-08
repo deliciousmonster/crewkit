@@ -17,12 +17,12 @@ names, for the steps a flow gives one of them, such as the Lead's steps in a flo
 item, a heading or the next `**...:**` line, so it may wrap. A name ending in `*` held by the role covers any
 tool it prefixes.
 
-`crewkit.lint.check_flow_tools` fails on each tool a role's flows ask for that the role's capabilities do not
+`crewkit.crew.lint.check_flow_tools` fails on each tool a role's flows ask for that the role's capabilities do not
 bind, naming the role, the flow file and the tool, and on a flow that is missing, declares nothing, lists names
 without backticks, or scopes a line to a role the crew does not have. It reads only the declaration, never the
 prose, so it is deterministic; it cannot tell that a step's prose asks for a tool the declaration leaves out,
 which is the flow author's to keep in step. A crew's renderer calls it beside rendering, so `render --check`
-fails with it, and `crewkit lint` (or `<crew> lint`, through `crewkit.install.main`) runs it alone:
+fails with it, and `crewkit lint` (or `<crew> lint`, through `crewkit.machine.install.main`) runs it alone:
 
 ```python
 from crewkit import lint
