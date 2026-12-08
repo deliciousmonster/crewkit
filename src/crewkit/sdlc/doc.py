@@ -101,9 +101,9 @@ class Doc:
         rows = [line.strip() for line in (self.section(section) or "").splitlines() if line.strip().startswith("|")]
         if not rows:
             return []
-        split = lambda r: [c.strip().replace("\\|", "|") for c in CELL.split(r.strip().strip("|"))]  # noqa: E731
+        split = lambda r: [c.strip().replace("\\|", "|") for c in CELL.split(r.strip().strip("|"))]
         head = [h.lower() for h in split(rows[0])]
-        return [dict(zip(head, split(r))) for r in rows[1:] if not re.fullmatch(r"\|[\s:|-]*", r)]
+        return [dict(zip(head, split(r), strict=False)) for r in rows[1:] if not re.fullmatch(r"\|[\s:|-]*", r)]
 
 
 def set_meta(text: str, key: str, value: object) -> str:
@@ -130,7 +130,7 @@ def set_fields(text: str, entry_id: str, values: dict[str, str]) -> str:
     added before the entry's `- State:` line (else after its last field) when not. An entry inside an HTML comment
     (a template's example) is never the one edited. ValueError when the entry isn't there."""
     hidden = [(m.start(), m.end()) for m in COMMENT.finditer(text)]
-    visible = lambda i: not any(a <= i < b for a, b in hidden)  # noqa: E731
+    visible = lambda i: not any(a <= i < b for a, b in hidden)
     head = next((m for m in re.finditer(rf"(?m)^### +{re.escape(entry_id)}\b.*$", text) if visible(m.start())), None)
     if head is None:
         raise ValueError(f"no {entry_id} entry")

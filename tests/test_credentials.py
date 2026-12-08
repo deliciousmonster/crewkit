@@ -68,7 +68,7 @@ class Sources(unittest.TestCase):
                                    {"name": "local", "kind": "dir", "path": "docs"}])
 
     def test_ask_names_where_keys_live_then_each_source_that_needs_one(self):
-        ids = [q["id"] for q in credentials.questions(self.home, self.kdir, self.settings)]
+        ids = [q["id"] for q in credentials.questions(self.kdir, self.settings)]
         self.assertEqual(ids, ["locations", "source:up", "source:site"])
 
     def test_a_credential_must_sit_under_a_named_location(self):

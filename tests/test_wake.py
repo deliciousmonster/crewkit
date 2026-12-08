@@ -7,7 +7,7 @@ import shutil
 import tempfile
 import time
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -20,7 +20,7 @@ OUTPUT_PATH = "/tmp/claude/project/2368d77c-9699-497c-939a-d9d343cfbfb8/tasks/bi
 
 
 def at(text):
-    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc).timestamp()
+    return datetime.fromisoformat(text).replace(tzinfo=UTC).timestamp()
 
 
 RESUMED = at("2026-11-30T15:41:00")  # the minute the Lead finally resumed the incident agent
@@ -256,7 +256,7 @@ class Rows(Case):
         failed = json.loads(rows[2])
         failed["message"]["content"][0]["is_error"] = True
         failed["toolUseResult"] = "Error: No task found with ID: wc4ufw0cy"
-        path.write_text("\n".join(rows[:2] + [json.dumps(failed)]) + "\n", encoding="utf-8")
+        path.write_text("\n".join([*rows[:2], json.dumps(failed)]) + "\n", encoding="utf-8")
         self.assertEqual(list(self.ids(path)), ["wc4ufw0cy"])
 
     def test_the_agents_own_report_never_makes_a_final_notification_interim(self):
@@ -325,7 +325,7 @@ class Interim(Case):
 
     def test_an_unfinished_or_unknown_meta_keeps_the_interim_agent(self):
         path = self.transcript("incident-lead.jsonl")
-        sub, meta = self.settle(path, finished=False)
+        _sub, meta = self.settle(path, finished=False)
         self.assertEqual(list(self.ids(path)), [AGENT])
         meta.unlink()
         self.assertEqual(list(self.ids(path)), [AGENT])

@@ -18,7 +18,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-
+from crewkit import rebuild
 from crewkit.workspace import read_yaml, set_block
 
 AGENTS = ("claude-in-chrome", "none")
@@ -104,8 +104,6 @@ def main(argv: list[str] | None = None, home_of=None, settings_of=None, prog: st
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    from crewkit import rebuild
-
     name = f"{prog} browser" if prog else "crewkit browser"
     try:
         spec = rebuild.crew_spec(Path(root), prog)

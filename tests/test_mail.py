@@ -192,9 +192,9 @@ class Settings(unittest.TestCase):
     def test_a_cancelled_dialog_changes_nothing(self):
         with mock.patch.object(mail.shutil, "which", return_value="/usr/bin/osascript"), \
                 mock.patch.object(mail.sys, "platform", "darwin"), \
-                mock.patch.object(mail.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
-            with self.assertRaises(mail.MailError):
-                mail.ask_password(self.box, "pat@example.com")
+                mock.patch.object(mail.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="")), \
+                self.assertRaises(mail.MailError):
+            mail.ask_password(self.box, "pat@example.com")
 
     def test_the_console_form_sets_up_from_stdin_and_the_output_never_holds_the_password(self):
         import contextlib

@@ -21,8 +21,10 @@
 # order and writes the build record; a file no rule names stops a rebuild. `verify` builds twice into a scratch folder
 # (the sources linked, not copied) and passes when the second build changes nothing: the rebuild is a fixed point.
 import argparse
+import contextlib
 import hashlib
 import importlib
+import io
 import json
 import os
 import re
@@ -31,12 +33,13 @@ import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
-from importlib.metadata import PackageNotFoundError, version as dist_version
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as dist_version
 from pathlib import Path
 
 import yaml
 
-from crewkit import onboard, workspace
+from crewkit import gather, onboard, workspace
 from crewkit.layout import WorkspaceLayout
 from crewkit.workspace import skeleton, vcs_of
 
@@ -358,8 +361,6 @@ def summary(report: dict, limit: int = 12) -> str:
 def import_ws(ws: Path, spec: Spec, sources: list[str], do: bool) -> str:
     """`<crew> workspace import`: fold records kept elsewhere into the workspace (crewkit.gather). Commits nothing;
     without `do`, only the plan."""
-    from crewkit import gather
-
     planned = gather.plan(ws, sources)
     out = [gather.summary(planned)]
     if do:
@@ -390,8 +391,6 @@ def from_spec(ws: Path, spec: Spec, file: Path) -> int:
     picks up where the last run stopped. A question the spec leaves out is asked as usual: its JSON is printed and
     the exit code is 3. An answer the workspace already holds that the spec contradicts is reported, never
     overwritten."""
-    import contextlib
-    import io
 
 
     doc = yaml.safe_load(Path(file).read_text()) or {}

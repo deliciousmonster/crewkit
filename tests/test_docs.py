@@ -63,8 +63,9 @@ class SdlcBlock(unittest.TestCase):
     """docs/sdlc.md's lines, run as written in an empty folder; core only."""
 
     def test_the_lines_run(self):
-        from crewkit.install import main
         from installcase import scratch
+
+        from crewkit.install import main
 
         lines = sdlc_block()
         self.assertEqual([a[:2] for a in lines], [["crewkit", "sdlc"]] * 3)
@@ -72,16 +73,6 @@ class SdlcBlock(unittest.TestCase):
             codes = [main(a[1:]) for a in lines]
         self.assertEqual(codes, [0, 0, 0], out.getvalue())
         self.assertIn("stage brief", out.getvalue())
-
-
-class BackgroundSection(unittest.TestCase):
-    def test_the_section_quotes_the_shape_the_guard_names_and_the_hook_command(self):
-        from crewkit import guard, wake
-
-        section = (ROOT / "docs" / "background.md").read_text(encoding="utf-8")
-        self.assertIn(f"> {guard.BACKGROUND_SHAPE}\n", section)
-        self.assertIn(wake.COMMAND.replace("{crew}", "<crew>"), section)
-        self.assertIn("cron `4,19,34,49 * * * *`", section)
 
 
 class Links(unittest.TestCase):

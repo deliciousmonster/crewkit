@@ -21,13 +21,17 @@ come out of the same function.
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import yaml
 
 from crewkit import crewspec, schema
+from crewkit.layout import place_of
 
 SPEC = "crew.spec.yaml"
 INDENT = 4  # a config file's text sits under `config:` and its own key
@@ -184,7 +188,7 @@ def main_py(spec: dict, pkg: str) -> str:
     return "\n".join(lines)
 
 
-def guard_py(spec: dict, pkg: str) -> str:
+def guard_py(spec: dict) -> str:
     g = spec.get("guard") or {}
     checks = [_target(c) for c in g.get("checks") or []]
     stop = _target(g["stop"]) if g.get("stop") else None
@@ -265,8 +269,6 @@ def contract_py(spec: dict, pkg: str) -> str:
 
 
 def json_str(v) -> str:
-    import json
-
     return json.dumps(v, ensure_ascii=False)
 
 
@@ -338,8 +340,6 @@ def _toml(value) -> str:
 
 def workspace_marker(spec: dict) -> str:
     """The file that marks a workspace, relative to the working folder: its settings file, under its `root`."""
-    from crewkit.layout import place_of
-
     return place_of((spec.get("config") or {}).get("layout") or {})["settings"]
 
 
@@ -390,13 +390,11 @@ def install_toml(spec: dict, pkg: str) -> str:
 
 
 def _wrap(text: str, width: int = 118) -> list[str]:
-    import textwrap
-
     return [f"# {line}" for line in textwrap.wrap(text, width - 2)] if text else []
 
 
 def frame(spec: dict, pkg: str, pyproject: str | None) -> dict[str, str]:
-    out = {f"src/{pkg}/main.py": main_py(spec, pkg), f"src/{pkg}/guard.py": guard_py(spec, pkg),
+    out = {f"src/{pkg}/main.py": main_py(spec, pkg), f"src/{pkg}/guard.py": guard_py(spec),
            "tests/test_contract.py": contract_py(spec, pkg)}
     if render_kind(spec) == "standard":
         out[f"src/{pkg}/render.py"] = render_py(spec, pkg)
@@ -422,11 +420,26 @@ def generate(root: Path, check: bool = False) -> tuple[int, list[str]]:
     return 0, [f"wrote {rel}" for rel in differ] or [f"spec: {len(want)} files current"]
 
 
+def grow(root: Path, text: str, writes: dict[Path, str], check: bool = False) -> list[str]:
+    """Grow a crew: the new spec `text` and the files it adds (`writes`, absolute path: text), then regenerate. The
+    spec must generate before anything is written; returns the files written (with `check`, that would be)."""
+    files(text, root)
+    done = [str(p.relative_to(root)) for p in writes] + [SPEC]
+    if check:
+        return done
+    for p, body in writes.items():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body)
+    (root / SPEC).write_text(text)
+    code, lines = generate(root, check=False)
+    if code:
+        raise RuntimeError("\n".join(lines))
+    return done + [line for line in lines if line.startswith("wrote ")]
+
+
 def render_crew(root: Path, check: bool = False) -> int:
     """Run the crew's own renderer after its config is generated, so its role briefs, agents and roles.json follow
     the spec in the same step; a crew with none, or one whose package this Python can't import, is left alone."""
-    import subprocess
-
     found = sorted(Path(root).resolve().glob("src/*/render.py"))
     if not found:
         return 0

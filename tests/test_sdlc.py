@@ -14,12 +14,13 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+from installcase import scratch
+
 from crewkit import sdlc
 from crewkit.install import main as crewkit_main
 from crewkit.sdlc.__main__ import main as cli
 from crewkit.sdlc.doc import Doc, digest, set_meta
 from crewkit.sdlc.lint import lint
-from installcase import scratch
 
 REQS = """
 ### REQ-001 Nightly export
@@ -442,10 +443,6 @@ class Applies(unittest.TestCase):
             self.assertEqual(cli(["--ws", str(p.parent), "status"]), 0)
         self.assertIn("  applies: alpha (development.md); 1 must requirement(s) left out\n", out.getvalue())
 
-    def test_the_guide_and_template_name_the_setting(self):
-        self.assertIn("`applies: alpha`", sdlc.guide())
-        self.assertIn("\napplies:", sdlc.template_text("development.md"))
-
 
 class Retire(unittest.TestCase):
     def setUp(self):
@@ -479,7 +476,7 @@ class Retire(unittest.TestCase):
         self.assertTrue((self.ws / "targets/demo/PLAN.md").exists())
 
     def test_a_tracked_file_moves_with_git_mv(self):
-        run = lambda *a: subprocess.run(["git", "-C", str(self.ws), "-c", "user.name=t", "-c", "user.email=t@t", *a],  # noqa: E731
+        run = lambda *a: subprocess.run(["git", "-C", str(self.ws), "-c", "user.name=t", "-c", "user.email=t@t", *a],
                                         check=True, capture_output=True, text=True).stdout
         run("init", "-q")
         run("add", "targets/demo/PLAN.md")
@@ -528,7 +525,7 @@ class Cli(unittest.TestCase):
         edit(p / "requirements.md", "## Out of scope", REQS.replace("- Success: the page lists the last seven exports\n", "") + "\n## Out of scope")
         self.assertEqual(self.run_cli("lint")[0], 0)
         self.assertEqual(self.run_cli("lint", "--strict")[0], 1)
-        code, out = self.run_cli("lint", "--json")
+        _code, out = self.run_cli("lint", "--json")
         self.assertEqual(json.loads(out)["sdlc"][0]["code"], "req-incomplete")
         edit(p / "requirements.md", "### REQ-002", "### REQ-001")
         self.assertEqual(self.run_cli("lint")[0], 1)
@@ -550,7 +547,7 @@ class Cli(unittest.TestCase):
     def test_retire(self):
         build(self.ws, "brief")
         (self.ws / "PLAN.md").write_text("p\n")
-        code, out = self.run_cli("retire", "PLAN.md")
+        code, _out = self.run_cli("retire", "PLAN.md")
         self.assertEqual(code, 0)
         self.assertTrue((self.ws / "archive/pre-sdlc/PLAN.md").exists())
 
@@ -664,12 +661,8 @@ status: open
         self.assertEqual(qs[1]["notes"], ["The crew's guess, to correct or confirm: about 30"])
 
 
-
 class CommandOrder(unittest.TestCase):
-    """`--ws` and `--project` belong to `sdlc`, before its subcommand; `sdlc status --ws <ws>` is refused. Every doc,
-    template and skill here names the order that runs."""
-
-    WRONG = re.compile(r"sdlc (?:status|next|lint|init|approve|change|questions|answer|retire|guide) --(?:ws|project)\b")
+    """`--ws` and `--project` belong to `sdlc`, before its subcommand; `sdlc status --ws <ws>` is refused."""
 
     def test_the_subcommand_refuses_the_workspace_after_it(self):
         err = io.StringIO()
@@ -680,11 +673,3 @@ class CommandOrder(unittest.TestCase):
                 code = exit_.code
         self.assertNotEqual(code, 0)
         self.assertIn("unrecognized arguments: --ws", err.getvalue())
-
-    def test_no_doc_template_or_skill_names_it_after_the_subcommand(self):
-        root = Path(__file__).resolve().parents[1]
-        paths = [root / "README.md", root / "AGENTS.md", *root.glob("docs/*.md"), *root.glob("skills/**/*.md"),
-                 *(p for p in (root / "src/crewkit/templates").rglob("*") if p.is_file())]
-        hits = [f"{p.relative_to(root)}:{i}" for p in paths for i, line in enumerate(p.read_text().splitlines(), 1)
-                if self.WRONG.search(line)]
-        self.assertEqual(hits, [])

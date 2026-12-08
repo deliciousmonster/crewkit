@@ -3,8 +3,9 @@ import json
 import shutil
 import unittest
 
-from crewkit import install as ik
 from installcase import PYPROJECT, THEIRS, Base
+
+from crewkit import install as ik
 
 
 class Prune(Base):

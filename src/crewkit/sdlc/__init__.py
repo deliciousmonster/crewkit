@@ -7,15 +7,15 @@ only the deliverables, never `journal/`, `evidence/` or `archive/`, so it costs 
 from __future__ import annotations
 
 import os
-import subprocess
 import re
+import subprocess
 from dataclasses import dataclass, field
 from datetime import date
 from importlib import resources
 from pathlib import Path
 
-from crewkit.workspace import SKIP
 from crewkit.sdlc.doc import REQ_ID, Doc, add_signoff, as_int, digest, set_fields, set_meta
+from crewkit.workspace import SKIP, git
 
 STAGES = ("brief", "interview", "requirements", "design", "development", "acceptance", "done")
 GATES = {"requirements": "G1", "design": "G2", "acceptance": "G3"}
@@ -81,7 +81,7 @@ class Set:
 
     def __init__(self, project: Path):
         self.root = Path(project)
-        read = lambda rel: Doc.read(self.root / rel)  # noqa: E731
+        read = lambda rel: Doc.read(self.root / rel)
         self.brief, self.interview, self.requirements = read("brief.md"), read("interview.md"), read("requirements.md")
         self.index, self.feedback, self.development = read("design/index.md"), read("design/feedback.md"), read("development.md")
         design = self.root / "design"
@@ -408,8 +408,6 @@ def _move(folder: Path, src: Path, dst: Path, tracked: bool) -> None:
 def retire(ws: Path, paths: list[str]) -> list[str]:
     """Move draft-source files to archive/pre-sdlc/, rewrite references outside journal/, evidence/ and archive/, and log
     each move in archive/path-moves.md. Refuses, moving nothing, when a target exists or a path is outside ws."""
-    from crewkit.workspace import git
-
     ws = Path(ws).resolve()
     moves = []
     for p in paths:

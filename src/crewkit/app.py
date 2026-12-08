@@ -36,7 +36,7 @@ CLONELESS = {"sdlc": "crewkit.sdlc.__main__", "denylist": "crewkit.denylist", "n
 
 def table(commands: dict) -> dict:
     """Every command the crew's CLI answers, installer first, by name to what runs it."""
-    return {**{n: "crewkit.install" for n in INSTALLER}, **CREWKIT, **commands}
+    return {**dict.fromkeys(INSTALLER, "crewkit.install"), **CREWKIT, **commands}
 
 
 def strays(commands: dict) -> list[str]:
@@ -100,7 +100,7 @@ def main(prog: str, root: Path, commands: dict, argv: list | None = None, defaul
     rows = table(commands)
     if word in rows:
         return run(prog, word, rows[word], argv[1:], root)
-    if default is not None and (not word or word.startswith(("/", "~", ".", "-")) and word not in ("-h", "--help")):
+    if default is not None and (not word or (word.startswith(("/", "~", ".", "-")) and word not in ("-h", "--help"))):
         return default(argv) or 0
     print(usage(prog, commands), file=sys.stderr)
     return 0 if word in ("", "-h", "--help") else 2

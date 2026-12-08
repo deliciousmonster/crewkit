@@ -4,8 +4,9 @@ import shutil
 import subprocess
 import unittest
 
-from crewkit import install as ik
 from installcase import Base
+
+from crewkit import install as ik
 
 
 class Preflight(Base):

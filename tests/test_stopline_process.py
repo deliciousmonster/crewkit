@@ -110,7 +110,7 @@ class Line(Proc):
 
     def test_p3_no_prompt_tool_or_reply_text_leaves_the_hook(self):
         mark = "MARK-7f3a"
-        rows = uc.lead_rows() + [uc.typed(f"say {mark}")] + uc.call("mT", 5, tools=["tuT"], text=f"reply {mark}")
+        rows = [*uc.lead_rows(), uc.typed(f"say {mark}"), *uc.call("mT", 5, tools=["tuT"], text=f"reply {mark}")]
         rows[-1]["message"]["content"].append({"type": "tool_use", "id": "x", "name": "Bash", "input": {"command": mark}})
         rows.append({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "x", "content": mark}]}})
         s = self.d / "sess.jsonl"
@@ -152,7 +152,7 @@ class Line(Proc):
 
     def test_p11_no_agent_path_is_touched_before_a_cycle(self):
         quiet = self.d / "quiet.jsonl"
-        quiet.write_text(uc.dump([uc.typed("hello")] + uc.call("m1", 10)))
+        quiet.write_text(uc.dump([uc.typed("hello"), *uc.call("m1", 10)]))
         uc.write_agents(quiet)
         busy = uc.build(self.d)
         for s, touched in ((quiet, False), (busy, True)):

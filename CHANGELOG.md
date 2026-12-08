@@ -4,7 +4,26 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
-## Unreleased
+## 0.57.0 (2026-12-08)
+
+mypy over every module, a wider ruff, imports at the top, and no test that only reads prose.
+
+- mypy checks every module: the list of modules it skipped is gone, and the errors it hid are fixed.
+- ruff holds `B`, `C4`, `I`, `PIE`, `RET`, `SIM`, `UP` and `RUF` besides `E4`, `E9` and `F`; a raise that translates an
+  error drops the original's traceback (`from None`), and each `zip` states whether its lengths must match.
+- `generate.grow` is the one way `tool add`, `flow add` and `onboard add` write a grown spec and regenerate.
+- `schema.check` refuses a hierarchical crew with no `manager`.
+- Unused parameters are gone: `credentials.questions`, `knowledge.index_text`, `write_index` and `done`,
+  `generate.guard_py`, `tool.test_text`; so are `agent_sdk.ROUTES` and the always-true check in `stopline --check`.
+- Imports sit at the top of each module. An import stays inside a function only to break a cycle, to reach an optional
+  extra (CrewAI, the Agent SDK) or to keep it off the guard hook's path, which runs on every tool call.
+- `usage.result_text` is the one reader of a tool result's text; `wake` had its own copy. Two one-line wrappers
+  (`manage._version`, `knowledge._today`) are gone.
+- CI ran its `crewai` job twice under one key; it runs once.
+- Eight tests that read the docs' wording, or repeated another test, are gone; every test left runs code.
+
+Consumers: a crew that calls `knowledge.write_index(home, kdir)` or `credentials.questions(home, kdir, settings)` drops
+`home`.
 
 ## 0.56.0 (2026-12-08)
 

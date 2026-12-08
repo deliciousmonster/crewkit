@@ -17,6 +17,10 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from crewkit import knowledge
+from crewkit.layout import based
+from crewkit.sdlc import SDLC_MAP
+
 CLAUDE = "@AGENTS.md\n"
 README_SECTIONS = ("Quickstart", "Usage", "How it works", "Workspace", "Development", "License")
 # crewkit's own README is a user's path through it, start to finish; how it works lives in docs/, and how to work on
@@ -122,7 +126,6 @@ def workspace_problems(ws: Path) -> list[str]:
         out.append("CLAUDE.md: missing; it holds `@AGENTS.md`")
     elif claude.read_text() != CLAUDE:
         out.append("CLAUDE.md: holds anything but `@AGENTS.md`; what it says belongs in AGENTS.md")
-    from crewkit import knowledge
 
     return out + knowledge.problems(ws)
 
@@ -138,9 +141,6 @@ def top(path: str) -> str | None:
 def layout_problems(data: dict) -> list[str]:
     """Where a crew's layout (read over crewkit's BASE) names a top-level path its map does not: every file rule and
     path must sit under a mapped folder, crewkit's, or one of the workspace's own top-level files."""
-    from crewkit.layout import based
-    from crewkit.sdlc import SDLC_MAP
-
     lay = based(data)
     mapped = {t for p in (lay.get("map") or {}) if (t := top(str(p)))}
     mapped |= {t for p in SDLC_MAP if (t := top(p))}

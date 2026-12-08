@@ -7,9 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from installcase import scratch
+
 from crewkit import denylist
 from crewkit.install import main as crewkit_main
-from installcase import scratch
 
 ROOT = Path(__file__).resolve().parents[1]
 # Built from parts, so this file never holds the shapes the structural check looks for.
@@ -86,7 +87,7 @@ class Synthetic(unittest.TestCase):
         result = unittest.TestResult()
 
         class Case(unittest.TestCase):
-            def runTest(inner):  # noqa: N805
+            def runTest(inner):
                 denylist.assert_clean(inner, self.repo)
 
         Case().run(result)

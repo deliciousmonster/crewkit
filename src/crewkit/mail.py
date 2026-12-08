@@ -24,6 +24,7 @@ a Google account setting (2-Step Verification on, then Security > App passwords)
 from __future__ import annotations
 
 import argparse
+import contextlib
 import email
 import email.policy
 import email.utils
@@ -35,13 +36,15 @@ import shutil
 import ssl
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
 
-
+from crewkit import rebuild
+from crewkit.home import crew_name
 from crewkit.workspace import read_yaml, set_block
+
 
 @dataclass(frozen=True)
 class Box:
@@ -157,7 +160,7 @@ def from_stdin(text: str) -> tuple[str, str]:
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        raise MailError("setup --stdin reads a JSON object with address and password")
+        raise MailError("setup --stdin reads a JSON object with address and password") from None
     address = str((data or {}).get("address") or "").strip() if isinstance(data, dict) else ""
     secret = re.sub(r"\s+", "", str(data.get("password") or "")) if isinstance(data, dict) else ""
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
@@ -192,18 +195,18 @@ def connect(cfg: dict, secret: str, imap=imaplib.IMAP4_SSL):
     try:
         m = imap(cfg["host"], cfg["port"], ssl_context=ssl.create_default_context())
     except OSError as e:
-        raise MailError(f"can't reach {cfg['host']}: {e}")
+        raise MailError(f"can't reach {cfg['host']}: {e}") from None
     try:
         m.login(cfg["address"], secret)
     except imaplib.IMAP4.error:
         raise MailError(f"{cfg['host']} refused the login for {cfg['address']}: check the app password, "
-                        "and that 2-Step Verification is on")
+                        "and that 2-Step Verification is on") from None
     return m
 
 
 def all_mail(m) -> str:
     """The folder holding every message (Gmail's All Mail, whatever its name in the account's language)."""
-    typ, rows = m.list()
+    _typ, rows = m.list()
     for row in rows or []:
         text = row.decode(errors="replace") if isinstance(row, bytes) else str(row)
         if "\\All" in text:
@@ -235,8 +238,8 @@ def _text(msg) -> str:
 
 
 def _message(meta: bytes, raw: bytes) -> dict:
-    found = {k: v for k, v in ((("msgid", "thrid", "date")[i], g) for m in FETCHED.finditer(meta)
-                                for i, g in enumerate(m.groups()) if g)}
+    found = {("msgid", "thrid", "date")[i]: g for m in FETCHED.finditer(meta)
+                                for i, g in enumerate(m.groups()) if g}
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     when = found.get("date")
     try:
@@ -327,7 +330,7 @@ def main(box: Box, argv: list | None = None, ws_of: Callable | None = None, extr
             return 0
         m = connect(cfg, password(box, cfg["address"]))
         if a.cmd == "test":
-            typ, data = m.select(f'"{all_mail(m)}"', readonly=True)
+            _typ, data = m.select(f'"{all_mail(m)}"', readonly=True)
             print(f"mail: {cfg['address']} logs in; {int((data or [b'0'])[0] or 0)} messages, read-only")
         elif a.cmd == "search":
             for r in search(m, a.query, a.limit):
@@ -340,25 +343,20 @@ def main(box: Box, argv: list | None = None, ws_of: Callable | None = None, extr
         return 1
     finally:
         if m is not None:
-            try:
+            with contextlib.suppress(OSError, imaplib.IMAP4.error):
                 m.logout()
-            except (OSError, imaplib.IMAP4.error):
-                pass
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> mail`: the mailbox, with the layout's `mail.commands` added, each naming a pair
     `(add_arguments(parser), run(m, ws, args) -> int)` (a crew's own words over its inbox)."""
-    from crewkit import rebuild
-    from crewkit.home import crew_name
-
     spec = rebuild.crew_spec(root, prog)
     box = Box(crew_name(Path(root)) or spec.crew, Path(spec.layout.paths.get("settings") or Box.settings))
     try:
         return main(box, argv, spec.root_of, rebuild.commands_of(spec.layout.data.get("mail")),
                     prog=f"{prog or spec.crew} mail")
     except MailError as e:
-        raise SystemExit(f"mail: {e}")
+        raise SystemExit(f"mail: {e}") from None
 
 
 if __name__ == "__main__":

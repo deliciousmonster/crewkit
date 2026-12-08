@@ -130,7 +130,7 @@ def lex(text: str) -> tuple[list, list]:
                 i += len(op)
                 if op == "\n" and docs:
                     found, i = bodies(text, i, [d[1:] for d in docs])
-                    for (k, _, _), body in zip(docs, found):
+                    for (k, _, _), body in zip(docs, found, strict=True):
                         toks[k] = (body, False)
                     docs = []
                 continue
@@ -162,7 +162,7 @@ def parse(text: str) -> tuple[list, list]:
     words: list = []
     redirects: list = []
     stdin, target = None, None
-    for tok, op in toks + [("\n", True)]:
+    for tok, op in [*toks, ("\n", True)]:
         if target and not op:
             if target in HERE:
                 stdin = tok

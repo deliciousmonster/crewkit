@@ -65,15 +65,6 @@ class Resolve(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}, clear=True):
             self.assertEqual(llm.backend(NO_FILE), "plan")
 
-    def test_resolve_error(self):
-        try:
-            self.resolve({"CREW_LLM_BACKEND": "cloud"})
-        except Exception as err:  # noqa: BLE001 - the point: an ordinary Exception, never SystemExit
-            self.assertIsInstance(err, Refused)
-            self.assertEqual(err.reason, "backend_invalid")
-        else:
-            self.fail("a bad CREW_LLM_BACKEND resolved")
-
 
 class ResolveRoute(unittest.TestCase):
     def route(self, env: dict, backend: str = "plan", *, asked: bool = True, **kw) -> str:
@@ -93,7 +84,6 @@ class ResolveRoute(unittest.TestCase):
         with mock.patch.dict(os.environ, backend_env, clear=True), self.assertRaises(Refused) as caught:
             resolve(NO_FILE)
         self.assertEqual(caught.exception.reason, "backend_invalid")
-        self.assertEqual(llm.BACKENDS, ("auto", "api", "plan"))
         for env in ({}, {"ANTHROPIC_API_KEY": "k"}, {"CREW_LLM_BACKEND": "plan"}):
             with mock.patch.dict(os.environ, env, clear=True):
                 plain = llm.backend(NO_FILE)

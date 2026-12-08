@@ -13,7 +13,8 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-from crewkit import crewspec
+from crewkit import crewspec, generate, home, knowledge, render, schema
+from crewkit.layout import WorkspaceLayout
 
 TEMPLATE = Path(__file__).parent / "templates" / "crew"
 
@@ -52,9 +53,7 @@ def example(name: str = "examplecrew", skill: str | None = None) -> dict:
 
 def plan(spec: dict) -> dict:
     """{relative path: text} for every file the crew starts with, before the rendered ones: the scaffold, the skill
-    and flows the compact spec writes (the owner's from then on), the version-2 spec, and what it generates."""
-    from crewkit import generate
-
+    and flows the compact spec writes (the owner's from then on), the crew spec, and what it generates."""
     vals = values(spec["name"], spec["skill"]) | {"__PURPOSE__": " ".join(str(spec.get("purpose") or "").split())}
     # a crew whose record sits in agents/ looks for a project's own knowledge in the project, not beside the record
     project = spec.get("record") == "project"
@@ -74,9 +73,6 @@ def plan(spec: dict) -> dict:
 def create(target: Path, spec: dict) -> list[str]:
     """Write the crew into `target` (which must be empty or absent), then its rendered files and its workspace map.
     Returns every path written, relative to `target`. The spec must pass crewspec.check."""
-    from crewkit import render, schema
-    from crewkit.layout import WorkspaceLayout
-
     if problems := crewspec.check(spec):
         raise SystemExit("crewkit new: the spec is not complete:\n" + "\n".join(f"  {p}" for p in problems))
     target = Path(target)
@@ -100,8 +96,6 @@ def create(target: Path, spec: dict) -> list[str]:
 def sources(target: Path, known: list) -> list[str]:
     """Declare the spec's domain sources in the crew's knowledge/sources.yaml, unfetched (`crewkit knowledge --crew
     <clone> sync` fetches them); the file written, if any. From then on the file holds them, not the spec."""
-    from crewkit import knowledge
-
     for k in known:
         knowledge.declare_entry(target, target / "knowledge", k)
     return [f"knowledge/{knowledge.FILE}"] if known else []
@@ -110,8 +104,6 @@ def sources(target: Path, known: list) -> list[str]:
 def commit(target: Path, name: str) -> str:
     """git init, then one commit of every file; on a machine with no git identity yet (a new laptop, a CI runner) the
     commit is authored as crewkit, as the home repository's are."""
-    from crewkit import home
-
     subprocess.run(["git", "init", "--quiet"], cwd=target, check=True)
     if shutil.which("uv"):  # the lock belongs in the first commit; offline, the first `uv run` writes it
         subprocess.run(["uv", "lock", "--quiet"], cwd=target, check=False, capture_output=True)

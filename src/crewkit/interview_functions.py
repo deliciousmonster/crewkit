@@ -3,16 +3,20 @@ that hold a block of a crew spec to crewspec's rules before the rest of the spec
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import subprocess
+import zipfile
 from pathlib import Path
 
 import yaml
 
-
 from crewkit import crewspec, workspace
 from crewkit.interview import Ctx, function
-from crewkit.onboard import get
 from crewkit.knowledge import DOC_FOLDERS
+from crewkit.layout import BASE
+from crewkit.onboard import get
+from crewkit.tool import commands
 
 CLIS = ("gh", "git", "glab", "docker", "kubectl", "aws", "gcloud", "az", "terraform", "npm", "uv", "psql", "jq")
 STANDARD_CAPABILITIES = {
@@ -38,7 +42,7 @@ def crew_name(ctx: Ctx) -> list[str]:
 
         if name in home.crews():
             return [f"a crew called {name} is already in {home.crews_dir()}"]
-    except Exception:  # noqa: BLE001  no crews folder yet is no collision
+    except Exception:  # no crews folder yet is no collision
         pass
     return []
 
@@ -57,7 +61,7 @@ def machine(ctx: Ctx) -> dict:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        servers |= set((data.get("mcpServers") or {}))
+        servers |= set(data.get("mcpServers") or {})
         for proj in (data.get("projects") or {}).values():
             if isinstance(proj, dict):
                 servers |= set(proj.get("mcpServers") or {})
@@ -86,8 +90,6 @@ def approvals_for(ctx: Ctx) -> dict:
 @function("outputs_from_flows")
 def outputs_from_flows(ctx: Ctx) -> dict:
     """Each folder a flow writes that the standard workspace doesn't already map, with what the flow says of it."""
-    from crewkit.layout import BASE
-
     standard = {p.split("/")[0] + "/" for p in BASE["paths"].values()}  # every workspace keeps these already
     out: dict = {}
     for f in (get(ctx.doc, "flows") or {}).values():
@@ -140,10 +142,6 @@ def _crew_spec(ctx: Ctx) -> dict:
 @function("tool_name")
 def tool_name(ctx: Ctx) -> list[str]:
     """A command word no command of the crew's (crewkit's or its own) already is."""
-    import re
-
-    from crewkit.tool import commands
-
     name = str(ctx.value or "")
     if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
         return ["lowercase letters, digits and dashes, starting with a letter"]
@@ -193,10 +191,6 @@ def files_at(ctx: Ctx, path: str = "..", types: list | None = None, exclude: lis
 
 def document_text(f: Path) -> str:
     """A document's text: pdftotext -layout for a PDF, the paragraphs of a .docx, the file itself otherwise."""
-    import re
-    import subprocess
-    import zipfile
-
     if f.suffix.lower() == ".pdf":
         done = subprocess.run(["pdftotext", "-layout", str(f), "-"], capture_output=True, text=True)
         if done.returncode != 0:
@@ -266,9 +260,6 @@ def vcs_merge_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 @function("account_github_default")
 def account_github_default(ctx: Ctx) -> str:
     """The GitHub login `gh` is signed in as, or nothing."""
-    import shutil
-    import subprocess
-
     if not shutil.which("gh"):
         return ""
     r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, timeout=20)
@@ -287,8 +278,6 @@ def account_author_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
 def vcs_default(ctx: Ctx, path: str = "..", up: bool = False) -> str:
     """The onboarding `vcs` default from the working folder: no git, `none`; a clone of a repository with an origin,
     `commit` (commit here, never push, since the origin may not be the owner's); a repository of its own, `ask`."""
-    import subprocess
-
     folder = (ctx.folder / path).resolve()
     folder = folder.parent if up else folder
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True).returncode:

@@ -11,9 +11,10 @@ from pathlib import Path
 from unittest import mock
 
 import yaml
+from installcase import git
 
 from crewkit import interview, knowledge, onboard, standard
-from installcase import git
+
 
 def upstream(root: Path) -> Path:
     """A repository with docs/ and src/, on main, one commit."""
@@ -387,7 +388,7 @@ class Outline(unittest.TestCase):
         (docs / "guide").rmdir()
         knowledge.outline(home, kdir, knowledge.load(kdir)[0])
         self.assertFalse((kdir / "local" / "outline-guide.md").exists())  # its folder is gone
-        knowledge.write_index(home, kdir)
+        knowledge.write_index(kdir)
         self.assertEqual(knowledge.problems(home, kdir), [])
 
     def test_a_big_folder_splits_by_subfolder(self):

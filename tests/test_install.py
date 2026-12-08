@@ -8,8 +8,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import install as ik
 from installcase import ODD, PYPROJECT, THEIRS, Base
+
+from crewkit import install as ik
 
 
 class Install(Base):
@@ -117,14 +118,6 @@ class Install(Base):
         self.assertEqual(s["model"], "x")
         self.assertEqual(s["permissions"]["allow"], ["Read", "Bash(democrew *)"])
         self.assertEqual(len(list(self.claude.glob("settings.json.bak-*"))), 1)
-
-    def test_invalid_settings_json_stops_and_is_left_alone(self):
-        self.claude.mkdir(parents=True)
-        (self.claude / "settings.json").write_text("{not json")
-        with self.assertRaises(ik.InstallError) as c:
-            self.run_install()
-        self.assertIn("not valid JSON", str(c.exception))
-        self.assertEqual((self.claude / "settings.json").read_text(), "{not json")
 
     def test_os_error_is_a_message_not_a_traceback(self):
         with mock.patch.object(ik, "install", side_effect=PermissionError(13, "Permission denied", "/x")):

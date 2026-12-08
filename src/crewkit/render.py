@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 
 from crewkit import agents as kit
+from crewkit import models as model_refs
+from crewkit.layout import place_of
 
 
 def clean(text) -> str:
@@ -60,8 +62,6 @@ def role_policy(tools: dict, agents: dict, layout: dict, *, command: str, source
     (layout.yaml) places, then the crew's `extra` keys, then tools.yaml's subagent never-list, its guarded acts when
     it has any, and each capability's roles, tools and rules (which a workspace's grants and revokes need), under a
     header naming `command` and `source`."""
-    from crewkit.layout import place_of
-
     never = tools.get("never") or {}
 
     policy = kit.policy(tools, agents, place_of(layout), (never.get("claude_code") or {}).get("deny") or [],
@@ -135,7 +135,6 @@ def standard(config: dict, *, prog: str, skill: str, prefix: str, sources: str) 
     pointer in .claude/agents/<prefix><role>.md; then .claude/roles.json. `config` is crewkit.schema.load's."""
     agents, crew, tools, models = (config[n] for n in ("agents", "crew", "tools", "models"))
     note, command, briefs = notice(f"{prog} render", sources), f"{prog} render", f"skills/{skill}/roles"
-    from crewkit import models as model_refs
 
     tasks = config.get("tasks") or {}
     roles = {prefix + kit.kebab(r): r for r, spec in (crew.get("roles") or {}).items() if (spec or {}).get("claude_code")}

@@ -36,6 +36,9 @@ from pathlib import Path
 
 import yaml
 
+from crewkit import rebuild
+from crewkit.spec import cache_dir
+
 KINDS = ("git", "web", "dir")
 FILE = "sources.yaml"
 FOLDER = "sources"
@@ -118,8 +121,6 @@ def problems(home: Path, kdir: Path | None = None, crew: bool = False) -> list[s
 # ---- where a source sits ----------------------------------------------------------------------------------------------
 
 def cache_root() -> Path:
-    from crewkit.spec import cache_dir
-
     return Path(os.environ.get("CREWKIT_CACHE") or cache_dir() / "crewkit").expanduser() / "sources"
 
 
@@ -314,10 +315,6 @@ def _git(args: list[str], cwd: Path | None = None, check: bool = True, url: str 
     return r
 
 
-def _today() -> str:
-    return dt.date.today().isoformat()
-
-
 def sync_one(home: Path, kdir: Path, source: dict, force: bool = False, fetch=None) -> list[str]:
     """Bring one source current; the files that changed (every file, on a first fetch). Updates `source` in place."""
     kind = source.get("kind")
@@ -340,7 +337,7 @@ def sync_one(home: Path, kdir: Path, source: dict, force: bool = False, fetch=No
         dest = cached(source)
         changed = crawl(str(source["url"]), str(source.get("scope") or _scope(str(source["url"]))),
                         int(source.get("limit") or 500), dest, fetch=fetch or credential_get(home, source))
-        source["fetched"] = _today()
+        source["fetched"] = dt.date.today().isoformat()
         return changed
     raise Refused(f"{source.get('name')}: unknown kind {kind}")
 
@@ -440,7 +437,7 @@ def _sync_git(home: Path, kdir: Path, source: dict) -> list[str]:
         head = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=dest, check=False).stdout.strip()
         source["track"] = head.removeprefix("origin/") or "main"
     new = _git(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
-    source["commit"], source["fetched"] = new[:12], _today()
+    source["commit"], source["fetched"] = new[:12], dt.date.today().isoformat()
     if old and old != new[:12]:
         out = _git(["diff", "--name-only", old, new, "--", *paths], cwd=dest).stdout
     elif old:
@@ -718,12 +715,12 @@ def note_problems(home: Path, kdir: Path, sources: list[dict]) -> list[str]:
                     out.append(f"{rel}: cites {src['name']}:{path}, which is not in it")
     index = kdir / INDEX
     if (index.is_file() or any(notes(kdir, str(s.get("name"))) for s in sources)) and \
-            (not index.is_file() or index.read_text() != index_text(home, kdir, sources)):
+            (not index.is_file() or index.read_text() != index_text(kdir, sources)):
         out.append(f"{index.relative_to(home)}: not current; `knowledge index` rewrites it")
     return out
 
 
-def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
+def index_text(kdir: Path, sources: list[dict]) -> str:
     lines = ["# Knowledge sources", "",
              "<!-- Rewritten by `knowledge index` from sources.yaml and each note's frontmatter; never by hand. -->", "",
              "Read a note when its description fits the work. The sources are in priority order, the first the primary one: "
@@ -741,9 +738,9 @@ def index_text(home: Path, kdir: Path, sources: list[dict]) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def write_index(home: Path, kdir: Path) -> Path:
+def write_index(kdir: Path) -> Path:
     f = Path(kdir) / INDEX
-    f.write_text(index_text(home, kdir, load(kdir)))
+    f.write_text(index_text(kdir, load(kdir)))
     return f
 
 
@@ -925,7 +922,7 @@ def plan(home: Path, kdir: Path, source: dict) -> list[str]:
     return sorted(p for p in out if p and keep(p))
 
 
-def done(home: Path, kdir: Path, source: dict) -> None:
+def done(source: dict) -> None:
     """The notes are drawn from what `plan` listed: `ingested` moves to what was read."""
     kind = source.get("kind")
     if kind == "git":
@@ -1094,7 +1091,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
             written = outline(home, kdir, s)
             cited = sum(len((front(w.read_text()) or {}).get("sources") or []) for w in written)
             print(f"{s['name']}: {len(written)} outline notes, from {cited} files")
-        write_index(home, kdir)
+        write_index(kdir)
         return 0
     if a.cmd == "credential":
         s = credential(home, kdir, settings, a.name, a.path, a.use, a.clear)
@@ -1105,7 +1102,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
         print(guide(), end="")
         return 0
     if a.cmd == "index":
-        print(f"wrote {write_index(home, kdir)}")
+        print(f"wrote {write_index(kdir)}")
         return 0
     if a.cmd in ("plan", "done"):
         sources = load(kdir)
@@ -1113,7 +1110,7 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
         if a.name and not picked:
             raise Refused(f"{a.name}: no such source; `knowledge list`")
         if a.cmd == "done":
-            done(home, kdir, picked[0])
+            done(picked[0])
             save(kdir, sources)
             print(f"{a.name}: ingested at {picked[0]['ingested']}")
             return 0
@@ -1170,14 +1167,12 @@ def _run(a: argparse.Namespace, home: Path, kdir: Path, settings: Path | None = 
             print(f"  {c}")
         if len(changed) > 20:
             print(f"  and {len(changed) - 20} more")
-    write_index(home, kdir)  # the list names each source's pin, so it moves with them
+    write_index(kdir)  # the list names each source's pin, so it moves with them
     return 1 if failed else 0
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> knowledge ...`: a workspace resolved through the crew's layout, its knowledge folder from the layout."""
-    from crewkit import rebuild
-
     name = f"{prog} knowledge" if prog else "crewkit knowledge"
     try:
         spec = rebuild.crew_spec(Path(root), prog)

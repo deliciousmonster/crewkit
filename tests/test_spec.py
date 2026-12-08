@@ -5,9 +5,10 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
+from installcase import ODD, PYPROJECT, Base
+
 from crewkit import install as ik
 from crewkit import spec as spec_mod
-from installcase import ODD, PYPROJECT, Base
 
 
 class Doctor(Base):
@@ -15,9 +16,8 @@ class Doctor(Base):
         code, lines = ik.doctor(self.spec, which=lambda b: None if b == "uv" else "/bin/" + b)
         self.assertEqual(code, 1)
         self.assertTrue(any(l.startswith("[FAIL] uv") for l in lines))
-        with mock.patch.object(ik.shutil, "which", lambda b: None):
-            with self.assertRaises(ik.InstallError):
-                ik.install(self.spec)
+        with mock.patch.object(ik.shutil, "which", lambda b: None), self.assertRaises(ik.InstallError):
+            ik.install(self.spec)
         self.assertFalse((self.claude / "skills").exists())
 
     def test_soft_miss_warns_and_exits_zero(self):
@@ -98,6 +98,7 @@ class StoplineRow(Base):
     def setUp(self):
         super().setUp()
         import sys
+
         import usagecase as uc
         self.python, self.uc = sys.executable, uc
         text = (self.root / "pyproject.toml").read_text()

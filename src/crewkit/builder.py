@@ -58,7 +58,8 @@ def build_crew(cfg: CrewConfig, names: list[str], inputs: dict, registry=None, g
     names = [n for n in names if n not in skipped]
     if not names:
         raise SystemExit("every task named runs under Claude Code only")
-    workers, built = {}, {}
+    workers: dict = {}
+    built: dict = {}
     for name in names:
         spec = cfg.tasks[name]
         role = spec.get("agent")
@@ -83,7 +84,7 @@ def build_crew(cfg: CrewConfig, names: list[str], inputs: dict, registry=None, g
         agents=list(workers.values()),
         tasks=list(built.values()),
         process=Process.hierarchical if hierarchical else Process.sequential,
-        manager_agent=build_agent(cfg, cfg.manager, inputs, registry=registry) if hierarchical else None,
+        manager_agent=build_agent(cfg, cfg.manager, inputs, registry=registry) if hierarchical and cfg.manager else None,
     )
     if hierarchical:
         # Kickoff fills placeholders in crew.agents only, so the manager kept {request} and its knowledge

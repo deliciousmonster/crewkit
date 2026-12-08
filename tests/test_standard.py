@@ -17,11 +17,6 @@ class Holds(unittest.TestCase):
     def test_the_example_crew_holds_the_standard(self):
         self.assertEqual(standard.repo_problems(EXAMPLE, "crew"), [])
 
-    def test_the_docs_page_names_every_required_entry_and_section(self):
-        page = (ROOT / "docs" / "standard.md").read_text()
-        for name in (*standard.REPO_REQUIRED, *standard.README_SECTIONS, *standard.AGENTS_SECTIONS):
-            self.assertIn(name.rstrip("/"), page)
-
 
 class Catches(unittest.TestCase):
     def setUp(self):

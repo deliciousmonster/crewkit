@@ -72,7 +72,7 @@ class Guard(unittest.TestCase):
 
     def test_a_message_carrying_claude_attribution_is_refused_for_any_agent_anywhere(self):
         p = agents.policy(TOOLS, {"engineer-go": "engineer"}, RECORD, [])
-        why = lambda command, agent="": guard.denial(  # noqa: E731
+        why = lambda command, agent="": guard.denial(
             {"agent_type": agent, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/nowhere"}, p, "none")
         refused = [
             'git commit -m "x\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>"',
@@ -116,7 +116,7 @@ class Guard(unittest.TestCase):
 
     def test_denial_by_role_and_by_workspace(self):
         p = agents.policy(TOOLS, {"engineer-go": "engineer"}, RECORD, ["Bash(git stash *)"], "gates")
-        call = lambda agent, command, cwd="/nowhere": guard.denial(  # noqa: E731
+        call = lambda agent, command, cwd="/nowhere": guard.denial(
             {"agent_type": agent, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd}, p, "agents/x/state.md")
         self.assertIn("does not hold `push`", call("engineer-go", "git push"))
         self.assertIsNone(call("engineer-go", "git log -1"))
@@ -133,7 +133,7 @@ class Guard(unittest.TestCase):
             (Path(tmp) / "agents/state").mkdir(parents=True)
             (Path(tmp) / "src/deep").mkdir(parents=True)
             (Path(tmp) / "agents/state/state.md").write_text("")
-            call = lambda cwd: guard.denial(  # noqa: E731
+            call = lambda cwd: guard.denial(
                 {"tool_name": "Bash", "tool_input": {"command": "git stash"}, "cwd": cwd}, p, "agents/state/state.md")
             self.assertIn("never-list", call(str(Path(tmp) / "src/deep")))
             self.assertIn("never-list", call(str(Path(tmp) / "agents/state")))

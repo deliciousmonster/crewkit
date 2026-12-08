@@ -99,6 +99,8 @@ def check(config: dict) -> list[str]:
                 spec.get("agent") and spec["agent"] not in agents:
             found.append(f"tasks.yaml: {task}: agent `{spec['agent']}` is not in agents.yaml")
 
+    if crew.get("process") == "hierarchical" and not crew.get("manager"):
+        found.append("crew.yaml: a hierarchical process names its `manager`")
     if crew.get("manager") and crew["manager"] not in agents:
         found.append(f"crew.yaml: manager `{crew['manager']}` is not in agents.yaml")
     roles = crew.get("roles") or {}

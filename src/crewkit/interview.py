@@ -44,17 +44,18 @@ import importlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import yaml
 
-from crewkit.workspace import read_yaml
-
+from crewkit import crewspec, models
 from crewkit.crewspec import CRON
 from crewkit.onboard import get, put
+from crewkit.workspace import read_yaml
 
 TYPES = ("text", "choice", "multi", "bool", "number", "cron", "path", "list", "yaml")
 PARAMS = {"id", "fills", "type", "ask", "why", "needs", "when", "options", "default", "answer", "check", "confirm",
@@ -260,7 +261,7 @@ class Ctx:
     """What a function or an inference sees."""
     doc: dict
     question: dict
-    interview: "Interview"
+    interview: Interview
     args: dict = field(default_factory=dict)
     value: Any = None  # the answer a check is judging
 
@@ -270,8 +271,6 @@ class Ctx:
 
 
 def model_infer(ref: str, prompt: str) -> str:
-    from crewkit import crewspec, models
-
     return models.run(models.resolve(crewspec.models_config({}), ref), prompt)
 
 

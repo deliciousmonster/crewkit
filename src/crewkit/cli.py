@@ -20,7 +20,7 @@ def main(cfg: CrewConfig, argv: list[str] | None = None, registry=None, dry: boo
     names = cfg.inputs
     if len(args) <= len(names):
         raise SystemExit(f"usage: [--dry-run] {' '.join(f'<{n}>' for n in names)} <task> [<task> ...]")
-    inputs = dict(zip(names, args[: len(names)]))
+    inputs = dict(zip(names, args, strict=False))
     crew = build_crew(cfg, args[len(names):], inputs, registry, gates)
     if dry:
         print(f"config {cfg.config_dir.name}/, backend {backend(cfg.key_file)}")

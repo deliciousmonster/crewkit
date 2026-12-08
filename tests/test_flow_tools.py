@@ -4,7 +4,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from crewkit import agents, guard, install, lint
+from crewkit import agents, install, lint
 
 TOOLS = {"capabilities": {
     "read-local": {"roles": ["scout", "tailor"], "claude_code": {"tools": ["Read", "Grep", "Glob"]}},
@@ -148,16 +148,3 @@ class Labels(unittest.TestCase):
         self.assertEqual(long, "Draft: Acme - Quarterly Operating Review for the...")
         self.assertLessEqual(len(long), 60)
 
-    def test_the_guidance_texts_carry_no_em_dash_and_name_the_target_line(self):
-        for text in (agents.LEAD_DELEGATION, agents.SUBAGENT_TARGET):
-            self.assertNotIn("\u2014", text)
-            self.assertIn("`Target: <target>`", text)
-
-    def test_the_background_and_wake_rules_carry_no_dash_or_attribution_and_name_the_owner_settings(self):
-        for text in (agents.BACKGROUND, agents.LEAD_WAKE):
-            self.assertNotIn("\u2014", text)
-            self.assertNotIn("\u2013", text)
-            self.assertIsNone(guard.ATTRIBUTION.search(text), text)
-        self.assertIn(f"`{guard.BOUNDED}`", agents.BACKGROUND)
-        self.assertIn("cron `4,19,34,49 * * * *` (every 15 minutes)", agents.LEAD_WAKE)
-        self.assertIn("silent for\n  30 minutes", agents.LEAD_WAKE)

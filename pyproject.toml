@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.56.0"
+version = "0.57.0"
 description = "Build, install and run agent crews: the crewkit command and the library crews are built on."
 readme = "README.md"
 license = "MIT"
@@ -71,13 +71,14 @@ command = "{crew_path}/.venv/bin/python -I -m crewkit.worktrees hook remove"
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+extend-exclude = ["examples"]  # generated: exactly what `crewkit new` writes, linted as its own crew
 
 [tool.ruff.lint]
-select = ["E4", "E9", "F"]
+select = ["E4", "E9", "F", "B", "C4", "I", "PIE", "RET", "SIM", "UP", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-# a test imports an optional extra in a try before importing crewkit
-"tests/*" = ["E402"]
+# a test imports an optional extra in a try before importing crewkit; a subTest's lambdas run inside their iteration
+"tests/*" = ["E402", "B023", "RUF012"]
 
 [tool.mypy]
 files = ["src/crewkit"]
@@ -88,11 +89,3 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = ["crewai", "crewai.*", "crewai_tools", "crewai_tools.*", "litellm", "litellm.*"]
 ignore_missing_imports = true
-
-# Modules with errors from before mypy ran in CI; each comes off this list once it checks clean.
-[[tool.mypy.overrides]]
-module = [
-    "crewkit.builder", "crewkit.install", "crewkit.lint", "crewkit.plan_llm",
-    "crewkit.spec", "crewkit.stopline", "crewkit.update", "crewkit.usage",
-]
-ignore_errors = true

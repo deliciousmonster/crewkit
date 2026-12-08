@@ -96,7 +96,7 @@ def listing(repo: Path) -> list[Worktree]:
     beside, base = home(repo), default_branch(repo)
     found: list[dict[str, str]] = []
     entry: dict[str, str] = {}
-    for line in git("worktree", "list", "--porcelain", cwd=repo).splitlines() + [""]:
+    for line in [*git("worktree", "list", "--porcelain", cwd=repo).splitlines(), ""]:
         if not line:
             if entry and Path(entry["worktree"]).resolve() != repo:
                 found.append(entry)

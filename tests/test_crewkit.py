@@ -46,9 +46,8 @@ class Backend(unittest.TestCase):
         self.assertIn("claude-sonnet-5-5", built.model)
 
     def test_a_bad_backend_exits(self):
-        with mock.patch.dict(os.environ, {"CREW_LLM_BACKEND": "cloud"}, clear=True):
-            with self.assertRaises(SystemExit):
-                llm_mod.backend()
+        with mock.patch.dict(os.environ, {"CREW_LLM_BACKEND": "cloud"}, clear=True), self.assertRaises(SystemExit):
+            llm_mod.backend()
 
 
 @needs_run
@@ -162,7 +161,7 @@ class PlanSession(unittest.TestCase):
         first = [{"role": "system", "content": "You are X."}, {"role": "user", "content": "read the file"}]
         action = plan.call(first)
         self.assertEqual(action, "Action: read\nAction Input: {}")
-        done = plan.call(first + [{"role": "assistant", "content": action + "\nObservation: 42"}])
+        done = plan.call([*first, {"role": "assistant", "content": action + "\nObservation: 42"}])
         self.assertEqual(done, "Final Answer: done")
         events = self.events()
         self.assertEqual(sum("start" in e for e in events), 1)
@@ -174,7 +173,7 @@ class PlanSession(unittest.TestCase):
         plan = ClaudePlanLLM(model="m", stop=["\nObservation:"])
         first = [{"role": "user", "content": "invent it"}]
         action = plan.call(first)
-        plan.call(first + [{"role": "assistant", "content": action + "\nObservation: 42"}])
+        plan.call([*first, {"role": "assistant", "content": action + "\nObservation: 42"}])
         events = self.events()
         self.assertEqual(sum("start" in e for e in events), 2)
         self.assertTrue(events[-1]["got"].startswith("[user]\ninvent it"))
@@ -184,7 +183,7 @@ class PlanSession(unittest.TestCase):
         plan = ClaudePlanLLM(model="m", stop=["\nObservation:"])
         first = [{"role": "user", "content": "bare stop"}]
         action = plan.call(first)
-        plan.call(first + [{"role": "assistant", "content": action + "\nObservation: 42"}])
+        plan.call([*first, {"role": "assistant", "content": action + "\nObservation: 42"}])
         self.assertEqual(sum("start" in e for e in self.events()), 1)
 
     def test_another_conversation_or_model_gets_its_own_process(self):
@@ -199,7 +198,7 @@ class PlanSession(unittest.TestCase):
         first = [{"role": "user", "content": "read the file"}]
         with mock.patch.dict(os.environ, {"CREW_PLAN_DEBUG": f"{self.tmp.name}/debug"}):
             action = plan.call(first)
-            plan.call(first + [{"role": "assistant", "content": action + "\nObservation: 42"}])
+            plan.call([*first, {"role": "assistant", "content": action + "\nObservation: 42"}])
         lines = [json.loads(l) for l in Path(f"{self.tmp.name}/debug").read_text().splitlines()]
         self.assertEqual([l["session"] for l in lines], ["new", "reused"])
         self.assertEqual(lines[1]["sent"], len("Observation: 42"))

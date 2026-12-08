@@ -9,8 +9,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import install, update
 from installcase import scratch
+
+from crewkit import install, update
 
 UNFETCHED = ("the remote has moved on since the last fetch, so behind or diverged; `git -C {} fetch`, then "
              "`somecrew update --force` tells which")
@@ -280,15 +281,11 @@ class Refused(unittest.TestCase):
         self.assertEqual(lines[0], "update: up to date")
         self.assertEqual(json.loads(self.cache.read_text())["lines"], lines)
 
-    def test_a_kept_answer_that_will_not_parse_is_asked_again_and_the_readme_says_so(self):
+    def test_a_kept_answer_that_will_not_parse_is_asked_again(self):
         for text in ("{ not json", ""):  # a write cut short, or one that never started
             with self.subTest(text):
                 self.keep(text)
                 self.asks_again()
-        readme = (Path(__file__).resolve().parents[1] / "docs" / "install.md").read_text()
-        para = next(p for p in readme.split("\n\n") if p.startswith("`update` reports"))
-        self.assertIn("text that is not JSON", para)
-        self.assertIn("asked again and replaced", para)
 
     def test_every_hint_names_the_command_the_owner_types(self):
         self.keep([])

@@ -50,6 +50,7 @@ import yaml
 
 from crewkit import models
 from crewkit.agents import tool_names
+from crewkit.layout import BASE
 from crewkit.render import collapse
 from crewkit.schema import RULE
 
@@ -212,7 +213,6 @@ def check(spec: dict) -> list[str]:
                      f"{', '.join(sorted(fields))}")
     if spec.get("record", "folder") not in ("folder", "project"):
         found.append("record: folder (the workspace is the folder) or project (agents/ inside the project)")
-    from crewkit.layout import BASE
 
     base = {p.split("/")[0] + "/" for p in BASE["paths"].values()}
     if spec.get("record") == "project":
@@ -304,7 +304,7 @@ def connection_rules(c: dict) -> list[str]:
 def capabilities(spec: dict) -> dict:
     """tools.yaml's capabilities: the spec's, each connection's, and each approval as the Lead's alone."""
     roles = spec["roles"]
-    held = lambda cap: ["lead", *[r for r, v in roles.items() if cap in (v.get("capabilities") or [])]]  # noqa: E731
+    held = lambda cap: ["lead", *[r for r, v in roles.items() if cap in (v.get("capabilities") or [])]]
     out = {}
     for name, c in (spec.get("capabilities") or {}).items():
         code = {k: list(c[k]) for k in ("tools", "allow") if c.get(k)}
@@ -411,15 +411,15 @@ def skill_file(spec: dict) -> str:
     s, roles, flows = spec["skill"], spec["roles"], spec["flows"]
     prefix = f"{s}-"
 
-    by_role, by_flow = choices(spec)
+    _, by_flow = choices(spec)
     cfg = models_config(spec)
 
-    def model_cell(r, f):
+    def model_cell(f):
         c = by_flow[f]
         alias = models.claude_code(cfg, c)
         return f"`{alias}`" if alias else f"`{c.text}`, through `crewkit model run`"
 
-    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {model_cell(r, f)} | "
+    rows = "\n".join(f"| {flows[f]['title']} | `{prefix}{r.replace('_', '-')}` | {model_cell(f)} | "
                      f"{v.get('parallel', 1)} | {collapse(flows[f]['description'])} |"
                      for r, v in roles.items() for f in v.get("flows") or [])
     approvals = "\n".join(f"- {collapse(a['description'])}" for a in (spec.get("approvals") or {}).values()) or "- None."

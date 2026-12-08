@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 
 import yaml
+from installcase import git, scratch
 
 from crewkit import gather, sdlc, workspace
-from installcase import scratch, git
 
 
 def put(root: Path, rel: str, text: str):

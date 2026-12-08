@@ -23,13 +23,12 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-
+from crewkit import knowledge, rebuild, shell
 from crewkit.workspace import read_yaml, set_block
-
-from crewkit import shell
 
 USES = {"git": ("ssh-key", "token"), "web": ("token", "cookies", "netrc")}
 USE_HELP = {"ssh-key": "a private ssh key file, for a git URL over ssh",
@@ -121,8 +120,6 @@ def environment(settings: Path, base: Path) -> dict:
 
 def run(settings: Path, base: Path, command: list[str]) -> int:
     """Run a command with the workspace's keys in its environment; its own output, never the keys."""
-    import subprocess
-
     if not command:
         raise Refused("exec: give the command after --")
     keys = environment(settings, base)
@@ -200,10 +197,8 @@ def reason(loc: Path) -> str:
 
 # ---- asking -----------------------------------------------------------------------------------------------------------
 
-def questions(home: Path, kdir: Path, settings: Path) -> list[dict]:
+def questions(kdir: Path, settings: Path) -> list[dict]:
     """What the Lead asks the owner: where keys live when none is named, then each source refused for want of one."""
-    from crewkit import knowledge
-
     out: list[dict] = []
     if not locations(settings):
         out.append({"id": "locations", "ask": "Where do you keep keys or credentials the crew may use but must never "
@@ -272,14 +267,12 @@ def main(argv: list[str] | None = None, home_of=None, settings_of=None, kdir_of=
     elif a.cmd == "remove":
         print(f"no longer named: {a.path}" if remove(settings, a.path) else f"{a.path}: not named")
     else:
-        print(json.dumps({"questions": questions(home, kdir, settings)}, indent=1))
+        print(json.dumps({"questions": questions(kdir, settings)}, indent=1))
     return 0
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> credentials ...`: the workspace resolved through the crew's layout, its settings file from it."""
-    from crewkit import rebuild
-
     name = f"{prog} credentials" if prog else "crewkit credentials"
     try:
         spec = rebuild.crew_spec(Path(root), prog)

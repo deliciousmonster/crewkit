@@ -17,13 +17,16 @@ whichever agent the owner uses, and say plainly what that agent can't enforce.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Protocol
 
-from pathlib import Path
+import yaml
 
-from crewkit.spec import Spec, home
+from crewkit.install import InstallError, _hook_groups, _planned, _write_json, install, uninstall
+from crewkit.spec import Spec, config_dir, home
 
 
 class Host(Protocol):
@@ -62,8 +65,6 @@ class ClaudeCode:
         return "enforced"
 
     def plan(self, spec: Spec) -> list[str]:
-        from crewkit.install import _hook_groups, _planned
-
         claude = home() / ".claude"
         links, files = _planned(spec, claude)
         agents = [dest.stem for dest, _, _ in files if dest.parent.name == "agents"]
@@ -78,13 +79,9 @@ class ClaudeCode:
         return out
 
     def install(self, spec: Spec, force: bool = False) -> list[str]:
-        from crewkit.install import install
-
         return install(spec, force=force)
 
     def uninstall(self, name: str) -> list[str]:
-        from crewkit.install import uninstall
-
         return uninstall(name)
 
 
@@ -115,8 +112,6 @@ def get(name: str | None) -> Host | None:
 # not know), crewkit installs no hook there, and says the guard is advisory.
 
 def _frontmatter(text: str) -> tuple[dict, str]:
-    import yaml
-
     if not text.startswith("---\n"):
         return {}, text
     head, _, body = text[4:].partition("\n---\n")
@@ -158,11 +153,6 @@ class SkillsFolder:
         return out
 
     def install(self, spec: Spec, force: bool = False) -> list[str]:
-        import json
-
-        from crewkit.install import InstallError, _write_json
-        from crewkit.spec import config_dir
-
         record = config_dir(spec.name) / f"install-{self.name}.json"
         made = json.loads(record.read_text()) if record.is_file() else {"links": [], "files": []}
         said = []
@@ -192,10 +182,6 @@ class SkillsFolder:
         return said
 
     def uninstall(self, name: str) -> list[str]:
-        import json
-
-        from crewkit.spec import config_dir
-
         record = config_dir(name) / f"install-{self.name}.json"
         if not record.is_file():
             return [f"{name} is not installed for {self.label}"]

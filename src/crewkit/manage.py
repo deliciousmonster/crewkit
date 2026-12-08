@@ -27,7 +27,10 @@ from pathlib import Path
 
 from crewkit import home, hosts
 from crewkit.git import GitError, git
+from crewkit.install import crew_config
+from crewkit.new import version
 from crewkit.spec import InstallError, Spec, config_dir, doctor, load_spec
+from crewkit.update import newest_tag
 
 SYNC_TIMEOUT = 600
 TEST_TIMEOUT = 900
@@ -55,8 +58,6 @@ def _tag(root: Path) -> str | None:
 
 
 def _newest(url: str) -> str | None:
-    from crewkit.update import newest_tag
-
     try:
         return newest_tag(url)
     except (OSError, subprocess.TimeoutExpired):
@@ -86,13 +87,13 @@ def setup(argv: list[str]) -> int:
     try:
         host = _host(a.host)
     except InstallError as e:
-        _say([f"crewkit {_version()}, a command-line tool you drive through your coding agent", f"[warn] {e}"],
+        _say([f"crewkit {version()}, a command-line tool you drive through your coding agent", f"[warn] {e}"],
              [f"ask the owner which coding agent this is ({', '.join(f'`{h}`' for h in hosts.HOSTS)}; `agents` for "
               "Gemini CLI, Cursor, opencode or Grok), then run `crewkit setup --host <name>`"])
         return 2
     saved = home.save(crews=str(a.crews.expanduser().resolve()) if a.crews else None, host=host.name,
                       backend=a.backend)
-    lines = [f"crewkit {_version()}, a command-line tool you drive through your coding agent; set up for {host.label} "
+    lines = [f"crewkit {version()}, a command-line tool you drive through your coding agent; set up for {host.label} "
              f"(guard {host.enforcement()})"]
     nexts: list[str] = []
 
@@ -145,12 +146,6 @@ def setup(argv: list[str]) -> int:
     return code
 
 
-def _version() -> str:
-    from crewkit.new import version
-
-    return version()
-
-
 # ---- install from a source -------------------------------------------------------------------------------------------
 
 def fetch(source: str) -> tuple[Path, list[str]]:
@@ -193,10 +188,9 @@ def check(root: Path) -> tuple[Spec, list[str], bool]:
     if sync.returncode:
         return spec, [f"[FAIL] uv sync: {sync.stderr.strip()[-400:]}"], False
     lines.append("[ok  ] environment built (uv sync)")
-    from crewkit.install import crew_config
 
     if crew_config(spec) is None:
-        return spec, lines + ["[FAIL] no src/<package>/config/: a crew holds crewkit's schema there"], False
+        return spec, [*lines, "[FAIL] no src/<package>/config/: a crew holds crewkit's schema there"], False
     lint_run = _run(["uv", "run", "--quiet", "python", "-c",
                      "import sys; from crewkit import install; sys.exit(install.main(['lint', '--root', '.']))"],
                     root, SYNC_TIMEOUT)
@@ -313,7 +307,7 @@ def upgrade(argv: list[str]) -> int:
     git("-c", "advice.detachedHead=false", "checkout", "--quiet", newest, cwd=root)
     spec, checked, ok = check(root)
     passed, tail = tests(root) if ok else (False, "not run")
-    lines += checked + [f"[{'ok  ' if passed else 'FAIL'}] the crew's tests: {tail}"]
+    lines += [*checked, f"[{'ok  ' if passed else 'FAIL'}] the crew's tests: {tail}"]
     if not (ok and passed):
         if current:
             git("-c", "advice.detachedHead=false", "checkout", "--quiet", current, cwd=root)

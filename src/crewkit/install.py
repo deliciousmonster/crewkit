@@ -10,6 +10,7 @@ while they are still as the install left them.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -19,7 +20,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from crewkit import app
+import yaml
+
+from crewkit import app, schema, standard
+from crewkit.lint import check_flow_tools, flows_of
 from crewkit.spec import InstallError, Spec, bin_dir, config_dir, doctor, find_root, home, load_spec, manifests
 
 RESTART = "restart Claude Code (or open a new session) to load the skill"
@@ -56,7 +60,7 @@ def _read_object(p: Path, outcome: str) -> dict:
     try:
         data = json.loads(p.read_text())
     except ValueError as e:
-        raise InstallError(f"{p} is not valid JSON ({e}), {outcome}; fix it by hand")
+        raise InstallError(f"{p} is not valid JSON ({e}), {outcome}; fix it by hand") from None
     if not isinstance(data, dict):
         raise InstallError(f"{p} is not a JSON object, {outcome}; fix it by hand")
     return data
@@ -397,7 +401,7 @@ def install(spec: Spec, scope: str = "user", target: Path | None = None, force: 
     said = list(report)
     if code:
         raise InstallError("prerequisites missing, nothing installed:\n" + "\n".join(report))
-    claude = home() / ".claude" if scope == "user" else Path(target).resolve() / ".claude"
+    claude = Path(target).resolve() / ".claude" if scope == "project" and target else home() / ".claude"
     links, files = _planned(spec, claude)
     # Read every input before anything changes: a record or settings.json that will not parse stops the install here.
     man = _load_manifest(spec.name, "nothing installed")
@@ -451,7 +455,7 @@ def uninstall(spec_or_name: Spec | str) -> list[str]:
     path = config_dir(name) / "install.json"
     if not (path.exists() or path.is_symlink()):
         return [f"nothing recorded for {name}"]
-    said = []
+    said: list[str] = []
     # Read every input before anything changes: a record or settings.json that will not parse stops the uninstall here.
     man = _load_manifest(name, "nothing removed")
     parsed = {s["file"]: _read_object(Path(s["file"]), "nothing removed") for s in man["settings"]}
@@ -472,10 +476,8 @@ def uninstall(spec_or_name: Spec | str) -> list[str]:
     path.unlink()
     (config_dir(name) / "crew-path").unlink(missing_ok=True)
     said.append(f"removed {path}")
-    try:
+    with contextlib.suppress(OSError):
         config_dir(name).rmdir()  # only when empty; a key file or anything else keeps it
-    except OSError:
-        pass
     return said
 
 
@@ -489,11 +491,6 @@ def crew_config(spec: Spec) -> Path | None:
 def lint(spec: Spec) -> int:
     """`crewkit lint`: the crew's config/ against crewkit's schema (crewkit.schema), then each tool a role's flows
     declare on a `**Tools:**` line that the role does not hold."""
-    import yaml
-
-    from crewkit import schema
-    from crewkit.lint import check_flow_tools, flows_of
-
     config = crew_config(spec)
     if config is None:
         raise InstallError("lint: no config/ found (the flows table's crew; `crewkit spec generate` writes it)")
@@ -502,7 +499,7 @@ def lint(spec: Spec) -> int:
         print(f"[FAIL] {config.relative_to(spec.root)}/{line}")
     print(f"lint: {len(problems)} schema problem{'s' * (len(problems) != 1)} in {config.relative_to(spec.root)}/"
           if problems else f"lint: {config.relative_to(spec.root)}/ holds crewkit's schema")
-    read = lambda key: yaml.safe_load((spec.root / spec.flows[key]).read_text()) or {}  # noqa: E731
+    read = lambda key: yaml.safe_load((spec.root / spec.flows[key]).read_text()) or {}
     crew = read("crew")
     flows = flows_of(crew, spec.flows["path"], spec.root)
     found = check_flow_tools(read("tools"), flows, list(crew.get("roles") or {}))
@@ -521,10 +518,6 @@ def lint(spec: Spec) -> int:
 
 def standard_problems(root: Path, config: Path) -> list[str]:
     """Where the crew's repository and its workspace layout leave crewkit's standard (crewkit.standard)."""
-    import yaml
-
-    from crewkit import standard
-
     out = standard.repo_problems(root, "crew")
     layout = config / "layout.yaml"
     if layout.is_file():

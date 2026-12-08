@@ -17,9 +17,10 @@ import re
 import sys
 from pathlib import Path
 
-from crewkit.guard import above, denial, deny, rule_matches
 from crewkit import usage
+from crewkit.guard import above, denial, deny, rule_matches
 from crewkit.shell import commands
+
 
 def records(cwd: str, policy: dict) -> list[Path]:
     """The settings file of each record at or above cwd, nearest first: a folder holding roles.json's `record`
@@ -132,7 +133,8 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
         command = "\n".join(commands((event.get("tool_input") or {}).get("command") or ""))
         event = event | {"tool_input": {"command": command}}
     if locs := secrets(event.get("cwd", ""), policy):
-        from crewkit.credentials import reason as secret, touched
+        from crewkit.credentials import reason as secret
+        from crewkit.credentials import touched
 
         probe = event | {"tool_input": raw.get("tool_input") or {}} if tool == "Bash" else event  # as written
         if loc := touched(probe, locs, Path(event.get("cwd") or ".")):
@@ -209,7 +211,6 @@ def main(roles: Path, argv: list | None = None, checks=(), stop=None) -> int:
     if argv[:1] in ([], ["pre"]):
         if reason := pre(event, policy, checks):
             print(deny(reason))
-    elif argv[:1] == ["stop"] and stop:
-        if reason := stop(event, policy):
-            print(json.dumps({"decision": "block", "reason": reason}))
+    elif argv[:1] == ["stop"] and stop and (reason := stop(event, policy)):
+        print(json.dumps({"decision": "block", "reason": reason}))
     return 0

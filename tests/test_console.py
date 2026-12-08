@@ -155,6 +155,7 @@ class Fixture(unittest.TestCase):
                 return state
             time.sleep(0.05)
         self.fail("the run did not end")
+        return None
 
 
 class Reading(Fixture):
@@ -250,7 +251,7 @@ class Actions(Fixture):
         self.assertEqual((done["code"], done["lines"]), (0, ["connected"]))
         self.assertEqual(json.loads((self.ws / "connected.json").read_text()),
                          {"address": "pat@example.com", "password": secret, "note": ""})
-        self.assertNotIn(secret, json.dumps({k: v for k, v in self.console.runs[run["id"]].items()}))
+        self.assertNotIn(secret, json.dumps(dict(self.console.runs[run["id"]].items())))
         described = next(a for a in self.console.describe()["actions"] if a["id"] == "connect")
         self.assertEqual([(f["id"], f["kind"], f["required"]) for f in described["fields"]],
                          [("address", "text", True), ("password", "secret", True), ("note", "text", False)])
@@ -390,9 +391,9 @@ class Ports(Fixture):
                 s.server_close()
 
     def test_when_every_port_is_taken_it_says_so(self):
-        with mock.patch.object(console, "serve", side_effect=OSError("in use")):
-            with self.assertRaises(console.ConsoleError) as e:
-                console.bind(self.hub, None)
+        with mock.patch.object(console, "serve", side_effect=OSError("in use")), \
+                self.assertRaises(console.ConsoleError) as e:
+            console.bind(self.hub, None)
         self.assertEqual(str(e.exception), "ports 3000 to 3019 are all taken; pass --port")
 
 

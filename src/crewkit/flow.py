@@ -17,13 +17,16 @@ regenerates the crew; `crewkit lint` then holds its **Tools:** line to what the 
 from __future__ import annotations
 
 import argparse
+import itertools
 import sys
 import tomllib
 from pathlib import Path
 
 import yaml
 
+from crewkit import generate
 from crewkit.crewspec import NAME
+from crewkit.onboard import get, set_text
 
 
 def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -35,8 +38,8 @@ def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
         elif not fenced and line.startswith("## "):
             cuts.append(pos)
         pos += len(line)
-    bounds = cuts + [len(text)]
-    parts = [text[:bounds[0]]] + [text[a:b] for a, b in zip(bounds, bounds[1:])]
+    bounds = [*cuts, len(text)]
+    parts = [text[:bounds[0]]] + [text[a:b] for a, b in itertools.pairwise(bounds)]
     return parts[0], [(p.splitlines()[0][3:].strip(), p) for p in parts[1:]]
 
 
@@ -100,9 +103,6 @@ def frame(title: str, purpose: str, reads: list[str], tools: list[str]) -> str:
 def add(root: Path, name: str, title: str, role: str, purpose: str = "", reads: list[str] | None = None,
         tools: list[str] | None = None, check: bool = False) -> list[str]:
     """Write a flow's frame and give it to `role` in the spec; the files written (with `check`, would be)."""
-    from crewkit import generate
-    from crewkit.onboard import get, set_text
-
     root = Path(root)
     if not NAME.match(name):
         raise ValueError(f"{name}: a flow name is lowercase letters, digits and dashes")
@@ -117,17 +117,7 @@ def add(root: Path, name: str, title: str, role: str, purpose: str = "", reads: 
         raise ValueError(f"{role}: not a role in the spec's config.crew.roles ({', '.join(roles or {})})")
     have = list(get(spec, f"config.crew.roles.{role}.claude_code.flows", []) or [])
     text = set_text(text, ["config", "crew", "roles", role, "claude_code", "flows"], [*have, name])
-    generate.files(text, root)  # the new spec must generate before anything is written
-    done = [str(path.relative_to(root)), "crew.spec.yaml"]
-    if check:
-        return done
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(frame(title, purpose, reads or [], tools or []))
-    spec_path.write_text(text)
-    code, lines = generate.generate(root, check=False)
-    if code:
-        raise RuntimeError("\n".join(lines))
-    return done + [line for line in lines if line.startswith("wrote ")]
+    return generate.grow(root, text, {path: frame(title, purpose, reads or [], tools or [])}, check)
 
 
 def main(argv: list[str] | None = None) -> int:

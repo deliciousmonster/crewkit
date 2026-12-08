@@ -194,7 +194,8 @@ def _lead_row(st: dict, at: int, r: dict, skill: str, others: set, seen_last: di
 
 def _feed_lead(fd: int, path: Path, st: dict, skill: str, others: set, deadline: float) -> dict:
     """Read the Lead's new rows; returns the last call's key and text blocks seen in them."""
-    size, last = os.fstat(fd).st_size, {}
+    size = os.fstat(fd).st_size
+    last: dict = {}
     if "lead" not in st:
         end, start = _find_start(fd, size, skill)
         st["lead"] = _mark(fd, end if start is None else start)
@@ -288,7 +289,7 @@ def total(transcript: Path, skill: str, state: dict, others: set[str], deadline:
         if not seen_last or _norm(seen_last["text"]) != _norm([last]):
             raise Lag
         state["checked_at"] = off
-    parts = [state["sum"]] + list(state["agents"].values())
+    parts = [state["sum"], *list(state["agents"].values())]
     n = sum(p.get("nanos", 0) for p in parts)
     return {"tokens": sum(p.get("tokens", 0) for p in parts), "nanos": n, "usd": usage.cycle_usd(n),
             "unpriced": sum(p.get("unpriced", 0) for p in parts)}
@@ -377,7 +378,7 @@ def _run(skill: str, raw: str) -> str | None:
 
 def check() -> int:
     """`-m crewkit.stopline --check`, run by `crewkit doctor` through a crew's interpreter."""
-    print("stopline ok" if usage.line else "")
+    print("stopline ok")
     return 0
 
 
@@ -394,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
         if text:
             sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
             sys.stdout.flush()
-    except BaseException:  # noqa: BLE001, S110  # a hook that fails says nothing and lets the reply stand
+    except BaseException:  # a hook that fails says nothing and lets the reply stand
         pass
     return 0
 

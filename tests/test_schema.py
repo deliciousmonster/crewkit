@@ -54,6 +54,8 @@ class Schema(unittest.TestCase):
                       broken(lambda c: c["tools"]["capabilities"]["read"]["roles"].append("ghost")))
         self.assertIn("models.yaml: runtimes.claude_code.provider `other` is not under providers",
                       broken(lambda c: c["models"]["runtimes"]["claude_code"].update(provider="other")))
+        self.assertIn("crew.yaml: a hierarchical process names its `manager`",
+                      broken(lambda c: c["crew"].pop("manager")))
 
     def test_shapes_rules_and_required_keys(self):
         self.assertIn("agents.yaml: lead: missing `goal`", broken(lambda c: c["agents"]["lead"].pop("goal")))

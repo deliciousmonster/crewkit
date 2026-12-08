@@ -1,6 +1,8 @@
 # A crew's workspace: <workdir>/agents/<crew>/, or <workdir>/agents/ for a folder's only crew, holding one record copied
 # from the crew's templates/workspace/ and kept by whatever versions <workdir> (git, a synced drive, nothing).
+import datetime as dt
 import fnmatch
+import json
 import os
 import re
 import subprocess
@@ -147,11 +149,6 @@ VCS = {"commit-push": ("yes", "yes"), "commit": ("yes", "no"), "ask": ("ask", "a
 def vcs_onboarded(ws: Path, answers: dict, settings: Path) -> list[str]:
     """Write the onboarding interview's `vcs` answer as workspace.yaml's `vcs:` commit and push, keeping its other
     keys (kind, base, merge) and every other line of the file."""
-    import datetime as dt
-    import json
-
-    import yaml
-
     choice = answers.get("vcs")
     if not isinstance(choice, str) or choice not in VCS:
         return []  # no answer, or a crew that asks commit and push apart and writes them through `fills`

@@ -10,11 +10,16 @@
 # `apply` writes each answer into its file's YAML text, keeping every comment, so the same answers on the same
 # template give the same bytes. `extract` reads the same fields back out of a workspace, so an existing workspace
 # yields the answers that would start it again: extract, then apply to a fresh template, gives the same fields.
+import argparse
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from crewkit.layout import based
+from crewkit.workspace import vcs_onboarded
 
 KEY = re.compile(r"^(?P<indent> *)(?P<key>[^\s#:][^:#]*?):(?P<rest>.*)$")
 UNSET = object()
@@ -43,7 +48,7 @@ def _scalar(value) -> str:
     if value is None:
         return ""
     text = yaml.safe_dump(value, default_flow_style=True, width=10**9, allow_unicode=True).strip()
-    return text[:-4].strip() if text.endswith("\n...") or text.endswith(" ...") else text.removesuffix("...").strip()
+    return text[:-4].strip() if text.endswith(("\n...", " ...")) else text.removesuffix("...").strip()
 
 
 def _block(value: dict | list, indent: int) -> list[str]:
@@ -192,14 +197,12 @@ def after(ws: Path, layout: dict, answers: dict) -> list[str]:
     the lines to print (what it built from them, such as a record built from a file the owner gave). Then the
     `sources` answer, when there is one, is declared in the workspace's knowledge/sources.yaml (crewkit.knowledge)."""
     from crewkit import browser, credentials, knowledge
-    from crewkit.layout import based
     from crewkit.rebuild import resolve
 
     out: list[str] = []
     for ref in (layout.get("onboard") or {}).get("after") or []:
         out += list(resolve(str(ref))(Path(ws), answers) or [])
     paths = based(layout)["paths"]
-    from crewkit.workspace import vcs_onboarded
 
     return out + vcs_onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
         browser.onboarded(Path(ws), answers, Path(ws) / paths["settings"]) + \
@@ -231,7 +234,7 @@ def add(root: Path, question: dict, file: str, field: str, check: bool = False) 
     spec = yaml.safe_load(text) or {}
     layout = get(spec, "config.layout")
     if not isinstance(layout, dict):
-        raise ValueError("the spec has no config.layout; run `crewkit spec generate` on a version-2 spec first")
+        raise ValueError("the spec has no config.layout")
     ob = layout.get("onboard") or {}
     iv_rel = str(ob.get("interview") or "interviews/onboard.yaml")
     if not ob.get("interview"):
@@ -255,26 +258,10 @@ def add(root: Path, question: dict, file: str, field: str, check: bool = False) 
     tpl = root / "templates" / "workspace" / file
     tpl_text = tpl.read_text() if tpl.is_file() else ""
     new_tpl = tpl_text if get(yaml.safe_load(tpl_text) or {}, field, UNSET) is not UNSET else set_text(tpl_text, field, None)
-    generate.files(text, root)  # the new spec must generate before anything is written
-    done = [iv_rel, "crew.spec.yaml"] + ([f"templates/workspace/{file}"] if new_tpl != tpl_text else [])
-    if check:
-        return done
-    iv_path.parent.mkdir(parents=True, exist_ok=True)
-    iv_path.write_text(iv_text)
-    spec_path.write_text(text)
-    if new_tpl != tpl_text:
-        tpl.parent.mkdir(parents=True, exist_ok=True)
-        tpl.write_text(new_tpl)
-    code, lines = generate.generate(root, check=False)
-    if code:
-        raise RuntimeError("\n".join(lines))
-    return done + [line for line in lines if line.startswith("wrote ")]
+    return generate.grow(root, text, {iv_path: iv_text, **({tpl: new_tpl} if new_tpl != tpl_text else {})}, check)
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
-    import sys
-
     ap = argparse.ArgumentParser(prog="crewkit onboard", description="Grow a crew's onboarding interview.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("add", help="ask the owner one more thing when a workspace starts, and write it into a file")

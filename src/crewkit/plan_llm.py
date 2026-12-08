@@ -4,6 +4,7 @@ Claude Code's own tools are off: CrewAI drives its tools through the text of the
 without native function calling.
 """
 import atexit
+import contextlib
 import json
 import os
 import queue
@@ -17,8 +18,6 @@ from typing import Any
 from crewai.llms.base_llm import BaseLLM
 
 from crewkit.models import claude_headless
-
-
 
 INVOKE = re.compile(r'<invoke name="([^"]+)">(.*?)(?:</invoke>|$)', re.S)
 PARAM = re.compile(r'<parameter name="([^"]+)">(.*?)</parameter>', re.S)
@@ -87,26 +86,29 @@ class Session:
         self.lock = threading.Lock()
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, cwd=scratch.name, env=env, bufsize=1)
+        stdin, stdout, stderr = self.proc.stdin, self.proc.stdout, self.proc.stderr
+        assert stdin and stdout and stderr  # each a PIPE
+        self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
         self.lines: queue.Queue = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
-        for line in self.proc.stdout:
+        for line in self.stdout:
             self.lines.put(line)
         self.lines.put(None)
 
     def ask(self, text: str, timeout_s: int) -> dict:
-        self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
-        self.proc.stdin.flush()
+        self.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+        self.stdin.flush()
         deadline = time.monotonic() + timeout_s
         while True:
             try:
                 line = self.lines.get(timeout=max(0.0, deadline - time.monotonic()))
             except queue.Empty:
                 self.close()
-                raise RuntimeError(f"claude -p gave no reply in {timeout_s} s")
+                raise RuntimeError(f"claude -p gave no reply in {timeout_s} s") from None
             if line is None:
-                first = (self.proc.stderr.read() or "").strip().splitlines()[:1]
+                first = (self.stderr.read() or "").strip().splitlines()[:1]
                 raise RuntimeError(f"claude -p exited {self.proc.wait()}: {first[0] if first else ''}")
             event = json.loads(line)
             if event.get("type") == "result":
@@ -140,10 +142,8 @@ class Session:
                 self.proc.kill()
         for pipe in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
             if pipe and not pipe.closed:
-                try:
+                with contextlib.suppress(ValueError):  # the reader thread may hold stdout mid-read
                     pipe.close()
-                except ValueError:  # the reader thread may hold stdout mid-read
-                    pass
         self.scratch.cleanup()
 
 

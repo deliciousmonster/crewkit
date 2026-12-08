@@ -36,18 +36,19 @@ def pin(root: Path) -> tuple[str, str] | None:
 def newest_tag(url: str, git=_git) -> str | None:
     tags = [l.rsplit("refs/tags/", 1)[-1] for l in git("ls-remote", "--tags", "--refs", url).splitlines()]
     tags = [t for t in tags if _version(t)]
-    return max(tags, key=_version) if tags else None
+    return max(tags, key=lambda t: _version(t) or ()) if tags else None
 
 
 def newer_tag(url: str, pinned: str, git=_git) -> str | None:
     """The newest x.y.z tag at `url` when it is newer than `pinned`, else None. ValueError when the pin or the remote
     has no x.y.z tag, since there is nothing to compare; OSError when the remote can't be read."""
-    if not _version(pinned):
+    have = _version(pinned)
+    if not have:
         raise ValueError(f"the pin {pinned} is not an x.y.z tag")
     new = newest_tag(url, git)
     if not new:
         raise ValueError(f"{url} has no x.y.z tag")
-    return new if _version(new) > _version(pinned) else None
+    return new if (_version(new) or ()) > have else None
 
 
 def _ancestor(root: Path, older: str, newer: str, git) -> bool:

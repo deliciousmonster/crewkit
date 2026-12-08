@@ -1,5 +1,6 @@
 """crewkit.stopline: the cycle's usage line as a Stop hook, driven through `total` on U1's fixture."""
 import io
+import itertools
 import json
 import os
 import random
@@ -69,11 +70,11 @@ class Counting(Case):
             order = calls[:]
             rnd.shuffle(order)
             cuts = sorted(rnd.sample(range(1, 10), rnd.randint(1, 5)))
-            groups = [order[a:b] for a, b in zip([0, *cuts], [*cuts, 10])]
+            groups = [order[a:b] for a, b in itertools.pairwise([0, *cuts, 10])]
             if trial == 0:
                 groups = [calls[:1], calls[1:]]  # the grouping in which a rounded float sum prints $0.41
             s = d / "s.jsonl"
-            s.write_text(uc.dump([uc.typed("/example")] + uc.call("m0", 0, tools=[f"tu{i}" for i in range(len(groups))])))
+            s.write_text(uc.dump([uc.typed("/example"), *uc.call("m0", 0, tools=[f"tu{i}" for i in range(len(groups))])]))
             sub = d / "s" / "subagents"
             sub.mkdir(parents=True)
             for i, g in enumerate(groups):
@@ -88,12 +89,12 @@ class Counting(Case):
         self.assertEqual(st["agents"]["F"]["tokens"], uc.AGENT_TOKENS["F"])
 
     def test_u2_no_typed_start_is_silent(self):
-        self.assertIsNone(self.fresh(self.lead([uc.typed("hello")] + uc.call("m1", 10))))
+        self.assertIsNone(self.fresh(self.lead([uc.typed("hello"), *uc.call("m1", 10)])))
 
     def test_u2b_a_skill_tool_call_is_not_a_start(self):
         skill = [{"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {"input_tokens": 1},
                   "content": [{"type": "tool_use", "id": "t", "name": "Skill", "input": {"skill": "example"}}]}}]
-        self.assertIsNone(self.fresh(self.lead([uc.typed("go on")] + skill + uc.call("m2", 10))))
+        self.assertIsNone(self.fresh(self.lead([uc.typed("go on"), *skill, *uc.call("m2", 10)])))
 
     def test_u3_a_new_start_resets_sums_seen_and_selection(self):
         s = uc.build(self.d)
@@ -109,14 +110,14 @@ class Counting(Case):
 
 class Agents(Case):
     def one_agent(self, meta):
-        s = self.lead([uc.typed("/example")] + uc.call("m0", 1, tools=["t1"]))
+        s = self.lead([uc.typed("/example"), *uc.call("m0", 1, tools=["t1"])])
         sub = s.with_suffix("") / "subagents"
         sub.mkdir(parents=True)
         (sub / "agent-a.meta.json").write_text(meta)
         return s, sub
 
     def test_u4_a_growing_agent_and_a_late_meta(self):
-        s = self.lead([uc.typed("/example")] + uc.call("m0", 1, tools=["t1", "t2"]))
+        s = self.lead([uc.typed("/example"), *uc.call("m0", 1, tools=["t1", "t2"])])
         sub = s.with_suffix("") / "subagents"
         sub.mkdir(parents=True)
         (sub / "agent-a.meta.json").write_text(json.dumps({"toolUseId": "t1"}))
@@ -190,7 +191,7 @@ class Identity(Case):
         self.assertEqual(line(run(s, stopline.load(f))), uc.LINE)
 
     def test_u12_no_cycle_keeps_an_offset_and_a_hash_only(self):
-        s = self.lead([uc.typed("hello")] + uc.call("m1", 10))
+        s = self.lead([uc.typed("hello"), *uc.call("m1", 10)])
         st = {}
         self.assertIsNone(run(s, st))
         f = self.d / "x-example.json"
@@ -210,7 +211,7 @@ class Windows(Case):
             self.assertEqual(line(run(s, st)), uc.LINE)
 
     def test_u10_a_row_longer_than_a_window_counts(self):
-        s = self.lead([uc.typed("/example")] + uc.call("m1", 5, text="y" * (9 << 20)) + uc.call("m2", 7))
+        s = self.lead([uc.typed("/example"), *uc.call("m1", 5, text="y" * (9 << 20)), *uc.call("m2", 7)])
         st = {}
         self.assertEqual(run(s, st)["tokens"], 12)
         self.assertEqual(st["lead"]["off"], s.stat().st_size)
@@ -243,7 +244,7 @@ class Windows(Case):
         per = len(uc.dump(self.filler(1)))
         self.append(s, self.filler(((8 << 20) - 40) // per))
         before = s.stat().st_size
-        self.append(s, [uc.typed("/example " + "p" * 1200)] + uc.call("m9", 3))
+        self.append(s, [uc.typed("/example " + "p" * 1200), *uc.call("m9", 3)])
         self.assertLess(before + 20, 8 << 20)
         self.assertGreater(before + 1200, 8 << 20)  # the start row straddles the 8 MB cut
         self.assertEqual(run(s, st)["tokens"], 3)
@@ -266,30 +267,30 @@ class Windows(Case):
 
 class Others(Case):
     def test_u8_another_crews_later_start_silences_until_typed_again(self):
-        s = self.lead([uc.typed("/example")] + uc.call("d1", 10, text="r1"))
+        s = self.lead([uc.typed("/example"), *uc.call("d1", 10, text="r1")])
         st = {}
         self.assertIsNotNone(run(s, st, others={"other"}))
-        self.append(s, [uc.typed("/other")] + uc.call("e1", 20, text="r2"))
+        self.append(s, [uc.typed("/other"), *uc.call("e1", 20, text="r2")])
         self.assertIsNone(run(s, st, others={"other"}))
-        self.append(s, [uc.typed("and then?")] + uc.call("e2", 30, text="r3"))
+        self.append(s, [uc.typed("and then?"), *uc.call("e2", 30, text="r3")])
         self.assertIsNone(run(s, st, others={"other"}))
-        self.append(s, [uc.typed("/example again")] + uc.call("d2", 40, text="r4"))
+        self.append(s, [uc.typed("/example again"), *uc.call("d2", 40, text="r4")])
         self.assertEqual(run(s, st, others={"other"})["tokens"], 40)
 
     def test_u8b_the_backward_first_run_rebuilds_other_at(self):
-        s = self.lead([uc.typed("/example")] + uc.call("d1", 10) + [uc.typed("/other")] + uc.call("e1", 20))
+        s = self.lead([uc.typed("/example"), *uc.call("d1", 10), uc.typed("/other"), *uc.call("e1", 20)])
         st = {}
         self.assertIsNone(run(s, st, others={"other"}))
-        self.append(s, [uc.typed("/example")] + uc.call("d2", 40))
+        self.append(s, [uc.typed("/example"), *uc.call("d2", 40)])
         self.assertEqual(run(s, st, others={"other"})["tokens"], 40)
 
     def test_u8c_own_skill_is_dropped_and_a_tie_is_silent_for_both(self):
-        both = self.lead([uc.typed("<command-name>/example</command-name> see <command-name>/other")] + uc.call("x", 1), "b")
+        both = self.lead([uc.typed("<command-name>/example</command-name> see <command-name>/other"), *uc.call("x", 1)], "b")
         self.assertIsNone(run(both, {}, others={"other"}))
         self.assertIsNone(run(both, {}, skill="other", others={"example"}))
 
     def test_u8c_the_hook_drops_its_own_skill_from_installed_skills(self):
-        s = self.lead([uc.typed("/example")] + uc.call("d1", 10))
+        s = self.lead([uc.typed("/example"), *uc.call("d1", 10)])
         home = self.d / "home"
         with mock.patch.dict(os.environ, {"HOME": str(home)}), mock.patch.object(stopline.spec, "installed_skills",
                                                                                  lambda: {"example", "other"}):
@@ -306,13 +307,13 @@ class FinalCall(Case):
 
     def test_u9_two_text_blocks_print_and_a_missing_call_is_silent(self):
         self.home()
-        rows = [uc.typed("/example")] + uc.call("f1", 10, 0, rows=2, tools=["x"])
+        rows = [uc.typed("/example"), *uc.call("f1", 10, 0, rows=2, tools=["x"])]
         rows[1]["message"]["content"] = [{"type": "text", "text": "hello\n"}]
         rows[2]["message"]["content"] = [{"type": "text", "text": "  world"}]
         s = self.lead(rows)
         self.assertIsNotNone(stopline._run("example", uc.event(s, last="hello world")))
         self.assertIsNotNone(stopline._run("example", uc.event(s, last="hello world")))
-        self.append(s, [uc.typed("more")] + uc.call("f2", 10, text="first"))
+        self.append(s, [uc.typed("more"), *uc.call("f2", 10, text="first")])
         with mock.patch.object(stopline.time, "sleep") as slept:
             self.assertIsNone(stopline._run("example", uc.event(s, last="the reply not yet written")))
         self.assertEqual(slept.call_count, 3)

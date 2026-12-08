@@ -6,11 +6,12 @@ import io
 import unittest
 from pathlib import Path
 
+from installcase import scratch
+from test_sdlc import COMPONENT, REQS, build, codes, edit
+
 from crewkit import sdlc
 from crewkit.sdlc.__main__ import main as cli
 from crewkit.sdlc.doc import Doc
-from installcase import scratch
-from test_sdlc import COMPONENT, REQS, build, codes, edit
 
 
 class ReviewRound1(unittest.TestCase):

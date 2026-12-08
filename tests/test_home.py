@@ -5,8 +5,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import home, manage
 from installcase import git
+
+from crewkit import home, manage
 
 # Local repositories stand in for GitHub here; git refuses file:// submodules unless told to.
 GIT_ENV = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always",

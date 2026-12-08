@@ -122,10 +122,10 @@ def structural(root: Path, terms: Terms | None = None, allow: Terms | None = Non
     files = [f for f in _files(Path(root), terms or []) if f[0] != ALLOW]  # its own entries would mark it used
     for label, n, text in _lines(Path(root), files):
         # lists, not generators, so every allow line that matches is marked used
-        if any([m.group(1).lower() not in HOME_OK and not allowed(m.group(0)) for m in HOME.finditer(text)]):
+        if any(m.group(1).lower() not in HOME_OK and not allowed(m.group(0)) for m in HOME.finditer(text)):
             hits.append(Hit(label, n, "home path"))
-        if any([not (EMAIL_OK.search(m.group(2)) or NOREPLY.fullmatch(m.group(1)) or allowed(m.group(0)))
-                for m in EMAIL.finditer(text)]):
+        if any(not (EMAIL_OK.search(m.group(2)) or NOREPLY.fullmatch(m.group(1)) or allowed(m.group(0)))
+                for m in EMAIL.finditer(text)):
             hits.append(Hit(label, n, "email"))
     return hits
 

@@ -36,6 +36,8 @@ from pathlib import Path
 
 import yaml
 
+from crewkit import rebuild
+
 STATES = ("open", "answered", "deferred")
 HEADER = ("# What the crew still wants to know from you, beside what each answer would fill. Nothing the crew writes for\n"
           "# you reads these; an answer counts once the crew files it, and the question moves to the archive.\n")
@@ -58,7 +60,7 @@ class Store:
     header: str = HEADER
 
     @classmethod
-    def of(cls, ws: Path, layout: dict) -> "Store":
+    def of(cls, ws: Path, layout: dict) -> Store:
         cfg = layout.get("questions") or {}
         paths = layout.get("paths") or {}
         if not cfg.get("store"):
@@ -96,7 +98,7 @@ class Store:
         try:
             parsed, old = yaml.safe_load(after) or {}, yaml.safe_load(before) or {}
         except yaml.YAMLError as e:
-            raise Refused(f"{self.path.name} would not parse after the change ({e}); nothing written")
+            raise Refused(f"{self.path.name} would not parse after the change ({e}); nothing written") from None
         rest = lambda d: {k: v for k, v in d.items() if k != "questions"}
         if (parsed.get("questions") or []) != qs or rest(parsed) != rest(old):
             raise Refused(f"{self.path.name} would change outside `questions:`; nothing written")
@@ -280,8 +282,6 @@ def main(argv: list[str], store_of, prog: str = "<crew> questions") -> int:
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     """`<crew> questions`: the questions in the store the layout's `questions:` names, and the words its `commands:` add,
     each `function(argv, ws_of) -> int` (a crew's own `questions check`, say)."""
-    from crewkit import rebuild
-
     spec = rebuild.crew_spec(root, prog)
     own = rebuild.commands_of(spec.layout.data.get("questions"))
     words = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] != "--ws")]

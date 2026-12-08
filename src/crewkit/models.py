@@ -19,9 +19,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+
+from crewkit import schema
 
 TIERS = ("deep", "standard", "light")
 
@@ -276,8 +278,6 @@ def main(argv=None) -> int:
 
 
 def _config(root: Path) -> dict:
-    from crewkit import schema
-
     found = sorted(root.glob("src/*/config/models.yaml"))
     if not found:
         raise ValueError(f"{root}: no src/<package>/config/models.yaml")

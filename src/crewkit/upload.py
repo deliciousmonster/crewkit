@@ -11,10 +11,11 @@ import shutil
 import sys
 from pathlib import Path
 
+from crewkit.home import crew_name
+from crewkit.spec import cache_dir as base
+
 
 def cache_dir(crew: str) -> Path:
-    from crewkit.spec import cache_dir as base
-
     return base() / crew / "upload"
 
 
@@ -40,8 +41,6 @@ def clear(crew: str, name: str) -> None:
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    from crewkit.home import crew_name
-
     crew = crew_name(Path(root)) or Path(root).name
     if len(argv) == 3 and argv[0] == "stage":
         print(stage(crew, argv[1], argv[2]))

@@ -15,7 +15,7 @@ import dataclasses
 import errno
 import os
 from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
 Backend = Literal["plan", "api"]
 Route = str  # a name in crewkit.routes.REGISTRY
-ROUTES = tuple(routes.REGISTRY)
 
 ALLOWED_ENV = ("HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "TZ")
 FORBIDDEN_PREFIXES = ("ANTHROPIC_", "CLAUDE", "AWS_", "CLOUD_ML_", "GOOGLE_", "GCLOUD_", "VERTEX_", "AZURE_")
@@ -238,10 +237,8 @@ async def _close(client: ClaudeSDKClient, *, interrupt: bool) -> None:
     steps = (client.interrupt, client.disconnect) if interrupt else (client.disconnect,)
     for step in steps:
         with anyio.move_on_after(CLOSE_BOUND_S, shield=True):
-            try:
+            with suppress(ClaudeSDKError, OSError):
                 await step()
-            except (ClaudeSDKError, OSError):
-                pass
 
 
 def _child_env(options: ClaudeAgentOptions, key: str | None, gateway: dict[str, str]) -> dict[str, str]:

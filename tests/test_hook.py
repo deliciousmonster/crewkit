@@ -45,7 +45,7 @@ class Pre(unittest.TestCase):
 
     def test_a_crews_checks_run_after_crewkits_find_nothing(self):
         seen = []
-        check = lambda event, policy: seen.append(event["tool_name"]) or "the crew says no"  # noqa: E731
+        check = lambda event, policy: seen.append(event["tool_name"]) or "the crew says no"
         self.assertIn("never-list", hook.pre(bash("rm -rf x", agent_type="x-engineer"), POLICY, [check]))
         self.assertEqual(seen, [])
         self.assertEqual(hook.pre(bash("ls"), POLICY, [check]), "the crew says no")
@@ -76,7 +76,7 @@ class Stop(unittest.TestCase):
         return str(path)
 
     def test_a_gated_role_goes_back_when_it_edited_after_its_last_passing_gate(self):
-        edits = lambda name, given, policy: name == "Edit"  # noqa: E731
+        edits = lambda name, given, policy: name == "Edit"
         with tempfile.TemporaryDirectory() as d:
             event = {"agent_type": "x-engineer", "agent_transcript_path": self.transcript(
                 d, ("Bash", {"command": "x gates"}, False), ("Edit", {"file_path": "a.py"}, False))}

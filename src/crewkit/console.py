@@ -38,8 +38,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
+from crewkit import schema
 from crewkit.guard import above
+from crewkit.install import crew_config
+from crewkit.layout import based
 from crewkit.sdlc import ANSWER_STATES
+from crewkit.spec import InstallError, config_dir, load_spec
 
 PORT, PORTS_TRIED = 3000, 20  # the default port, and how many from it to try when it's taken
 PROVIDER_TIMEOUT = 30  # seconds a provider may take to print its JSON
@@ -142,16 +146,16 @@ class Console:
             done = subprocess.run(self.argv(spec["command"]), cwd=self.ws, capture_output=True, text=True,
                                   timeout=PROVIDER_TIMEOUT, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
-            raise ConsoleError(f"provider `{name}` ran past {PROVIDER_TIMEOUT}s", 504)
+            raise ConsoleError(f"provider `{name}` ran past {PROVIDER_TIMEOUT}s", 504) from None
         except OSError as e:
-            raise ConsoleError(f"provider `{name}` did not start: {e}", 502)
+            raise ConsoleError(f"provider `{name}` did not start: {e}", 502) from None
         if done.returncode != 0:
             tail = (done.stderr or done.stdout).strip().splitlines()[-5:]
             raise ConsoleError(f"provider `{name}` exited {done.returncode}: " + " / ".join(tail), 502)
         try:
             return json.loads(done.stdout)
         except json.JSONDecodeError as e:
-            raise ConsoleError(f"provider `{name}` printed something other than JSON ({e})", 502)
+            raise ConsoleError(f"provider `{name}` printed something other than JSON ({e})", 502) from None
 
     def view(self, ident: str) -> dict:
         v = self._find("views", ident)
@@ -192,7 +196,7 @@ class Console:
             done = subprocess.run(argv, cwd=self.ws, input=words, capture_output=True, text=True,
                                   timeout=PROVIDER_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as e:
-            raise ConsoleError(f"the answer was not saved: {e}", 502)
+            raise ConsoleError(f"the answer was not saved: {e}", 502) from None
         finally:
             self._busy.release()
         if done.returncode != 0:
@@ -343,8 +347,6 @@ class Hub:
 
 
 def registry_path() -> Path:
-    from crewkit.spec import config_dir
-
     return Path(os.environ.get(REGISTRY_ENV) or config_dir("crewkit") / "console.yaml")
 
 
@@ -353,7 +355,7 @@ def read_registry(path: Path | None = None) -> dict:
     try:
         data = yaml.safe_load(path.read_text()) if path.is_file() else {}
     except yaml.YAMLError as e:
-        raise ConsoleError(f"{path} does not parse: {e}")
+        raise ConsoleError(f"{path} does not parse: {e}") from None
     data = data if isinstance(data, dict) else {}
     data["workspaces"] = [w for w in data.get("workspaces") or [] if isinstance(w, dict) and w.get("ws")]
     return data
@@ -409,7 +411,7 @@ def hub_of(data: dict, runners: dict | None = None) -> Hub:
     """A Hub over every registered workspace. `runners` maps a crew's command to the argv that runs it; one not
     given is the command on PATH, else `uv run --project <root> <command>`."""
     hub = Hub(token_of(data))
-    for slug, w in zip(slugs(data), data["workspaces"]):
+    for slug, w in zip(slugs(data), data["workspaces"], strict=True):
         name, crew, ws = str(w.get("name") or slug), str(w.get("crew") or ""), str(w["ws"])
         try:
             ui, paths = load(Path(w.get("root") or ""))
@@ -534,7 +536,7 @@ def handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
             try:
                 data = json.loads(self.body or b"{}")
             except json.JSONDecodeError:
-                raise ConsoleError("the request body is not JSON")
+                raise ConsoleError("the request body is not JSON") from None
             if not isinstance(data, dict):
                 raise ConsoleError("the request body is not a JSON object")
             return data
@@ -545,6 +547,7 @@ def handler(hub: Hub) -> type[BaseHTTPRequestHandler]:
                 return self._json(413, {"error": "the request is too large"})
             self.body = self.rfile.read(length) if length else b""
             self._route("POST")
+            return None
 
     return Handler
 
@@ -581,22 +584,17 @@ def runner_for(prog: str) -> list | None:
 def load(root: Path) -> tuple[dict, dict]:
     """(ui.yaml, layout.yaml's paths) of the crew at `root`; ConsoleError when it declares no console or its
     ui.yaml breaks the schema."""
-    from crewkit import schema
-    from crewkit.install import crew_config
-    from crewkit.spec import InstallError, load_spec
-
     try:
         config = crew_config(load_spec(Path(root)))
     except InstallError as e:
-        raise ConsoleError(f"the crew isn't installed at {root} any more ({e})")
+        raise ConsoleError(f"the crew isn't installed at {root} any more ({e})") from None
     if config is None or not (config / "ui.yaml").is_file():
         raise ConsoleError(f"the crew at {root} declares no console (config/ui.yaml); docs/console.md has the format")
     try:
         ui = yaml.safe_load((config / "ui.yaml").read_text()) or {}
         layout = yaml.safe_load((config / "layout.yaml").read_text()) if (config / "layout.yaml").is_file() else {}
     except yaml.YAMLError as e:
-        raise ConsoleError(f"ui.yaml or layout.yaml does not parse: {e}")
-    from crewkit.layout import based
+        raise ConsoleError(f"ui.yaml or layout.yaml does not parse: {e}") from None
 
     raw = (layout or {}).get("paths") or {}
     paths = based(layout if isinstance(layout, dict) else {})["paths"] if isinstance(raw, dict) else {}
@@ -651,14 +649,14 @@ def main_all(argv: list | None = None) -> int:
 
 
 def _list(data: dict) -> int:
-    for slug, w in zip(slugs(data), data["workspaces"]):
+    for slug, w in zip(slugs(data), data["workspaces"], strict=True):
         print(f"{slug}: {w.get('name')} ({w.get('crew')}) {w['ws']}")
     print(f"{len(data['workspaces'])} workspace(s) in {registry_path()}")
     return 0
 
 
 def _remove(data: dict, which: str) -> int:
-    keep = [(s, w) for s, w in zip(slugs(data), data["workspaces"])
+    keep = [(s, w) for s, w in zip(slugs(data), data["workspaces"], strict=True)
             if which not in (s, w.get("name"), w["ws"]) and Path(which).expanduser().resolve() != Path(w["ws"]).resolve()]
     if len(keep) == len(data["workspaces"]):
         print(f"console: no workspace `{which}` on the list", file=sys.stderr)

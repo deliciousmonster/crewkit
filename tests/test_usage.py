@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest import mock
 
 import usagecase as uc
+from usagecase import typed
 
 from crewkit import usage
-from usagecase import typed
 
 
 def call(mid, model="claude-opus-5-5", inp=10, w1h=0, w5m=0, read=0, out=0, speed="standard", blocks=1, tool=None):
@@ -65,8 +65,7 @@ class Report(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.s = self.d / "sess.jsonl"
-        rows = [typed("hello")] + call("l0", inp=5) + [typed("<command-name>/other</command-name>")] \
-            + call("l1", inp=1000, out=100, tool="tu1", blocks=2) + call("l2", inp=2000, out=50)
+        rows = [typed("hello"), *call("l0", inp=5), typed("<command-name>/other</command-name>"), *call("l1", inp=1000, out=100, tool="tu1", blocks=2), *call("l2", inp=2000, out=50)]
         self.s.write_text("\n".join(json.dumps(r) for r in rows))
         sub = self.d / "sess" / "subagents"
         sub.mkdir(parents=True)
@@ -147,7 +146,7 @@ class IdLess(Scratch):
     def test_r2b_thirty_agents_of_idless_calls_all_count(self):
         s = self.d / "s.jsonl"
         tools = [f"tu{i}" for i in range(30)]
-        s.write_text(uc.dump([uc.typed("/example")] + uc.call("m0", 1, tools=tools)))
+        s.write_text(uc.dump([uc.typed("/example"), *uc.call("m0", 1, tools=tools)]))
         sub = s.with_suffix("") / "subagents"
         sub.mkdir(parents=True)
         row = {"type": "assistant", "message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 7}, "content": []}}
@@ -180,7 +179,7 @@ class Contract(Scratch):
     def setUp(self):
         super().setUp()
         self.s = self.d / "s.jsonl"
-        self.s.write_text(uc.dump([uc.typed("one")] + uc.call("t1", 100) + [uc.typed("two")] + uc.call("t2", 200, tools=["tuG"])))
+        self.s.write_text(uc.dump([uc.typed("one"), *uc.call("t1", 100), uc.typed("two"), *uc.call("t2", 200, tools=["tuG"])]))
         sub = self.s.with_suffix("") / "subagents"
         sub.mkdir(parents=True)
         (sub / "agent-G.meta.json").write_text(json.dumps({"toolUseId": "tuG", "description": "fork", "isFork": True}))
@@ -209,7 +208,7 @@ class Contract(Scratch):
     def test_r6_by_key_agrees_with_the_cycle_line(self):
         s = self.d / "p.jsonl"
         calls = [uc.priced_call(i, c) for i, c in enumerate(uc.PRICED)]
-        s.write_text(uc.dump([uc.typed("/example")] + uc.call("m0", 0, tools=["tu0", "tu1"]) ))
+        s.write_text(uc.dump([uc.typed("/example"), *uc.call("m0", 0, tools=["tu0", "tu1"])] ))
         sub = s.with_suffix("") / "subagents"
         sub.mkdir(parents=True)
         # One call, then nine: the grouping in which 0.14.1's rounded float sum prints $0.41.

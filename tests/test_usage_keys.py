@@ -8,9 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from crewkit import usage as ck
-
 from crewkit import app
+from crewkit import usage as ck
 
 ROOT = Path(__file__).resolve().parents[1] / "examples" / "examplecrew"
 cli = None
@@ -105,11 +104,11 @@ class Usage(unittest.TestCase):
         self.assertNotEqual(invoke(cli, "--dir", self.repo, "--line", "--session", "../s0")[0], 0)
 
     def test_key_narrows_the_tickets_to_one_team(self):
-        code, out = invoke(cli, "--dir", self.repo, "--key", r"ABC-\d{2}\b", "--json")
+        _code, out = invoke(cli, "--dir", self.repo, "--key", r"ABC-\d{2}\b", "--json")
         self.assertEqual(list(json.loads("\n".join(out))["tickets"]), ["ABC-22"])
 
     def test_since_leaves_out_older_sessions(self):
-        code, out = invoke(cli, "--dir", self.repo, "--since", "2999-01-01", "--json")
+        _code, out = invoke(cli, "--dir", self.repo, "--since", "2999-01-01", "--json")
         self.assertEqual(json.loads("\n".join(out))["tickets"], {})
 
 

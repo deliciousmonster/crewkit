@@ -10,7 +10,7 @@ AGENT_TOKENS = {"A": 3100, "B": 5500, "F": 771, "N1": 22, "N2": 22}  # F: the pr
 TOKENS = LEAD_TOKENS + sum(AGENT_TOKENS.values())  # 10,075
 NANOS = 3_600_000 + 14_000_000 + 30_000_000 + 4_204_000 + 240_000  # 52,044,000
 LINE = "Tokens this cycle: 10.1k · API price: $0.05"
-SEP = " "
+SEP = "\u2028"
 
 
 def call(mid, inp, out=0, *, tools=(), text="t", rows=1, model="claude-opus-5-5", uuid=True):
@@ -40,12 +40,7 @@ def dump(rows) -> str:
 
 
 def lead_rows(skill="example"):
-    return ([typed("hello")] + call("mP0", 1)
-            + [typed(f"<command-name>/{skill}</command-name>")] + call("m1a", 1000, tools=["tuZ"])
-            + [typed(f"/{skill} go")]
-            + call("mL1", 100, 10, tools=["tuA", "tuF", "tuN1", "tuN2"], rows=3)
-            + call("mL2", 200, 20, text=f"a{SEP}b")
-            + call("mL3", 300, 30, text="done"))
+    return ([typed("hello"), *call("mP0", 1), typed(f"<command-name>/{skill}</command-name>"), *call("m1a", 1000, tools=["tuZ"]), typed(f"/{skill} go"), *call("mL1", 100, 10, tools=["tuA", "tuF", "tuN1", "tuN2"], rows=3), *call("mL2", 200, 20, text=f"a{SEP}b"), *call("mL3", 300, 30, text="done")])
 
 
 def agents():

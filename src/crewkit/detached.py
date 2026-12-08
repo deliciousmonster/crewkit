@@ -76,12 +76,12 @@ def _tmux(words: list) -> str | None:
     cmd: list[str] = []
     for w in rest:
         if w in (";", "\\;"):
-            cmds, cmd = cmds + [cmd], []
+            cmds, cmd = [*cmds, cmd], []
         else:
             cmd.append(w)
     for c in [*cmds, cmd]:
         flags = "".join(_letters(w, "cefFnstxy") for w in c[1:])
-        if c[:1] in (["new"], ["new-session"]) and "d" in flags or \
+        if (c[:1] in (["new"], ["new-session"]) and "d" in flags) or \
                 c[:1] in (["neww"], ["new-window"], ["splitw"], ["split-window"]):
             return f"`tmux {c[0]}` starts work in the tmux server, which outlives the call"
     return None

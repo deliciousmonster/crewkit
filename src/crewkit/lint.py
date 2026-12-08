@@ -2,6 +2,9 @@
 import re
 from pathlib import Path
 
+from crewkit.agents import tool_names
+from crewkit.guard import held
+
 ALIAS = [
     (re.compile(r"`[\w.-]+` below is `"), "names a command alias; write the command out each time"),
     (re.compile(r"^\s*[A-Za-z_]\w*=([\"'])[^\"']*\s[^\"']*\1\s*$"), "keeps a multi-word command in a variable"),
@@ -37,17 +40,18 @@ STOP = re.compile(r"^\s*$|^\s*(?:[-*+]|\d+\.)\s|^#|^\*\*[^*]+:\*\*")
 def flow_tools(text: str) -> tuple[dict, list]:
     """({scope: [tool, ...]}, problems) for a flow's `**Tools:**` declarations. The scope is None for an
     unscoped line, or a role's name; a problem is (line number, why). No declaration gives ({}, [])."""
-    lines, found, problems = text.splitlines(), {}, []
+    lines, problems = text.splitlines(), []
+    found: dict[str | None, list[str]] = {}
     for i, line in enumerate(lines):
         m = TOOLS_LINE.match(line.strip())
         if not m:
             continue
-        body = [m.group(2)]
-        for more in lines[i + 1:]:
-            if STOP.match(more):
+        more = [m.group(2)]
+        for nxt in lines[i + 1:]:
+            if STOP.match(nxt):
                 break
-            body.append(more)
-        body = " ".join(body)
+            more.append(nxt)
+        body = " ".join(more)
         names = re.findall(r"`([^`]+)`", body)
         if not names and not re.match(r"\s*none\b", body, re.I):
             problems.append((i + 1, "a **Tools:** line names no tool in backticks and does not say none"))
@@ -63,9 +67,6 @@ def check_flow_tools(tools: dict, flows: dict, roles: list | None = None) -> lis
     `<role>: <flow file>: <tool> is not among the role's tools (...)`, plus each flow that is missing, declares
     nothing, or scopes a line to a role not in `roles`. `flows` maps a role to its flow files (paths); `roles`
     is every role the crew has (default: the roles in `flows`). Empty when every flow is covered."""
-    from crewkit.agents import tool_names
-    from crewkit.guard import held
-
     known = set(roles if roles is not None else flows)
     out = []
     for role, paths in flows.items():

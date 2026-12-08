@@ -23,9 +23,13 @@ A crew calls `report` for a window of the Lead's session (the last turn, every t
 command such as /other), `line` for the one line a cycle ends with, and `by_key` to total the subagents
 whose label names a key, such as a ticket (`Build: ABC-123`).
 """
+import itertools
 import json
 import re
+from datetime import date, datetime
 from pathlib import Path
+
+import yaml
 
 # USD per million tokens: (input, output, cache read). Cache writes are input x 1.25 for the 5-minute TTL
 # and x 2 for the 1-hour TTL. Anthropic's first-party rates, as the claude-api skill cached them on
@@ -51,7 +55,7 @@ SESSION_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 def family(model: str) -> str | None:
     """The PRICES key for a model id, matched on the longest prefix so a dated id finds its family."""
     model = (model or "").removeprefix("anthropic.")
-    hits = [k for k in PRICES if model == k or model.startswith(k + "-") or model.startswith(k + "@")]
+    hits = [k for k in PRICES if model == k or model.startswith((k + "-", k + "@"))]
     return max(hits, key=len) if hits else None
 
 
@@ -69,8 +73,8 @@ def price(model: str, u: dict) -> float | None:
         w5m += writes - w1h - w5m
     inp, cached, o = (int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "output_tokens"))
     usd = (inp * base_in + w5m * base_in * WRITE_5M + w1h * base_in * WRITE_1H + cached * read + o * out) / 1e6
-    over, mult = LONG.get(family(model), (None, 1.0))
-    if over is not None and inp + w5m + w1h + cached > over:
+    over, mult = LONG.get(family(model) or "", (0, 1.0))
+    if over and inp + w5m + w1h + cached > over:
         usd *= mult
     return usd * (FAST if u.get("speed") == "fast" else 1.0)
 
@@ -159,11 +163,10 @@ def prompt(r: dict) -> str | None:
     return c
 
 
-def _result_text(b: dict) -> str:
+def result_text(b: dict) -> str:
+    """A tool result block's text, whether its content is a string or a list of text parts."""
     c = b.get("content")
-    if isinstance(c, list):
-        return " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-    return str(c or "")
+    return c if isinstance(c, str) else " ".join(x.get("text") or "" for x in c or [] if isinstance(x, dict))
 
 
 def _hint(inp: dict) -> str:
@@ -208,7 +211,7 @@ def walk(rs: list, top: int = 5, *, seen: set | None = None, where: str = "", at
         elif r.get("type") == "user" and isinstance(m.get("content"), list):
             for b in m["content"]:
                 if isinstance(b, dict) and b.get("type") == "tool_result":
-                    results.append((len(_result_text(b)), names.get(b.get("tool_use_id"), "?")))
+                    results.append((len(result_text(b)), names.get(b.get("tool_use_id"), "?")))
     results.sort(reverse=True)
     calls, models = acc.get("calls", []), acc.get("models", {})
     n = sum(models.values())
@@ -244,7 +247,7 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
     pairs = rows_at(session)
     rs, offsets = [r for _, r in pairs], [o for o, _ in pairs]
     starts = [i for i, r in enumerate(rs) if prompt(r) is not None] or [0]
-    bounds = list(zip(starts, starts[1:] + [len(rs)]))
+    bounds = list(itertools.pairwise([*starts, len(rs)]))
     if turn == "cycle":
         cmd = (command or "").lstrip("/")
         runs = [i for i in starts if cmd and starts_cycle(prompt(rs[i]) or "", cmd)]
@@ -254,7 +257,8 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
     subdir = Path(session).with_suffix("") / "subagents"
     found = sorted(subdir.glob("agent-*.meta.json")) if subdir.exists() else []
     metas = {p.name[len("agent-"):-len(".meta.json")]: m for p in found if (m := meta(p)) is not None}
-    turns, seen = [], set()
+    turns: list[dict] = []
+    seen: set = set()
     for a, b in pick:
         chunk = rs[a:b]
         lead = walk(chunk, top, seen=seen, where=Path(session).name, at=offsets[a:b])
@@ -275,7 +279,7 @@ def report(session: Path, turn: str = "last", top: int = 5, command: str | None 
                       "lead": {**lead, "added": added, "budget": lb, "over": bool(lb and added > lb)},
                       "agents": agents})
     every = [t["lead"] for t in turns] + [a for t in turns for a in t["agents"]]
-    total = {k: sum(x[k] for x in every) for k in ("tokens", "output", "cached", "unpriced")}
+    total: dict = {k: sum(x[k] for x in every) for k in ("tokens", "output", "cached", "unpriced")}
     n = sum(x["nanos"] for x in every)
     total.update({"usd": cycle_usd(n), "nanos": n,
                   "lead": sum(t["lead"]["tokens"] for t in turns),
@@ -339,7 +343,7 @@ def text(rep: dict, label: str = "this cycle") -> str:
                        f"{usd_text(a['usd'])}" + (f"  OVER budget {k(a['budget'])}" if a["over"] else ""))
             for x in a["top"]:
                 out.append(f"      {x['chars']:>8,} chars  {x['tool']}")
-    return "\n".join(out + ["", line(rep, label)])
+    return "\n".join([*out, "", line(rep, label)])
 
 
 # ---- `<crew> usage`: the same report for any crew, its command and budgets from its spec -----------------------------
@@ -356,9 +360,7 @@ def folder_of(start: Path) -> Path:
 
 def keyed(folder: Path, since=None, key: str = TICKET) -> dict:
     """Per-key rows (a ticket, by the labels of the agents spawned for it) and the totals across a folder's sessions."""
-    from datetime import date as _date
-
-    found = [s for s in sessions(folder) if not since or _date.fromtimestamp(s.stat().st_mtime) >= since]
+    found = [s for s in sessions(folder) if not since or date.fromtimestamp(s.stat().st_mtime) >= since]
     reps = [report(s, "all", top=0) for s in found]
     rows = by_key(reps, pattern=key)
     every = {"tokens": sum(r["total"]["tokens"] for r in reps), "nanos": sum(r["total"]["nanos"] for r in reps),
@@ -400,11 +402,6 @@ each role's budget, the key pattern (`key:`) and what a bare call prints (`defau
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
-    import json as _json
-    from datetime import date as _date
-
-    import yaml
-
     spec = yaml.safe_load((Path(root) / "crew.spec.yaml").read_text()) or {}
     cfg = spec.get("usage") or {}
     command = str(cfg.get("command") or f"/{spec.get('skill') or spec.get('name')}")
@@ -416,17 +413,16 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     where = opt("--ws") or opt("--dir")
     if opt("--ticket") or "--keys" in argv or opt("--key") or opt("--since") or (
             cfg.get("default") == "keys" and not ({"--line", "--turn", "--session", "--save"} & set(argv))):
-        from datetime import datetime as _dt
-
-        since = _dt.strptime(opt("--since"), "%Y-%m-%d").date() if opt("--since") else None
+        since = datetime.strptime(opt("--since"), "%Y-%m-%d").date() if opt("--since") else None
         data = keyed(folder_of(Path(where or ".")), since, str(opt("--key") or cfg.get("key") or TICKET))
         if opt("--ticket"):
             row = data["tickets"].get(opt("--ticket"))
-            print(_json.dumps({opt("--ticket"): row}, indent=1) if "--json" in argv else key_line(opt("--ticket"), row))
+            print(json.dumps({opt("--ticket"): row}, indent=1) if "--json" in argv else key_line(opt("--ticket"), row))
         else:
-            print(_json.dumps(data, indent=1) if "--json" in argv else key_table(data))
+            print(json.dumps(data, indent=1) if "--json" in argv else key_table(data))
         return 0
-    from crewkit import rebuild
+
+    from crewkit import rebuild  # here, not at the top: the guard hook imports this module on every tool call
 
     try:
         ws = rebuild.crew_spec(root, prog).root_of(where)
@@ -446,10 +442,10 @@ def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
     rep = report(found[-1], opt("--turn", "cycle" if "--line" in argv else "last"), int(opt("--top", 5)), command=command,
                  budgets={str(k): int(v) for k, v in (cfg.get("budgets") or {}).items()})
     if "--save" in argv:
-        out = ws / "evidence" / f"{_date.today():%Y-%m-%d}" / "usage.jsonl"
+        out = ws / "evidence" / f"{date.today():%Y-%m-%d}" / "usage.jsonl"
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("a", encoding="utf-8") as f:
             for t in rep["turns"]:
-                f.write(_json.dumps({"session": rep["session"], **t}, ensure_ascii=False) + "\n")
-    print(_json.dumps(rep, indent=1) if "--json" in argv else line(rep) if "--line" in argv else text(rep))
+                f.write(json.dumps({"session": rep["session"], **t}, ensure_ascii=False) + "\n")
+    print(json.dumps(rep, indent=1) if "--json" in argv else line(rep) if "--line" in argv else text(rep))
     return 0

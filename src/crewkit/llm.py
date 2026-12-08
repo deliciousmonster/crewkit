@@ -7,6 +7,9 @@ the key when one is set or filed, and the plan otherwise. Unset, the backend the
 import os
 from pathlib import Path
 
+from crewkit import home
+from crewkit import models as refs
+
 BACKENDS = ("auto", "api", "plan")
 
 
@@ -28,7 +31,6 @@ def asked_backend() -> str | None:
     neither, which means `auto`."""
     if os.environ.get("CREW_LLM_BACKEND"):
         return os.environ["CREW_LLM_BACKEND"]
-    from crewkit import home
 
     return home.load().get("backend")
 
@@ -43,8 +45,6 @@ def backend(key_file: Path | None = None) -> str:
 def llm(models: dict, tier: str, key_file: Path | None = None):
     """The CrewAI LLM for a tier or a model reference. A Claude model bills the backend (plan through `claude -p`, or
     the Anthropic key); a model at another provider bills that provider's key, through LiteLLM."""
-    from crewkit import models as refs
-
     runtime = models["runtimes"]["crewai"]
     choice = refs.resolve(models, tier, runtime["provider"])
     if choice.provider != "anthropic":

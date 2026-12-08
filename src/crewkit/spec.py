@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -150,7 +151,7 @@ def find_root(start: Path) -> Path:
     raise InstallError(f"no [tool.crewkit] pyproject.toml at or above {start}; run from the crew clone or pass --root")
 
 
-def resolve_crew_path(crew: str, skill_dir: Path | None = None, env: dict | None = None) -> Path | None:
+def resolve_crew_path(crew: str, skill_dir: Path | None = None, env: Mapping[str, str] | None = None) -> Path | None:
     """What a SKILL.md does, in order: $<CREW>_HOME, ~/.config/<crew>/crew-path, then two levels up
     from the real path of the skill's own directory (<crew>/skills/<name>)."""
     env = os.environ if env is None else env

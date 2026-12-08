@@ -4,13 +4,16 @@
 # `crewkit tool check` (and every crew's contract test) holds the link both ways: each command the spec names is
 # taught somewhere in skills/, and each `<crew> <word>` the skills teach is a command.
 import argparse
+import itertools
 import re
 import sys
 from pathlib import Path
 
 import yaml
 
-from crewkit import app, crewspec
+from crewkit import app, crewspec, generate
+from crewkit.generate import commands_of
+from crewkit.onboard import set_text
 
 NARRATIVE = ("skills", "knowledge")
 WORD = r"[a-z][a-z0-9_-]*"
@@ -22,8 +25,6 @@ def _spec(root: Path) -> dict:
 
 def commands(spec: dict) -> dict[str, str]:
     """Every word `<crew> <word>` runs: crewkit's own, then the spec's."""
-    from crewkit.generate import commands_of
-
     return app.table(commands_of(spec, crewspec.package(spec["name"])))
 
 
@@ -88,7 +89,7 @@ if __name__ == "__main__":
 '''
 
 
-def test_text(name: str, pkg: str, module: str) -> str:
+def test_text(name: str, module: str) -> str:
     return f'''"""`{name}`: the tool `crewkit tool add` started; replace this with what it must do."""
 import tempfile
 import unittest
@@ -115,8 +116,6 @@ def narrative_text(prog: str, name: str, usage: str) -> str:
 
 def spec_text(text: str, name: str, module: str) -> str:
     """crew.spec.yaml with `cli.commands.<name>: <module>` added, every comment kept."""
-    from crewkit.onboard import set_text
-
     return set_text(text, f"cli.commands.{name}", module)
 
 
@@ -137,7 +136,7 @@ def files_rule_text(text: str, glob: str, by: str) -> str:
         if lines[i].startswith(ind + "- "):
             starts.append(i)
         i += 1
-    bounds = list(zip(starts, starts[1:] + [i]))
+    bounds = list(itertools.pairwise([*starts, i]))
     at = next((a for a, b in bounds if "kind: junk" not in "\n".join(lines[a:b])), i)
     q = lambda v: '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
     if lines[starts[0]].lstrip().startswith("- {"):
@@ -158,10 +157,10 @@ def add(root: Path, answers: dict, check: bool = False) -> list[str]:
     module = f"{pkg}.tools.{name.replace('-', '_')}"
     if name in commands(spec):
         raise ValueError(f"`{prog} {name}` is already a command")
+    writes = None if answers.get("writes") in (None, "", "none") else str(answers["writes"])
     files = {
-        Path("src") / pkg / "tools" / f"{name.replace('-', '_')}.py": module_text(name, prog, answers["purpose"],
-                                                                                    None if answers.get("writes") in (None, "", "none") else answers["writes"]),
-        Path("tests") / f"test_{name.replace('-', '_')}.py": test_text(name, pkg, module),
+        Path("src") / pkg / "tools" / f"{name.replace('-', '_')}.py": module_text(name, prog, answers["purpose"], writes),
+        Path("tests") / f"test_{name.replace('-', '_')}.py": test_text(name, module),
     }
     init = Path("src") / pkg / "tools" / "__init__.py"
     if not (root / init).exists():
@@ -173,26 +172,13 @@ def add(root: Path, answers: dict, check: bool = False) -> list[str]:
     if not flow.is_file():
         raise FileNotFoundError(f"{answers['flow']}: no such skill file")
     text = spec_text(spec_path.read_text(), name, module)
-    writes = answers.get("writes")
-    writes = None if writes in (None, "", "none") else str(writes)
     if writes:
         text = files_rule_text(text, writes, f"`{prog} {name}`, taught in {answers['flow']}: "
                                + str(answers["purpose"]).rstrip("."))
-    from crewkit import generate
 
-    generate.files(text, root)  # the new spec must generate before anything is written
-    done = [str(r) for r in files] + ["crew.spec.yaml", str(answers["flow"])]
-    if check:
-        return done
-    for rel, body in files.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(body)
-    spec_path.write_text(text)
-    flow.write_text(flow.read_text().rstrip("\n") + "\n" + narrative_text(prog, name, answers["usage"]))
-    code, lines = generate.generate(root, check=False)
-    if code:
-        raise RuntimeError("\n".join(lines))
-    return done + [line for line in lines if line.startswith("wrote ")]
+    return generate.grow(root, text, {**{root / rel: body for rel, body in files.items()},
+                                      flow: flow.read_text().rstrip("\n") + "\n" + narrative_text(prog, name, answers["usage"])},
+                         check)
 
 
 def main(argv: list[str] | None = None) -> int:

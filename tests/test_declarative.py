@@ -5,16 +5,14 @@ import json
 import os
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 import yaml
+from installcase import git
 
 from crewkit import credentials, crewspec, guard, knowledge, new
-from installcase import git
 from tests.test_factory import Crew
-
-
 
 
 def repo(path: Path) -> Path:

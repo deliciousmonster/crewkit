@@ -23,8 +23,8 @@ from datetime import datetime
 from pathlib import Path
 
 from crewkit import shell, stopline, usage
-from crewkit.guard import above
 from crewkit.agents import QUIET_MINUTES, WAKE_CRON
+from crewkit.guard import above
 
 COMMAND = "{crew_path}/.venv/bin/python -I -m crewkit.wake stop {crew} || true"
 ALARM = 3.0
@@ -67,11 +67,6 @@ def _texts(r: dict) -> list[str]:
 def _blocks(r: dict, kind: str) -> list[dict]:
     c = (r.get("message") or {}).get("content")
     return [b for b in c if isinstance(b, dict) and b.get("type") == kind] if isinstance(c, list) else []
-
-
-def _result_text(b: dict) -> str:
-    c = b.get("content")
-    return c if isinstance(c, str) else " ".join(x.get("text") or "" for x in c or [] if isinstance(x, dict))
 
 
 def _launch(res: dict, use: dict, text: str, at: float, sub: Path) -> dict | None:
@@ -140,7 +135,7 @@ class _Scan:
 
     def result(self, r: dict, b: dict) -> None:
         at, res = _when(r) or 0.0, r.get("toolUseResult")
-        use, text = self.uses.get(b.get("tool_use_id")) or {}, _result_text(b)
+        use, text = self.uses.get(b.get("tool_use_id")) or {}, usage.result_text(b)
         if not isinstance(res, dict):
             return
         if task := _launch(res, use, text, at, self.sub):
@@ -310,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         if text:
             sys.stdout.write(text + "\n")
             sys.stdout.flush()
-    except BaseException:  # noqa: BLE001, S110  # a hook that fails says nothing and lets the turn end
+    except BaseException:  # a hook that fails says nothing and lets the turn end
         pass
     return 0
 
