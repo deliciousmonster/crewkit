@@ -1,4 +1,4 @@
-"""Where crewkit and its crews live, and the owner's choices in ~/.config/crewkit/config.json."""
+"""Where the crews live (default ~/crews), and the owner's choices in ~/.config/crewkit/config.json."""
 
 from __future__ import annotations
 
@@ -49,9 +49,7 @@ def clone() -> Path | None:
 
 
 def default_crews() -> Path:
-    """Beside the crewkit clone, so crewkit and each crew are sibling repositories; ~/crewkit without a clone."""
-    root = clone()
-    return root.parent if root else home() / "crewkit"
+    return home() / "crews"
 
 
 def crews_dir() -> Path:
@@ -72,11 +70,9 @@ def crew_name(root: Path) -> str | None:
 
 
 def crews() -> dict[str, Path]:
-    """Every crew in the crews folder, by name; crewkit's own clone is not a crew."""
-    base, own = crews_dir(), clone()
-    own_path = own.resolve() if own else None
-    return {name: d for d in (sorted(base.iterdir()) if base.is_dir() else [])
-            if d.is_dir() and d.resolve() != own_path and (name := crew_name(d))}
+    """Every crew in the crews folder, by name."""
+    base = crews_dir()
+    return {name: d for d in (sorted(base.iterdir()) if base.is_dir() else []) if d.is_dir() and (name := crew_name(d))}
 
 
 SOURCE = re.compile(r"^(?:https://github\.com/|git@github\.com:|github\.com/)?(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)"
@@ -90,19 +86,18 @@ def parse_source(text: str) -> tuple[str, str, str | None]:
     return f"https://github.com/{m['owner']}/{m['repo']}", m["repo"], m["ref"]
 
 
-# The crews folder can be the owner's git repository, crewkit and each crew a pinned submodule, so
-# `git clone --recursive` sets up another machine. It never pushes.
+# The crews folder can be the owner's git repository, each crew a pinned submodule; it never pushes.
 
 HOME_README = """# crewkit home
 
-This folder is your crewkit home: crewkit and each crew you installed or built, each a git submodule pinned at the
-release it runs. It's your own repository; crewkit commits here when a crew is installed, upgraded or created, and
+This folder is your crewkit home: each crew you installed or built, a git submodule pinned at the release it
+runs. It's your own repository; crewkit commits here when a crew is installed, upgraded or created, and
 never pushes it anywhere.
 
 To set up another machine from it, once you've pushed it somewhere private:
 
-    git clone --recursive <this repository> ~/crewkit
-    ~/crewkit/crewkit/install.sh --home ~/crewkit
+    git clone --recursive <this repository> ~/crews
+    curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh -s -- --crews ~/crews
 
 Each crew's environment (its `.venv`) is rebuilt there, never committed.
 """
@@ -136,8 +131,7 @@ def sync(message: str | None = None) -> list[str]:
     base = crews_dir()
     if not is_repo(base):
         return []
-    said, changed, pinned, own = [], [], _pinned(base), clone()
-    folders = {**({"crewkit": own} if own and own.parent.resolve() == base.resolve() else {}), **crews()}
+    said, changed, pinned, folders = [], [], _pinned(base), crews()
     for name, folder in folders.items():
         rel = folder.resolve().relative_to(base.resolve()).as_posix()
         if rel not in pinned:
@@ -184,4 +178,4 @@ def init() -> list[str]:
         said.append(f"{base} is now a git repository: your crewkit home")
     if not (base / "README.md").exists():
         (base / "README.md").write_text(HOME_README)
-    return said + sync("crewkit home: crewkit and its crews, each pinned")
+    return said + sync("crewkit home: its crews, each pinned")

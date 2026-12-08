@@ -86,7 +86,7 @@ def setup(argv: list[str]) -> int:
     if code:
         nexts.append("tell the owner which prerequisites failed above and how to fix each; fix none without their yes")
     if "crews" not in saved:
-        nexts.append(f"ask the owner where crews should live (default {crews}, beside crewkit), then run "
+        nexts.append(f"ask the owner where crews should live (default {crews}), then run "
                      f"`crewkit setup --crews <folder>`")
     if not saved.get("backend"):
         nexts.append("ask the owner how a crew's headless runs should bill: `plan` (their own sign-in to this agent, "
@@ -96,8 +96,8 @@ def setup(argv: list[str]) -> int:
             nexts.append(f"{name} is in the crews folder but not installed; ask the owner whether to "
                          f"install it, then run `crewkit install {folder}` and show them the plan")
     if not repo and "crews" in saved:
-        nexts.append("offer the owner to keep the crews folder as their own git repository, crewkit and each crew a "
-                     "submodule pinned at its release (nothing is pushed anywhere); on their yes run `crewkit home init`")
+        nexts.append("offer the owner to keep the crews folder as their own git repository, each crew a submodule "
+                     "pinned at its release (nothing is pushed anywhere); on their yes run `crewkit home init`")
     nexts.append("tell the owner to restart the agent (or open a new session) so the crewkit skill loads, and that "
                  "they start it with `/crewkit`: `install <owner/repo>` for an existing crew, `new` to "
                  "build one")
@@ -289,7 +289,10 @@ def remove(argv: list[str]) -> int:
 def home_cmd(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="crewkit home", description="The crews folder as the owner's git repository.")
     ap.add_argument("action", choices=("init", "sync"), help="init: make it one; sync: record each crew's commit")
+    ap.add_argument("--crews", type=Path, help="init: the crews folder, saved as crewkit's choice")
     a = ap.parse_args(argv)
+    if a.crews:
+        home.save(crews=str(a.crews.expanduser().resolve()))
     lines = home.init() if a.action == "init" else home.sync()
     if not home.is_repo(home.crews_dir()):
         _say([f"{home.crews_dir()} is not a git repository"], ["run `crewkit home init` on the owner's yes"])

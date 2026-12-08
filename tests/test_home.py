@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import subprocess
 import tempfile
@@ -80,6 +82,21 @@ class HomeRepo(unittest.TestCase):
         self.assertEqual(home.sync(), [])
         self.assertEqual(home.restore(), [])
         self.assertFalse(home.is_repo(self.crews))
+
+
+class CrewsFolder(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.tmp), **GIT_ENV}))
+
+    def test_the_crews_live_in_home_crews_until_the_owner_names_another_folder(self):
+        self.assertEqual(home.crews_dir(), self.tmp / "crews")
+
+    def test_home_init_saves_the_folder_install_sh_asked_for_and_makes_it_a_repository(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(manage.home_cmd(["init", "--crews", str(self.tmp / "work" / "crews")]), 0)
+        self.assertEqual(home.crews_dir(), self.tmp / "work" / "crews")
+        self.assertTrue(home.is_repo(self.tmp / "work" / "crews"))
 
 
 class Upgrade(unittest.TestCase):

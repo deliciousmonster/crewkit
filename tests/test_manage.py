@@ -21,9 +21,6 @@ class Sandbox(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.home), "CREWKIT_BIN": str(self.home / "bin")}))
         os.environ.pop("CREW_LLM_BACKEND", None)
-        # The crews folder defaults to the one beside the crewkit clone running the tests, the developer's own crewkit
-        # home; an install here would commit to it (home.sync). The sandbox's is its own.
-        self.enterContext(mock.patch.object(home, "default_crews", return_value=self.home / "crews"))
 
     def crewkit(self, *argv):
         out, err = io.StringIO(), io.StringIO()

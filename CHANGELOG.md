@@ -4,6 +4,17 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## 0.59.0 (2026-12-08)
+
+- crewkit lives apart from the crews. `install.sh` asks where the crews should live (`--crews <folder>` answers it,
+  default `~/crews`), clones crewkit into `~/.local/share/crewkit`, and saves the folder; `--home` and
+  `$CREWKIT_HOME` are gone. `crewkit home init --crews <folder>` saves the folder and makes it the home repository.
+- The home repository pins the crews only, not crewkit, and the crews folder defaults to `~/crews` rather than the
+  folder crewkit's clone sits in.
+
+Consumers: nothing a crew imports changes. A home repository that pins crewkit as a submodule keeps it until the
+owner removes it (`git rm crewkit`); crewkit no longer records it.
+
 ## 0.58.0 (2026-12-08)
 
 - crewkit runs under Claude Code alone: `crewkit.hosts` (Codex and the Agent Skills folder) is gone, and so is

@@ -26,7 +26,7 @@ use `~/.local/bin/crewkit`, and tell the owner to add `~/.local/bin` to PATH.
 ## /crewkit or /crewkit setup
 
 Run `crewkit setup`. It installs /crewkit for this agent, checks prerequisites, and lists the crews it finds. Then
-follow its `next:` lines: the crews folder (default: beside the crewkit clone), how a crew's headless runs bill
+follow its `next:` lines: the crews folder (install.sh saves it; default `~/crews`), how a crew's headless runs bill
 (`plan`, the owner's own sign-in to this agent, or `api`, a key), and anything missing. For a missing prerequisite,
 tell the owner what it's for and the command that installs it, and run that command only on their yes.
 

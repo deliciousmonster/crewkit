@@ -21,9 +21,10 @@ You need:
 curl -fsSL https://raw.githubusercontent.com/deliciousmonster/crewkit/main/install.sh | sh
 ```
 
-It clones crewkit into `~/crewkit/crewkit` at its newest release, writes one launcher, `~/.local/bin/crewkit`, and
-makes `~/crewkit` a git repository of your own with crewkit pinned in it; it edits no shell profile. Open your agent anywhere and run `crewkit`; it installs the `/crewkit` skill and asks where
-crews live. Restart the agent so the skill loads.
+It asks where your crews should live (default `~/crews`, or pass `--crews <folder>`), clones crewkit into
+`~/.local/share/crewkit` at its newest release, and writes one launcher, `~/.local/bin/crewkit`. The crews folder
+becomes a git repository of your own, each crew pinned in it; nothing edits your shell profile. Open Claude Code
+anywhere and run `crewkit`; it installs the `/crewkit` skill. Restart Claude Code so the skill loads.
 
 ## Create a New Crew
 
