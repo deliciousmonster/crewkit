@@ -4,6 +4,13 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## 0.60.1 (2026-12-08)
+
+- `crewkit install` lints a crew again: the lint it runs in the crew's environment imported `crewkit.install`, which
+  0.60.0 moved to `crewkit.machine.install`, so every install stopped at `[FAIL] crewkit lint`.
+
+Consumers: nothing changes in a crew; move the pin to install crews again.
+
 ## 0.60.0 (2026-12-08)
 
 - `src/crewkit/` is one folder per job: `machine/` (install, setup, home, new), `crew/` (the spec and what it

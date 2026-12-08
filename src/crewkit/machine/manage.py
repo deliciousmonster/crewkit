@@ -146,7 +146,7 @@ def check(root: Path) -> tuple[Spec, list[str], bool]:
     if crew_config(spec) is None:
         return spec, [*lines, "[FAIL] no src/<package>/config/: a crew holds crewkit's schema there"], False
     lint_run = _run(["uv", "run", "--quiet", "python", "-c",
-                     "import sys; from crewkit import install; sys.exit(install.main(['lint', '--root', '.']))"],
+                     "import sys; from crewkit.machine import install; sys.exit(install.main(['lint', '--root', '.']))"],
                     root, SYNC_TIMEOUT)
     ok = lint_run.returncode == 0
     lines += [f"  {line}" for line in lint_run.stdout.strip().splitlines()]
