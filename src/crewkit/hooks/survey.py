@@ -5,15 +5,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import signal
 import sys
 from pathlib import Path
 
-from crewkit.hooks import stopline, wake
+from crewkit.hooks import stopline, usage, wake
 
 COMMAND = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.survey stop || true"
 ASK = "AskUserQuestion"
-ALARM = 3.0
 SHOWN = 80  # characters of the matched words the block reason quotes
 I = re.I | re.M
 
@@ -66,14 +64,11 @@ def signal_of(text: str) -> str | None:
 
 def starts_turn(r: dict) -> bool:
     """A row the turn begins after: a prompt or a notification, not a tool result or the hook's own feedback."""
-    if r.get("type") != "user" or r.get("isSidechain") or r.get("isMeta"):
+    if r.get("type") != "user" or r.get("isSidechain"):
         return False
-    c = (r.get("message") or {}).get("content")
-    if isinstance(c, list):
-        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
-            return False
-        c = " ".join(b.get("text", "") for b in c if isinstance(b, dict))
-    return not str(c or "").lstrip().startswith("Stop hook feedback")
+    if (p := usage.prompt(r)) is not None:
+        return not p.startswith("Stop hook feedback")
+    return any("<task-notification>" in t for t in wake._texts(r))
 
 
 def turn(transcript: Path) -> list[dict]:
@@ -95,18 +90,13 @@ def turn(transcript: Path) -> list[dict]:
     return out[::-1]
 
 
-def _content(r: dict, kind: str) -> list[dict]:
-    c = (r.get("message") or {}).get("content")
-    return [b for b in c if isinstance(b, dict) and b.get("type") == kind] if isinstance(c, list) else []
-
-
 def asked(rows: list[dict]) -> bool:
-    return any(b.get("name") == ASK for r in rows for b in _content(r, "tool_use"))
+    return any(b.get("name") == ASK for r in rows for b in wake._blocks(r, "tool_use"))
 
 
 def last_text(rows: list[dict]) -> str:
     for r in reversed(rows):
-        if texts := [b.get("text") or "" for b in _content(r, "text")]:
+        if texts := [b.get("text") or "" for b in wake._blocks(r, "text")]:
             return "\n".join(texts)
     return ""
 
@@ -139,19 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] != ["stop"] or (markers := wake.markers(argv[1:])) is None:
         print("usage: survey stop [--workspace REL]...", file=sys.stderr)
         return 2
-    try:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
-        signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
-        signal.setitimer(signal.ITIMER_REAL, ALARM)
-        text = stop(sys.stdin.read(), markers=markers)
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        if text:
-            sys.stdout.write(text + "\n")
-            sys.stdout.flush()
-    except BaseException:  # a hook that fails says nothing and lets the turn end
-        pass
-    return 0
-
+    return wake.hook_run(lambda raw: stop(raw, markers=markers))
 
 if __name__ == "__main__":
     raise SystemExit(main())

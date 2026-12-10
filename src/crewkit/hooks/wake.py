@@ -9,6 +9,7 @@ import re
 import signal
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -289,11 +290,16 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: wake stop <crew> [--workspace REL]... | wake check --session ID [--quiet-after 30m] [--json]",
               file=sys.stderr)
         return 2
+    return hook_run(lambda raw: stop(raw, argv[1], markers=marks))
+
+
+def hook_run(answer: Callable[[str], str | None]) -> int:
+    """Run a Stop hook on stdin under ALARM: print its answer, and on any error say nothing and let the turn end."""
     try:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
         signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
         signal.setitimer(signal.ITIMER_REAL, ALARM)
-        text = stop(sys.stdin.read(), argv[1], markers=marks)
+        text = answer(sys.stdin.read())
         signal.setitimer(signal.ITIMER_REAL, 0)
         if text:
             sys.stdout.write(text + "\n")
