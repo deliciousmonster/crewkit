@@ -7,7 +7,6 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from crewkit.workspace import rebuild
 from crewkit.workspace.workspace import read_yaml, set_block
 
 AGENTS = ("claude-in-chrome", "none")
@@ -15,7 +14,12 @@ PROBE = "mcp__claude-in-chrome__tabs_context_mcp"
 
 
 def recorded(settings: Path) -> str | None:
-    found = read_yaml(Path(settings)).get("browser")
+    return agent_of(read_yaml(Path(settings)))
+
+
+def agent_of(doc: object) -> str | None:
+    """The browser agent a parsed workspace.yaml records, or None; the guard reads it through this too."""
+    found = doc.get("browser") if isinstance(doc, dict) else None
     value = found.get("agent") if isinstance(found, dict) else None
     return value if value in AGENTS else None
 
@@ -91,6 +95,8 @@ def main(argv: list[str] | None = None, home_of=None, settings_of=None, prog: st
 
 
 def crew_main(argv: list[str], root: Path, prog: str | None = None) -> int:
+    from crewkit.workspace import rebuild
+
     name = f"{prog} browser" if prog else "crewkit browser"
     try:
         spec = rebuild.crew_spec(Path(root), prog)

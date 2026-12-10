@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from crewkit.hooks import usage
-from crewkit.hooks.guard import above, denial, deny, rule_matches
+from crewkit.hooks.guard import above, denial, deny, held, rule_matches
 from crewkit.hooks.shell import commands
 
 
@@ -29,7 +29,7 @@ def _settings(path: Path) -> dict:
 @functools.lru_cache(maxsize=32)
 def _parsed(path: Path, mtime: int, size: int) -> dict:
     text = path.read_text()
-    if not re.search(r"^(?:roles|credentials):", text, re.M):
+    if not re.search(r"^(?:roles|credentials|browser):", text, re.M):
         return {}
     import yaml
 
@@ -84,6 +84,33 @@ def allowed(roles: dict, policy: dict) -> set:
             for a in e.get("acts") or [] if a in policy.get("guarded", {})}
 
 
+REQUIRES = ("browser",)  # the record keys a capability's `requires:` may name (tools.yaml)
+
+
+def recorded(key: str, doc: dict) -> str | None:
+    """What a parsed workspace.yaml records under one of REQUIRES, or None."""
+    from crewkit.workspace.browser import agent_of
+
+    return agent_of(doc) if key == "browser" else None
+
+
+def unmet(event: dict, policy: dict, bound: bool) -> str | None:
+    """Why a capability's `requires:` refuses this call, or None: the nearest workspace must record each value."""
+    tool = event.get("tool_name", "")
+    for name, cap in (policy.get("capabilities") or {}).items():
+        if not bound or not cap.get("requires") or not held(tool, cap.get("tools") or []):
+            continue
+        found = records(event.get("cwd", ""), policy)
+        doc = _settings(found[0]) if found else {}
+        for key, want in cap["requires"].items():
+            if (have := recorded(key, doc)) != want:
+                where = found[0] if found else policy["record"]["settings"]
+                return (f"`{tool}` belongs to `{name}`, which needs `{key}: agent: {want}` in {where}; it records "
+                        f"{f'`{have}`' if have else 'nothing'}. Ask the owner, then record it with the crew's "
+                        f"`{key} --ws <workspace> set {want}`; until then report what you would do.")
+    return None
+
+
 def guarded(event: dict, policy: dict, lifted: set, bound: bool) -> str | None:
     """Why a guarded act is denied, or None; a lift reaches only the Lead, never a subagent."""
     tool, command = event.get("tool_name", ""), (event.get("tool_input") or {}).get("command", "")
@@ -130,7 +157,7 @@ def pre(event: dict, policy: dict, checks=()) -> str | None:
             return f"`{rule}` is on the crew's subagent never-list (tools.yaml); only the Lead does it, on the owner's word."
     marker, where = policy["record"]["settings"], "tools.yaml, or the workspace's roles:"
     bound = event.get("agent_type") in policy["agents"] or bool(above(event.get("cwd", ""), marker))
-    if reason := guarded(event, policy, lifted, bound):
+    if reason := unmet(event, policy, bound) or guarded(event, policy, lifted, bound):
         return reason
     if reason := denial(event, policy, marker, where, raw=raw):
         return reason

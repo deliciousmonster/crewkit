@@ -11,10 +11,17 @@ version is the only version, and the history before it is in the tags.
   "want me to", a final question to the reader) and the turn made no AskUserQuestion call, it blocks the stop once
   and tells the Lead to survey, preferred option first, ending "(Recommended)". `crewkit.hooks.wake.markers` parses
   `--workspace` for both hooks.
+- A capability may carry `requires: {browser: claude-in-chrome}` in `tools.yaml` or a crew spec. The render copies it
+  into `.claude/roles.json`, and the guard denies that capability's tools, the Lead's calls included, while the
+  nearest workspace's `browser: agent:` records anything else or nothing (`crewkit.hooks.hook.unmet`, reading it
+  through the new `crewkit.workspace.browser.agent_of`). `crewkit lint` checks the key. Capabilities without it are
+  unchanged.
 
-Consumers: run `crewkit spec generate` after moving the pin, which adds the hook to `[tool.crewkit.hooks]`, then
+Consumers: run `crewkit spec generate` after moving the pin, which adds the survey hook to `[tool.crewkit.hooks]`, then
 reinstall the crew so `~/.claude/settings.json` runs it. A crew without a spec adds the `[[tool.crewkit.hooks]]`
-table `docs/background.md` shows.
+table `docs/background.md` shows. A crew that binds `mcp__claude-in-chrome__*` adds `requires: {browser:
+claude-in-chrome}` to those capabilities and renders; a workspace that hasn't recorded `browser: agent:
+claude-in-chrome` then loses those tools until the Lead records it.
 
 ## 0.60.1 (2026-12-08)
 

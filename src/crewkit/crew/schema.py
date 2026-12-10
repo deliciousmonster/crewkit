@@ -54,6 +54,20 @@ def _rules(found: list, where: str, value) -> None:
               for r in _strings(found, where, value) if not RULE.match(r)]
 
 
+def requires(found: list, where: str, value) -> None:
+    """A capability's `requires:`: a workspace record its tools need, e.g. `{browser: claude-in-chrome}`."""
+    from crewkit.hooks.hook import REQUIRES
+    from crewkit.workspace.browser import AGENTS
+
+    if not _mapping(found, where, value):
+        return
+    for key, want in value.items():
+        if key not in REQUIRES:
+            found.append(f"{where}.{key}: not a record a capability can require ({', '.join(REQUIRES)})")
+        elif want not in AGENTS or want == "none":
+            found.append(f"{where}.{key}: `{want}` is not a browser agent ({', '.join(a for a in AGENTS if a != 'none')})")
+
+
 def check(config: dict) -> list[str]:
     """Every way the crew's config breaks the contract, as `file.yaml: key: why`; empty when it holds."""
     found: list[str] = []
@@ -113,6 +127,8 @@ def check(config: dict) -> list[str]:
                       for r in _strings(found, f"{where}.roles", cap.get("roles")) if r not in agents]
             if "outbound" in cap and not isinstance(cap["outbound"], bool):
                 found.append(f"{where}.outbound: expected true or false")
+            if "requires" in cap:
+                requires(found, f"{where}.requires", cap["requires"])
             code = cap.get("claude_code") or {}
             if _mapping(found, f"{where}.claude_code", code):
                 _rules(found, f"{where}.claude_code.tools", code.get("tools"))

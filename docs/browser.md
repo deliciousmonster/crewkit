@@ -25,3 +25,24 @@ says before any flow, in every session:
 crewkit can't make the call itself, since the extension's tools belong to the session rather than to any process
 crewkit runs. That's why the check sits in each crew's skill and not in `workspace resolve`. `<crew> browser --ws
 <ws> status` prints what's recorded and the check.
+
+## Tying a capability to the record
+
+A capability in `tools.yaml` (or a crew spec's `capabilities:`) that binds the extension's tools names the record
+it needs:
+
+```yaml
+browser-read:
+  summary: ...
+  requires: {browser: claude-in-chrome}
+  claude_code:
+    tools: [mcp__claude-in-chrome__tabs_context_mcp, ...]
+```
+
+The render copies `requires` into `.claude/roles.json`, and the guard (`crewkit.hooks.hook.unmet`) reads the
+nearest workspace's `browser: agent:` through `crewkit.workspace.browser.agent_of` before each call to one of
+those tools. When it records anything but `claude-in-chrome`, or nothing, the call is denied, the Lead's included,
+with a reason naming the settings file and the `browser --ws <ws> set claude-in-chrome` that records it. Outside a
+workspace the Lead's session isn't the crew's and nothing is checked; a crew's subagent there is denied, since no
+record says the browser is there. A capability without `requires` is unaffected. `crewkit lint` refuses a key
+other than `browser` and a value other than `claude-in-chrome`.

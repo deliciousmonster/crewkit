@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from crewkit.crew import schema
 from crewkit.crew.agents import tool_names
 from crewkit.crew.layout import BASE
 from crewkit.crew.render import collapse
@@ -130,6 +131,8 @@ def check(spec: dict) -> list[str]:
         c = _map(found, f"capabilities.{cap}", c, ("summary",))
         _rules(found, f"capabilities.{cap}.tools", c.get("tools"))
         _rules(found, f"capabilities.{cap}.allow", c.get("allow"))
+        if "requires" in c:
+            schema.requires(found, f"capabilities.{cap}.requires", c["requires"])
     for name, c in conns.items():
         c = _map(found, f"connections.{name}", c, ("kind", "summary"))
         if c.get("kind") == "mcp":
@@ -261,6 +264,7 @@ def capabilities(spec: dict) -> dict:
     for name, c in (spec.get("capabilities") or {}).items():
         code = {k: list(c[k]) for k in ("tools", "allow") if c.get(k)}
         out[name] = {"roles": held(name), "summary": c["summary"], **({"outbound": True} if c.get("outbound") else {}),
+                     **({"requires": dict(c["requires"])} if c.get("requires") else {}),
                      **({"claude_code": code} if code else {})}
     for name, c in (spec.get("connections") or {}).items():
         if c["kind"] == "mcp":

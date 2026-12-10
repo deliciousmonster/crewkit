@@ -49,6 +49,12 @@ class Render(unittest.TestCase):
         bare = json.loads(render.role_policy({"capabilities": TOOLS["capabilities"]}, {}, {}, command="c", source="s"))
         self.assertNotIn("guarded", bare)
         self.assertEqual(set(bare["capabilities"]), set(TOOLS["capabilities"]), "every policy carries them")
+        self.assertNotIn("requires", bare["capabilities"]["read"])
+        tools = {"capabilities": TOOLS["capabilities"] | {"browse": {
+            "roles": ["lead"], "summary": "Browse.", "requires": {"browser": "claude-in-chrome"},
+            "claude_code": {"tools": ["mcp__claude-in-chrome__navigate"]}}}}
+        browse = json.loads(render.role_policy(tools, {}, {}, command="c", source="s"))["capabilities"]["browse"]
+        self.assertEqual(browse["requires"], {"browser": "claude-in-chrome"})
 
     def test_sync_writes_stale_files_and_check_reports_them(self):
         with tempfile.TemporaryDirectory() as d:

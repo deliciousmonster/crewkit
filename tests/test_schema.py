@@ -66,5 +66,12 @@ class Schema(unittest.TestCase):
                       broken(lambda c: c["tools"]["never"]["claude_code"]["deny"].append("git push")))
         self.assertIn("tools.yaml: capabilities.read.outbound: expected true or false",
                       broken(lambda c: c["tools"]["capabilities"]["read"].update(outbound="yes")))
+        need = lambda v: (lambda c: c["tools"]["capabilities"]["read"].update(requires=v))
+        self.assertEqual(broken(need({"browser": "claude-in-chrome"})), [])
+        self.assertIn("tools.yaml: capabilities.read.requires: expected a mapping", broken(need("browser")))
+        self.assertIn("tools.yaml: capabilities.read.requires.browser: `none` is not a browser agent (claude-in-chrome)",
+                      broken(need({"browser": "none"})))
+        self.assertIn("tools.yaml: capabilities.read.requires.phone: not a record a capability can require (browser)",
+                      broken(need({"phone": "x"})))
         self.assertIn("layout.yaml: map: `state/` says nothing under `holds`",
                       broken(lambda c: c["layout"]["map"]["state/"].pop("holds")))

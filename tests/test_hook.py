@@ -65,6 +65,51 @@ class Pre(unittest.TestCase):
             self.assertIsNone(hook.pre(bash("git push", cwd=d, agent_type="x-engineer"), policy))
 
 
+CHROME = "mcp__claude-in-chrome__tabs_context_mcp"
+BROWSING = POLICY | {"capabilities": CAPS | {
+    "browser-read": {"roles": ["lead", "engineer"], "tools": [CHROME], "rules": [CHROME],
+                     "requires": {"browser": "claude-in-chrome"}},
+    "web-read": {"roles": ["lead", "engineer"], "tools": ["WebFetch"], "rules": []}}}
+BROWSING["agents"] = {"x-engineer": AGENTS["x-engineer"] | {"tools": ["Bash", CHROME, "WebFetch"]}}
+
+
+class Requires(unittest.TestCase):
+    """A capability's `requires: {browser: claude-in-chrome}` holds its tools to the workspace's record."""
+
+    def setUp(self):
+        self.d = self.enterContext(tempfile.TemporaryDirectory())
+        (Path(self.d) / "agents" / "state").mkdir(parents=True)
+        self.settings = Path(self.d) / "agents" / "state" / "workspace.yaml"
+
+    def call(self, tool=CHROME, **kw):
+        return hook.pre({"tool_name": tool, "tool_input": {}, "cwd": self.d, **kw}, BROWSING)
+
+    def test_a_recorded_claude_in_chrome_allows_its_tools(self):
+        self.settings.write_text("browser:\n  agent: claude-in-chrome\n  decided: 2026-12-10\n")
+        self.assertIsNone(self.call())
+        self.assertIsNone(self.call(agent_type="x-engineer", agent_id="a1"))
+
+    def test_a_recorded_none_denies_them_to_the_lead_and_a_role(self):
+        self.settings.write_text("browser:\n  agent: none\n  decided: 2026-12-10\n")
+        for who in ({}, {"agent_type": "x-engineer", "agent_id": "a1"}):
+            reason = self.call(**who) or ""
+            self.assertIn("needs `browser: agent: claude-in-chrome`", reason)
+            self.assertIn("it records `none`", reason)
+            self.assertIn(str(self.settings), reason)
+
+    def test_a_missing_record_denies_them(self):
+        self.settings.write_text("roles: {}\n")
+        self.assertIn("it records nothing", self.call() or "")
+        self.settings.unlink()
+        self.assertIsNone(self.call(), "outside any workspace the Lead's session is not the crew's")
+        self.assertIn("it records nothing", self.call(agent_type="x-engineer", agent_id="a1") or "")
+
+    def test_a_capability_without_requires_is_unaffected(self):
+        self.settings.write_text("browser:\n  agent: none\n")
+        self.assertIsNone(self.call("WebFetch"))
+        self.assertIsNone(self.call("WebFetch", agent_type="x-engineer", agent_id="a1"))
+
+
 class Stop(unittest.TestCase):
     def transcript(self, d, *calls):
         rows = []

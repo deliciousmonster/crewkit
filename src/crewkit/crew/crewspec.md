@@ -20,7 +20,8 @@ A role on another provider than Anthropic still runs as a Claude subagent, so th
 hands its drafting and judging to its model with `crewkit model run`; each provider bills through its own CLI's
 sign-in (`plan`) or its key (`api`).
     capabilities:                   what a role may use
-      <name>: {summary, tools: [..], allow?: [..], outbound?: bool}
+      <name>: {summary, tools: [..], allow?: [..], outbound?: bool, requires?: {browser: claude-in-chrome}}
+                                    `requires`: the workspace record its tools need; the guard denies them until it holds
     connections:                    what the crew reaches; each is a capability a role may hold
       <name>: {kind: mcp, server, tools: [..], summary, writes?: bool, standing?: text}
       <name>: {kind: cli, command, rules: [..], summary, writes?: bool, never?: [..], standing?: text}

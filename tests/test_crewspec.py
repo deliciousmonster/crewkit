@@ -25,6 +25,17 @@ class CrewSpec(unittest.TestCase):
         self.assertEqual(caps["approve_send"]["claude_code"]["ask"], ["mcp__claude_ai_Gmail__create_draft"])
         self.assertEqual(caps["mail"]["claude_code"]["tools"], ["mcp__claude_ai_Gmail__create_draft"])
 
+    def test_a_capabilitys_requires_reaches_tools_yaml_and_is_checked(self):
+        spec = copy.deepcopy(SPEC)
+        spec["capabilities"]["browse"] = {"summary": "Browse.", "tools": ["mcp__claude-in-chrome__navigate"],
+                                          "requires": {"browser": "claude-in-chrome"}}
+        self.assertEqual(crewspec.check(spec), [])
+        self.assertEqual(crewspec.capabilities(spec)["browse"]["requires"], {"browser": "claude-in-chrome"})
+        self.assertEqual(schema.check(crewspec.config(spec)), [])
+        spec["capabilities"]["browse"]["requires"] = {"browser": "firefox"}
+        self.assertIn("capabilities.browse.requires.browser: `firefox` is not a browser agent (claude-in-chrome)",
+                      crewspec.check(spec))
+
     def test_a_flow_declares_the_tools_its_role_holds(self):
         text = crewspec.skill_files(SPEC)["skills/desk/flows/research.md"]
         self.assertIn("**Tools:** `Read`, `Grep`, `Glob`, `Write`, `Edit`, `WebSearch`, `WebFetch`", text)
