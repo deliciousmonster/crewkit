@@ -4,7 +4,7 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
-## Unreleased
+## 0.61.0 (2026-12-10)
 
 - `crewkit.hooks.survey`: a Stop hook every crew installs, scoped to its workspace like the wake check. When a
   turn's last reply leaves the owner a call in prose (a "Decision for you" heading, `Owner call:`, an offer such as

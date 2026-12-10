@@ -1,6 +1,6 @@
 [project]
 name = "crewkit"
-version = "0.60.1"
+version = "0.61.0"
 description = "Build, install and run agent crews: the crewkit command and the library crews are built on."
 readme = "README.md"
 license = "MIT"
