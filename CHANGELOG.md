@@ -4,6 +4,18 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## Unreleased
+
+- `crewkit.hooks.survey`: a Stop hook every crew installs, scoped to its workspace like the wake check. When a
+  turn's last reply leaves the owner a call in prose (a "Decision for you" heading, `Owner call:`, an offer such as
+  "want me to", a final question to the reader) and the turn made no AskUserQuestion call, it blocks the stop once
+  and tells the Lead to survey, preferred option first, ending "(Recommended)". `crewkit.hooks.wake.markers` parses
+  `--workspace` for both hooks.
+
+Consumers: run `crewkit spec generate` after moving the pin, which adds the hook to `[tool.crewkit.hooks]`, then
+reinstall the crew so `~/.claude/settings.json` runs it. A crew without a spec adds the `[[tool.crewkit.hooks]]`
+table `docs/background.md` shows.
+
 ## 0.60.1 (2026-12-08)
 
 - `crewkit install` lints a crew again: the lint it runs in the crew's environment imported `crewkit.install`, which

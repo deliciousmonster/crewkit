@@ -49,3 +49,9 @@ command = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.stopline example || 
 [[tool.crewkit.hooks]]
 event = "Stop"
 command = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.wake stop examplecrew --workspace state/workspace.yaml || true"
+
+# Block the end of a turn once when its reply leaves the owner a call in prose and the turn asked no AskUserQuestion
+# (crewkit.hooks.survey).
+[[tool.crewkit.hooks]]
+event = "Stop"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.survey stop --workspace state/workspace.yaml || true"

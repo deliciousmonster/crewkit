@@ -220,6 +220,15 @@ def ours(cwd: object, markers: tuple[str, ...]) -> bool:
     return not markers or (isinstance(cwd, str) and bool(above(cwd, *markers)))
 
 
+def markers(flags: list[str]) -> tuple[str, ...] | None:
+    """The relative paths `--workspace REL` flags name, or None when a flag or a path is not one."""
+    found = tuple(flags[1::2])
+    if len(flags) % 2 or set(flags[::2]) - {"--workspace"} \
+            or not all(m and not os.path.isabs(m) and ".." not in Path(m).parts for m in found):
+        return None
+    return found
+
+
 def stop(raw: str, crew: str, now: float | None = None, *, markers: tuple[str, ...] = ()) -> str | None:
     """The Stop hook's output for one event, or None; with `markers`, None outside the crew's workspace."""
     now = time.time() if now is None else now
@@ -275,10 +284,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["check"]:
         return check(argv[1:])
-    flags = argv[2:]
-    markers = tuple(flags[1::2])
-    if argv[:1] != ["stop"] or len(argv) < 2 or len(flags) % 2 or set(flags[::2]) - {"--workspace"} \
-            or not all(m and not os.path.isabs(m) and ".." not in Path(m).parts for m in markers):
+    marks = markers(argv[2:])
+    if argv[:1] != ["stop"] or len(argv) < 2 or marks is None:
         print("usage: wake stop <crew> [--workspace REL]... | wake check --session ID [--quiet-after 30m] [--json]",
               file=sys.stderr)
         return 2
@@ -286,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
         signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
         signal.setitimer(signal.ITIMER_REAL, ALARM)
-        text = stop(sys.stdin.read(), argv[1], markers=markers)
+        text = stop(sys.stdin.read(), argv[1], markers=marks)
         signal.setitimer(signal.ITIMER_REAL, 0)
         if text:
             sys.stdout.write(text + "\n")

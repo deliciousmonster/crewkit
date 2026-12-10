@@ -2,7 +2,7 @@
 
 Anyone with access to the crew's repo clones it anywhere, tells their Claude Code agent "install the skill", then runs `/<skill> <target dir>`. This page covers the mechanics; the crew declares what it ships in its own `pyproject.toml`.
 
-If a crew has a spec, these tables are written from it. Every crew installs `[tool.crewkit]` from the name, skill and command; `[tool.crewkit.flows]`; the guard on `PreToolUse` with one matcher for every crew, and on `SubagentStop` when `guard:` has a `stop`; the stopline; and the wake check, scoped to the layout's settings file. When the spec's `install:` is a mapping, `crewkit spec generate` writes all of that, and the mapping names only what is the crew's own:
+If a crew has a spec, these tables are written from it. Every crew installs `[tool.crewkit]` from the name, skill and command; `[tool.crewkit.flows]`; the guard on `PreToolUse` with one matcher for every crew, and on `SubagentStop` when `guard:` has a `stop`; the stopline; and the wake check and the survey check, each scoped to the layout's settings file. When the spec's `install:` is a mapping, `crewkit spec generate` writes all of that, and the mapping names only what is the crew's own:
 
 ```yaml
 install:

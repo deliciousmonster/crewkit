@@ -115,3 +115,26 @@ to `crewkit.hooks.wake` in it. On a machine where neither `timeout` nor `gtimeou
   stay counted live until their expiry.
 - Since silence is judged by the transcript's mtime, an agent blocked inside one long tool call reads
   as silent.
+
+## The survey check
+
+A decision the owner has to make goes to them with AskUserQuestion, the option the Lead prefers first and its
+label ending "(Recommended)". Crews said so in prose and a Lead still ended a reply on a paragraph headed
+"Decision for you". Every crew now installs a second Stop hook beside the wake check:
+
+```toml
+[[tool.crewkit.hooks]]
+event = "Stop"
+command = "{crew_path}/.venv/bin/python -I -m crewkit.hooks.survey stop --workspace <rel> || true"
+```
+
+It reads the turn backward from the transcript's end to the row that began it (a typed prompt or a task
+notification; tool results and the hook's own feedback don't count). When no AskUserQuestion was called in that
+turn and the reply (the Stop event's `last_assistant_message`, else the turn's last text) hands the owner a call,
+it prints `{"decision": "block", "reason": ...}` naming the rule and the signal that matched. The signals live in
+`crewkit.hooks.survey.ANYWHERE` (a decision heading, `Owner call:`, "your call", an `Options:` list) and `LAST`
+(offers and questions in the final paragraph: "want me to", "should I", "let me know which", and a final question
+addressed to the reader). Code blocks, inline code, quoted words and blockquotes are cut first, so a relayed
+question doesn't count. It blocks once: the next Stop carries `stop_hook_active`, so a Lead that judges the match
+wrong ends the turn. A subagent's report fires SubagentStop, which the hook never reads, so "Decision for the
+Lead" stays where it belongs. `--workspace` scopes it as it scopes the wake check.

@@ -328,6 +328,10 @@ def install_toml(spec: dict, pkg: str) -> str:
               ("Block the end of a Lead's turn once while background work is in flight and no wake cron is armed "
                "(crewkit.hooks.wake).",
                {"event": "Stop", "command": f"{py} -I -m crewkit.hooks.wake stop {prog} --workspace {workspace_marker(spec)}"
+                                            " || true"}),
+              ("Block the end of a turn once when its reply leaves the owner a call in prose and the turn asked no "
+               "AskUserQuestion (crewkit.hooks.survey).",
+               {"event": "Stop", "command": f"{py} -I -m crewkit.hooks.survey stop --workspace {workspace_marker(spec)}"
                                             " || true"})]
     for i, h in enumerate(inst.get("hooks") or []):
         if not isinstance(h, dict) or not h.get("event") or not h.get("command") or set(h) - {"event", "matcher", "command"}:

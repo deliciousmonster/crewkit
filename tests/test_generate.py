@@ -101,6 +101,7 @@ config:
             ("SubagentStop", f"{py} {{crew_path}}/src/examplecrew/guard.py stop"),
             ("Stop", f"{py} -I -m crewkit.hooks.stopline example || true"),
             ("Stop", f"{py} -I -m crewkit.hooks.wake stop example --workspace state/workspace.yaml || true"),
+            ("Stop", f"{py} -I -m crewkit.hooks.survey stop --workspace state/workspace.yaml || true"),
             ("SessionStart", "echo hi")])
         self.assertEqual(kit["hooks"][0]["matcher"], generate.MATCHER)
         self.assertEqual(kit["prerequisites"], [{"name": "gh", "level": "soft", "binaries": ["gh"],
