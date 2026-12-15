@@ -1,7 +1,8 @@
 # Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
-# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its
-# rendered files are current, its guard denies its never-list, its skills teach every command it has, and a
-# workspace it starts rebuilds to a fixed point (crewkit.workspace.rebuild).
+"""The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its
+rendered files are current, its guard denies its never-list, its skills teach every command it has, and a
+workspace it starts rebuilds to a fixed point (crewkit.workspace.rebuild)."""
+
 import io
 import json
 import re

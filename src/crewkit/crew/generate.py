@@ -132,9 +132,9 @@ def main_py(spec: dict, pkg: str) -> str:
     prog = str(spec.get("command") or spec["name"])
     rows = "\n".join(f"    {json_str(k)}: {json_str(v)}," for k, v in commands_of(spec, pkg).items())
     run = cli.get("run")
-    lines = [HEADER + f"# `{prog} <command>`: crewkit's installer, `sdlc`, `wake` and `console`, then this crew's commands",
-             "# (crewkit.app)." + (" Arguments that name no command are the headless run." if run and cli.get("default") else ""),
-             "import sys", "from pathlib import Path", "", "from crewkit import app", "",
+    lines = [HEADER + f'"""`{prog} <command>`: crewkit\'s installer, `sdlc`, `wake` and `console`, then this crew\'s commands',
+             "(crewkit.app)." + (" Arguments that name no command are the headless run." if run and cli.get("default") else "")
+             + '"""', "", "import sys", "from pathlib import Path", "", "from crewkit import app", "",
              "ROOT = Path(__file__).resolve().parents[2]", "COMMANDS = {", rows, "}", "", "",
              "def path(argv=None) -> int:", '    """This crew\'s clone, for a skill to read its flows from."""',
              "    print(ROOT)", "    return 0", ""]
@@ -156,9 +156,9 @@ def guard_py(spec: dict) -> str:
     checks = [_target(c) for c in g.get("checks") or []]
     stop = _target(g["stop"]) if g.get("stop") else None
     imports = sorted({m for m, _ in checks} | ({stop[0]} if stop else set()))
-    lines = [HEADER + f"# Claude Code's hooks for /{spec['skill']}, over the .claude/roles.json `render` writes: crewkit.hooks.hook's guard",
-             "# (the never-lists, each role held to its capabilities, the guarded acts), then this crew's own checks.",
-             "import sys", "from pathlib import Path", "", "from crewkit.hooks import hook", ""]
+    lines = [HEADER + f'"""Claude Code\'s hooks for /{spec["skill"]}, over the .claude/roles.json `render` writes: crewkit.hooks.hook\'s',
+             'guard (the never-lists, each role held to its capabilities, the guarded acts), then this crew\'s own checks."""',
+             "", "import sys", "from pathlib import Path", "", "from crewkit.hooks import hook", ""]
     for m in imports:
         names = sorted({a for mm, a in checks if mm == m} | ({stop[1]} if stop and stop[0] == m else set()))
         lines.append(f"from {m} import {', '.join(names)}")
@@ -176,8 +176,8 @@ def render_py(spec: dict, pkg: str) -> str:
     prog, skill = str(spec.get("command") or spec["name"]), spec["skill"]
     prefix = f"{skill}-"
     return "\n".join([
-        HEADER + f"# `{prog} render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by crewkit's",
-        "# standard renderer.", "from pathlib import Path", "", "from crewkit.crew import render, schema", "",
+        HEADER + f'"""`{prog} render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by',
+        'crewkit\'s standard renderer."""', "", "from pathlib import Path", "", "from crewkit.crew import render, schema", "",
         "ROOT = Path(__file__).resolve().parents[2]", f'CONFIG = ROOT / "src" / "{pkg}" / "config"', "", "",
         "def files() -> dict:",
         f'    return render.standard(schema.load(CONFIG), prog="{prog}", skill="{skill}", prefix="{prefix}",',
@@ -191,9 +191,9 @@ def contract_py(spec: dict, pkg: str) -> str:
     prog = str(spec.get("command") or spec["name"])
     check = (spec.get("render_check") or ["--check"]) if render_kind(spec) == "command" else ["--check"]
     return "\n".join([
-        HEADER + "# The crew holds crewkit's contract: its spec generates its files, its config holds crewkit's schema, its",
-        "# rendered files are current, its guard denies its never-list, its skills teach every command it has, and a",
-        "# workspace it starts rebuilds to a fixed point (crewkit.workspace.rebuild).",
+        HEADER + '"""The crew holds crewkit\'s contract: its spec generates its files, its config holds crewkit\'s schema, its',
+        "rendered files are current, its guard denies its never-list, its skills teach every command it has, and a",
+        'workspace it starts rebuilds to a fixed point (crewkit.workspace.rebuild)."""', "",
         "import io", "import json", "import re", "import tempfile", "import unittest", "from contextlib import redirect_stdout",
         "from pathlib import Path", "", "from crewkit import app", "from crewkit.crew import generate, schema, tool",
         "from crewkit.workspace import rebuild, workspace", "",

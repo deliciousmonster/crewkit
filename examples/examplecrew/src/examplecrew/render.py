@@ -1,6 +1,7 @@
 # Generated from crew.spec.yaml by `crewkit spec generate`; edit the spec, then generate.
-# `examplecrew render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by crewkit's
-# standard renderer.
+"""`examplecrew render [--check]`: the role briefs, their agents and .claude/roles.json from config/, by
+crewkit's standard renderer."""
+
 from pathlib import Path
 
 from crewkit.crew import render, schema

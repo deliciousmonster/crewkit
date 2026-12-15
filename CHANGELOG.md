@@ -4,6 +4,15 @@ Each release is an annotated git tag, `vX.Y.Z`; a consumer pins it in `[tool.uv.
 "Consumers" line says what moving a pin to that release changes. crewkit is pre-release: the current
 version is the only version, and the history before it is in the tags.
 
+## 0.61.1 (2026-12-14)
+
+- `crewkit spec generate` opens each Python file it writes (main.py, guard.py, render.py, tests/test_contract.py)
+  on the one "Generated from crew.spec.yaml" comment line and carries the file's description as its module
+  docstring. The description had been a three- or four-line comment, which a crew's comment gate (two lines at most)
+  failed on clean HEAD.
+
+Consumers: run `crewkit spec generate` after moving the pin; it rewrites those files' heads and nothing else.
+
 ## 0.61.0 (2026-12-10)
 
 - `crewkit.hooks.survey`: a Stop hook every crew installs, scoped to its workspace like the wake check. When a

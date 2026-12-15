@@ -1,3 +1,4 @@
+import ast
 import shutil
 import tempfile
 import unittest
@@ -70,6 +71,14 @@ class Generate(unittest.TestCase):
         self.assertIn("from examplecrew.checks import gate, no_x, no_y\n", guard)
         self.assertIn("CHECKS = (no_x, no_y)\n", guard)
         self.assertIn("checks=CHECKS, stop=gate)", guard)
+
+    def test_each_python_file_opens_on_one_comment_line_then_its_docstring(self):
+        # A crew's gates hold comments to two lines, so the description is the module docstring.
+        for rel, body in generate.files(self.spec, self.crew).items():
+            if rel.endswith(".py"):
+                lines = body.split("\n")
+                self.assertEqual(lines[0] + "\n", generate.HEADER, rel)
+                self.assertTrue(lines[1].startswith('"""') and ast.get_docstring(ast.parse(body)), rel)
 
     def test_an_install_mapping_writes_every_crews_tables_then_the_crews_own(self):
         import tomllib
